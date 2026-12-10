@@ -27,6 +27,13 @@ def latency(rows):
                 raise ValueError('Invalid or missing full-frame duration')
         result.update(meanFullMs=sum(r['raw_ms'] for r in rows)/len(rows),
                       meanTilesMs=sum(r['total_ms']-r['raw_ms'] for r in rows)/len(rows))
+    if any('grid_work_ms' in r for r in rows):
+        for r in rows:
+            work = r.get('grid_work_ms')
+            if (not r.get('parallel_grid') or 'grid_ms' not in r or
+                    type(work) not in (int,float) or not math.isfinite(work) or work < 0):
+                raise ValueError('Invalid or missing prefetched grid timing')
+        result['meanGridWorkMs'] = sum(r['grid_work_ms'] for r in rows)/len(rows)
     if any('grid_ms' in r for r in rows):
         for r in rows:
             ms = r.get('grid_ms')
@@ -80,6 +87,9 @@ def audit(rows):
     confirmation_modes = set()
     grid_modes = set()
     grid_workers = set()
+    prefetch = {'grid_work_ms' in r for r in rows}
+    if len(prefetch) != 1:
+        raise ValueError('Mixed grid prefetch modes')
     fast_modes = set()
     batch_modes = set()
     providers = set()
@@ -224,7 +234,7 @@ def audit(rows):
         details['figureDetails'] = changes
         if True in grid_modes:
             checks['gridPreservesMatches'] = not any(c['lost'] for c in changes)
-    return dict(**details, parallel_grid=grid_workers.pop(), retail_grid=grid_modes.pop(), confirm_nearby=confirmation_modes.pop(), fast_batches=fast_modes.pop(), small_poses=small_modes.pop(), batch_tiles=batch_modes.pop(), parallel_tiles=parallel_modes.pop(), mirror_check=mirror_modes.pop(), groupSizes=group_sizes, provider=providers.pop(), fraction=scales.pop(), verify_moderate=verification.pop(), clips=per_clip, total=total, checks=checks,
+    return dict(**details, prefetch_grid=prefetch.pop(), parallel_grid=grid_workers.pop(), retail_grid=grid_modes.pop(), confirm_nearby=confirmation_modes.pop(), fast_batches=fast_modes.pop(), small_poses=small_modes.pop(), batch_tiles=batch_modes.pop(), parallel_tiles=parallel_modes.pop(), mirror_check=mirror_modes.pop(), groupSizes=group_sizes, provider=providers.pop(), fraction=scales.pop(), verify_moderate=verification.pop(), clips=per_clip, total=total, checks=checks,
                 passedSampleChecks=all(checks.values()), precision=None,
                 limitations=['Partial figure labels', 'Familiar clips', 'Decode and encode excluded'])
 

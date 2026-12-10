@@ -50,7 +50,8 @@ for(const [k,[label,info]] of Object.entries(labels))btn($('nav'),label,()=>{
  const cost=item.audit.latency;
  $('#timing').textContent='В среднем на кадр — '+cost.meanFullMs.toFixed(1)+' мс на общий план, '+cost.meanTilesMs.toFixed(1)+(item.fast_batches?' мс дополнительно на фрагменты и ':' мс на фрагменты и ')+cost.meanRenderMs.toFixed(1)+' мс на отрисовку. В бюджет 12 кадров/с уложились '+cost.withinBudget+' из '+item.decoded+' кадров. У 95% кадров время обработки не превысило '+cost.p95Ms.toFixed(1)+' мс. Без чтения, записи и ожидания следующего кадра.';
 
- if(cost.meanGridMs!=null) $('#timing').textContent+=' Из времени на фрагменты '+cost.meanGridMs.toFixed(1)+' мс занимает дополнительный проход.';
+ if(cost.meanGridWorkMs!=null) $('#timing').textContent+=' Фоновый проход занял '+cost.meanGridWorkMs.toFixed(1)+' мс. Ожидание результата и объединение поз заняли '+cost.meanGridMs.toFixed(1)+' мс.';
+ else if(cost.meanGridMs!=null) $('#timing').textContent+=' Из времени на фрагменты '+cost.meanGridMs.toFixed(1)+' мс занимает дополнительный проход.';
  const box=$('#frames');box.replaceChildren();
  for(const x of rows){
   btn(box,'Кадр '+x.i,()=>{

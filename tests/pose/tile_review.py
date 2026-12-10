@@ -175,10 +175,15 @@ def confirm_nearby(current, candidates, previous, following):
     return result
 
 
-def confirmed_frames(stream, supplement=None):
+def confirmed_frames(stream, supplement=None, coordinator=None):
     """One frame of lookahead within a single clip, without feedback."""
     previous = []
     pending = None
+    task = None
+    def scan(image):
+        start = time.perf_counter()
+        values = list(supplement.grid_candidates(image))
+        return values, 1000*(time.perf_counter()-start)
     for frame in itertools.chain(stream, (None,)):
         if pending is not None:
             image, rows, manual, report, candidates, original = pending
@@ -189,8 +194,14 @@ def confirmed_frames(stream, supplement=None):
                     report['parallel_grid'] = True
                 before = result
                 grid_start = time.perf_counter()
-                result = supplement.supplement(image, before, grid=True)
-                report['grid_ms'] = round(1000*(time.perf_counter()-grid_start), 2)
+                if task is None:
+                    result = supplement.supplement(image, before, grid=True)
+                    report['grid_ms'] = round(1000*(time.perf_counter()-grid_start), 2)
+                else:
+                    values, elapsed = task.result()
+                    result = supplement.merge_grid(before, values)
+                    report['grid_work_ms'] = round(elapsed, 2)
+                    report['grid_ms'] = round(1000*(time.perf_counter()-grid_start), 2)
                 report['grid_added'] = len(result)-len(before)
                 if manual is not None:
                     report['prior_boxes'] = matched_boxes(before, manual)
@@ -207,6 +218,8 @@ def confirmed_frames(stream, supplement=None):
             yield image, rows, manual, report, result
             previous = original
         pending = frame
+        if coordinator is not None and frame is not None:
+            task = coordinator.submit(scan, frame[0])
 
 
 def matched_boxes(poses,boxes):
@@ -232,7 +245,7 @@ def export_frames(stream, write, overlap):
             pending.result()
 
 
-def run(key,out,log,fraction=.40,verify_moderate=False,coreml=False,pool=None,steady=False,mirror_check=False,parallel_tiles=False,small_poses=False,fast_batches=False,confirm=False,overlap_export=False,supplement=None):
+def run(key,out,log,fraction=.40,verify_moderate=False,coreml=False,pool=None,steady=False,mirror_check=False,parallel_tiles=False,small_poses=False,fast_batches=False,confirm=False,overlap_export=False,supplement=None,coordinator=None):
     w,h=(854,480) if key=='new' else ((1280,720) if key.startswith('dock') else (720,1280))
     p=subprocess.Popen(['ffmpeg','-nostdin','-loglevel','error','-i',str(root/'Runtime'/(key+'.mp4')),'-f','rawvideo','-pix_fmt','rgb24','-'],stdout=subprocess.PIPE)
     encoder=subprocess.Popen(['ffmpeg','-nostdin','-loglevel','error','-f','rawvideo','-s',f'{w}x{h}','-pix_fmt','rgb24','-r','12','-i','-','-c:v','libx264','-preset','veryfast','-crf','15','-pix_fmt','yuv420p','-movflags','+faststart','-y',str(out/(key+'.mp4'))],stdin=subprocess.PIPE)
@@ -274,7 +287,7 @@ def run(key,out,log,fraction=.40,verify_moderate=False,coreml=False,pool=None,st
     captions = Captions()
     layout=[]
     measurement = Stability() if steady else None
-    raw_frames = confirmed_frames(frames(), supplement) if confirm else frames()
+    raw_frames = confirmed_frames(frames(), supplement, coordinator) if confirm else frames()
     stream = display_window(raw_frames) if steady else ((f,None,None,None) for f in raw_frames)
     def write(frame):
         (im, rows, manual, report, tiled), prev, current, following = frame
@@ -351,7 +364,11 @@ if __name__=='__main__':
     parser.add_argument('--retail-detector',type=Path,help='Optional overlapping full-image tiles on the five fixed evaluation clips')
     parser.add_argument('--parallel-grid',action='store_true',
                         help='Use the existing Core ML worker pool for independent retail tiles')
+    parser.add_argument('--prefetch-grid',action='store_true',
+                        help='Scan the pending image while processing the next full frame')
     args=parser.parse_args()
+    if args.prefetch_grid and not args.parallel_grid:
+        parser.error('--prefetch-grid requires --parallel-grid')
     if args.parallel_grid and not (args.coreml and args.retail_detector):
         parser.error('--parallel-grid requires --coreml and --retail-detector')
     if args.retail_detector and not args.confirm_nearby:
@@ -378,12 +395,16 @@ if __name__=='__main__':
     overlays={}
     out.mkdir(exist_ok=True,parents=True)
     pool_context=ThreadPoolExecutor(max_workers=7 if args.fast_batches else 4) if args.coreml else nullcontext()
-    with pool_context as pool, (out/"frames.jsonl").open("w") as log:
+    # The coordinator waits for grid workers, so it must have its own
+    # executor and shut down before the workers. Keep only one scan pending.
+    workers = ThreadPoolExecutor(5) if args.prefetch_grid else nullcontext()
+    scans = ThreadPoolExecutor(1) if args.prefetch_grid else nullcontext()
+    with pool_context as pool, workers as grid_pool, scans as coordinator, (out/"frames.jsonl").open("w") as log:
         if args.parallel_grid:
-            supplement.grid_pool = pool
+            supplement.grid_pool = grid_pool or pool
         for key in ["dock-1","dock-2","new","empty","shop"]:
             tick=time.perf_counter()
-            overlays[key]=run(key,out,log,args.fraction,args.verify_moderate,args.coreml,pool,args.steady_overlay,args.mirror_check,args.parallel_tiles,args.small_poses,args.fast_batches,args.confirm_nearby,args.overlap_export,supplement)
+            overlays[key]=run(key,out,log,args.fraction,args.verify_moderate,args.coreml,pool,args.steady_overlay,args.mirror_check,args.parallel_tiles,args.small_poses,args.fast_batches,args.confirm_nearby,args.overlap_export,supplement,coordinator)
             elapsed[key]=time.perf_counter()-tick
             print("Finished",key,flush=True)
     timing=dict(overlap_export=args.overlap_export,startup=ready-started, clips=elapsed, wall=time.perf_counter()-started)

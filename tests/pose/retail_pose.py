@@ -115,9 +115,13 @@ class RetailPose:
 
     def supplement(self, image, original, *, grid=False):
         """Keep all accepted skeletons and avoid adding partial duplicates."""
+        candidates = self.grid_candidates(image) if grid else self.estimate(image)
+        return self.merge_grid(original, candidates)
+
+    @staticmethod
+    def merge_grid(original, candidates):
         from tile_review import same, nested
         result = list(original)
-        candidates = self.grid_candidates(image) if grid else self.estimate(image)
         for _, pose in sorted(candidates, key=lambda row: -row[0]):
             if not any(same(pose, q) or nested(pose, q) or nested(q, pose) for q in result):
                 result.append(pose)
