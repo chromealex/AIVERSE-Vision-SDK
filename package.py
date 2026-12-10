@@ -1,6 +1,6 @@
 """Produce one offline, script-only panel without external dependencies."""
 from pathlib import Path
-import json, subprocess
+import base64, json, subprocess
 root = Path(__file__).resolve().parent
 def read(name):
     return (root/name).read_text(encoding="utf-8")
@@ -17,6 +17,9 @@ def build():
     page = page.replace('<div id="demo">',read('warehouse/space.html')+'<div id="demo">')
     view += '\n'+read('warehouse/space.js')
     js=subprocess.check_output([str(root/'node_modules/.bin/esbuild'),'warehouse/viewer.mjs','--bundle','--minify','--format=iife','--legal-comments=none'],cwd=root,text=True)
+    for name in ('diff','nor_gl','rough'):
+        data = (root/'warehouse/textures'/f'{name}.webp').read_bytes()
+        js = js.replace(f'__floor_{name}__', 'data:image/webp;base64,'+base64.b64encode(data).decode())
     js='\n'.join(line.rstrip(' \t') for line in js.split('\n'))
     js=js.replace('</script',r'<\/script')
     license_text=read('node_modules/three/LICENSE')

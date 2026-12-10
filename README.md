@@ -1,6 +1,6 @@
 # AIVERSE Vision SDK · Warehouse and Media Desk
 
-Open **warehouse.html** for the warehouse demo or **index.html** for the standalone Media Desk in desktop Chrome. The standalone preview requires no build, analytics service or account. It is not integrated into AIVERSE Studio yet.
+Open **warehouse.html** for the warehouse demo or **index.html** for the standalone Media Desk in desktop Chrome. The standalone preview requires no build, analytics service or account. The Studio integration branch packages the same warehouse panel for Plugin Manager.
 
 ## Warehouse demo
 
@@ -44,16 +44,31 @@ node tests/browser.cjs demo.mp4
 node tests/warehouse-browser.cjs demo.mp4
 ```
 
-## Warehouse 3D (0.3)
+## Warehouse 3D (0.4)
 
-Open Warehouse-3D.html directly in a WebGL 2 browser. In the Plugin Manager panel use Warehouse 3D. Orbit, zoom, pan or switch between the reference, overhead and aisle cameras. Back to data returns to the occupancy dashboard. The four rack rows and seven robots are a hand-authored interpretation of the warehouse concept, not a reconstruction or a live feed. Robot placement is illustrative. The manual floor tracing tool and synthetic occupancy counts stay independent.
+Open Warehouse-3D.html directly in a WebGL 2 browser. In the Plugin Manager panel use Warehouse 3D. Orbit, zoom, pan or switch between the reference, overhead, aisle, interior, pallet and floor cameras. Back to data returns to the occupancy dashboard. The four rack rows and seven robots are a hand-authored interpretation of the warehouse concept, not a reconstruction or a live feed. Robot placement is illustrative. The manual floor tracing tool and synthetic occupancy counts stay independent.
 
 Run npm ci, npm run build and npm run model to regenerate the offline HTML and the GLB with baked geometry and vertex colors. Run node tests/warehouse-model.mjs to reload the exported mesh. With Playwright and Chrome installed, node tests/model-browser.cjs checks the standalone viewer and the sandboxed panel.
 
 ### Lighting
 
-The WebGL viewer uses a directional shadow map, environment lighting, Three.js SAOPass with bilateral blur, and a separate mirrored camera for the polished floor. Both SAO and Floor reflections default to on. The viewer redraws on demand. These renderer effects are not baked into the portable GLB. The native AIVERSE renderer is unchanged.
+The WebGL viewer uses a directional shadow map, environment lighting, Three.js SAOPass with bilateral blur, and a separate mirrored camera with roughness-dependent mip filtering for matte concrete. Both SAO and Floor reflections default to on. The viewer redraws on demand. These renderer effects are not baked into the portable GLB. The native AIVERSE renderer is unchanged.
 
 ### Warehouse materials and daylight
 
 Floor detail brings the camera down to the concrete surface. World-space abrasion, fine cuts, wheel wear and aggregate vary the color, roughness and normal of the floor. The light source and the actual openings in the wall and door geometry determine daylight. Sun angle rotates the light and Close shutters turns the glazed openings opaque for comparison. No window pattern or fixed contact shadows are painted onto the floor. The GLB contains the detailed geometry and base materials. The procedural finishes, SAO, shadows and reflected camera run in the interactive viewer.
+
+
+The closed roof and twelve ceiling lights remain in the shadow, reflection and room illumination captures even when Show roof is off. Ceiling lights switches the fixtures independently. Indirect light controls the prefiltered room probe. Floor stripes are baked into a 4096 × 3072 texture shared with the GLB.
+
+The interactive concrete finish uses [Smooth Concrete Floor](https://polyhaven.com/a/smooth_concrete_floor) by Dimitrios Savva, Poly Haven (CC0). The 1K diffuse, OpenGL normal and roughness maps are stored as WebP in warehouse/textures and embedded in each offline HTML file. The shader blends two orientations and uses neutral gray tones. The GLB uses a simpler matte material with the same markings.
+
+### Media checks
+
+For local playback, pausing and tracing tests, download a clip from Wikimedia Commons and pass its path to `node tests/warehouse-browser.cjs`. These recordings by Marc Auledas Noguera (Auledas) are licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+- [Fanuc sorting robot, original 1080p](https://commons.wikimedia.org/wiki/File:Fanuc_robot_sorting_in_BRS2_Amazon_fulfilment_centre_in_Swindon.webm)
+- [SICK measuring gate, 480p](https://commons.wikimedia.org/wiki/File:SICK_measuring_gate_at_BRS2_Amazon_fulfilment_centre_in_Swindon.webm)
+- [SLAM labeling machine, 480p](https://commons.wikimedia.org/wiki/File:SLAM_machine_in_BRS2_Amazon_fulfilment_centre_in_Swindon_01.webm)
+
+For forecast evaluation, import either `warehouse.csv` or `warehouse_staffed.csv` from the Simulation SDK examples. The history table compares the mean absolute error of completed two-minute forecasts against using the latest available count. Video playback and forecast evaluation use independent inputs.

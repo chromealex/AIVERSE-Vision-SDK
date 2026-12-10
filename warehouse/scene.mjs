@@ -9,8 +9,8 @@ export function makeWarehouse(){
   const pick=a=>a[Math.floor(rand()*a.length)];
   const batches=new Map(), dummy=new T.Object3D();
   const materials={
-    concrete:[.54,.09],steel:[.38,.35],paint:[.46,.17],paper:[.87,0],rubber:[.74,.01],
-    label:[.69,.02],wood:[.79,0],carton:[.81,.01],light:[.4,0],glass:[.2,.1],plastic:[.32,.08], wrap:[.27,.1]
+    concrete:[.74,0],steel:[.38,.35],paint:[.46,.17],paper:[.87,0],rubber:[.74,.01],
+    film:[.26,.025],tape:[.38,.03],label:[.69,.02],wood:[.79,0],carton:[.81,.01],light:[.4,0],glass:[.2,.1],plastic:[.32,.08], wrap:[.27,.1]
   };
   const navy=0x104879, blue=0x0d4783, orange=0xea670d, yellow=0xffbf22,
     dark=0x202832, wood=0xb88e57, silver=0x9ca5ae;
@@ -25,12 +25,7 @@ export function makeWarehouse(){
     const len=Math.hypot(dx,dy,dz);
     block(x,y,z,len,t,t,c,'steel','box',Math.asin(dy/len),0,-Math.atan2(dz,dx));
   }
-  block(0,-.17,0,54,.34,39,0x828180,'concrete');
-  for(let i=-6;i<=6;i++)block(i*4,.001,0,.013,.003,38,0x686967);
-  for(let i=-4;i<=4;i++)block(0,.002,i*4,52,.003,.014,0x686967);
-  for(const z of [-14.45,-11.65,-7.65,-4.85,-.85,1.95,5.95,8.75,13.1])
-    block(0,.008,z,34.35,.009,.073,yellow);
-  for(const x of [-17.15,17.15,-20.4,20.4])block(x,.008,0,.075,.009,30,yellow);
+  block(0,-.17,0,54,.34,39,0xffffff,'concrete');
   function pallet(x,y,z,w=1.16){
     for(const a of [-1,0,1])block(x+a*w*.4,y+.075,z,.104,.116,1.04,wood,'paper');
     for(let j=-2;j<=2;j++)block(x,y+.135,z+j*.22,w,.049,.18,j%2?0xcda674:0xad804f,'wood');
@@ -55,13 +50,20 @@ export function makeWarehouse(){
         for(const a of [-.39,-.16,.16,.39])block(X+a*W,Y,Z+D/2,.017,H*.85,.024,0x3664a3,'plastic');
         if(i===levels-1)block(X,Y+H*.5+.002,Z,W*.87,.009,D*.89,0x173b6f);
       }else if(type>.38){
-        block(X,Y,Z,.042,H+.005,D+.005,0xd1a878,'paper');
+        block(X,Y,Z,.052,H+.005,D+.005,0xd1a878,'tape');
+        if(i===levels-1 && W>.5){
+          for(const edge of [-1,1])block(X,Y+H*.5+.0025,Z+edge*(D*.5-.033),W-.009,.003,.017,0xcca466,'tape');
+        }
         if(i===levels-1)block(X,Y+H*.5+.004,Z,.006,.003,D,0x815b3a);
       }
       if(k===depth-1 && rand()<.78)
         block(X+W*.15,Y,Z+D/2+.006,.16,Math.min(.104,H*.5),.008,0xece9df,'label');
       if(i===levels-1 && rand()<.43)
         block(X-W*.18,Y+H*.5+.007,Z+D*.12,.147,.009,.104,0xefe9dc,'label');
+    }
+    if(type>=.14 && type<.38){
+      // A stretched translucent skin surrounds the whole pallet of packaged goods.
+      block(x,y+.16+total*.5,z,1.133,total+.023,1.018,0xf6f9ff,'film','skin');
     }
     if(type<.38 || rand()<.27){
       const band=type<.14?0x87a5ba:pick([0x484f56,0xe8e7db,0xd8d9ca]);
@@ -110,7 +112,7 @@ export function makeWarehouse(){
   rackSection=false;
   // Ribbed insulated panels, clerestory bays, dock doors and safety rails.
   // The concrete envelope stops at each sill and resumes at its lintel.
-  for(const [y,h] of [[2.12,4.24],[9.61,7.78]]){
+  for(const [y,h] of [[2.12,4.24],[8.095,4.75]]){
     block(0,y,-17.2,52,h,.22,0x868788,'steel');
     for(let i=-100;i<=100;i++)block(i*.25,y,-17.04,.034,h,.07,0x9ca5a7,'steel');
   }
@@ -137,7 +139,7 @@ export function makeWarehouse(){
   }
   for(const x of [-23.8,23.8]){
     const sign=Math.sign(x);
-    block(x,9.42,0,.24,8.16,38,0x8c9091,'steel');
+    block(x,7.91,0,.24,5.14,38,0x8c9091,'steel');
     for(const a of [-1,1])block(x,2.67,a*17.625,.24,5.34,2.75,0x8c9091,'steel');
     for(const offset of [-1.5,-.5,.5,1.5])block(x,2.67,offset*6.9,.24,5.34,2,0x8c9091,'steel');
     for(let j=-2;j<=2;j++){
@@ -172,11 +174,6 @@ export function makeWarehouse(){
       for(const dz of [0,1.53])block(x,.06,z+dz,.24,.12,.17,dark);
     }
   }
-  for(const z of [-15.6,12.95]){
-    for(let i=-13;i<14;i++){
-      block(i*1.52,.012,z,.75,.007,.064,0xf6e6c6);
-    }
-  }
   // Welded shipping cages, nested euro pallets and a marked outbound staging strip.
   function cage(x,z){
     block(x,.13,z,1.31,.1,1.17,0x676f78,'steel');
@@ -195,7 +192,7 @@ export function makeWarehouse(){
   }
   for(let j=0;j<10;j++){
     const x=-1.9+j*2.08;
-    block(x,.017,13.23,.07,.009,3.45,yellow);
+
     if(j===0||j===9)continue;
     if(j%3!==2)cage(x+1,12.41);
     else {pallet(x+1,0,12.41);pallet(x+1,.16,12.41);load(x+1,.32,12.41);}
@@ -203,9 +200,6 @@ export function makeWarehouse(){
   }
   for(const z of [-11.4,-9.9,8.85,10.25])cage(19.25,z);
   for(const x of [-18.6,-17.35,-16.1])for(let n=0;n<5;n++)pallet(x,n*.16,12.4);
-  for(const x of [-21,21]){
-    for(let n=0;n<7;n++)block(x,.016,4.7+n*.24,1.05,.011,.1,yellow,'paint','box',0,0,.49);
-  }
   // Braced columns, conduits, wall luminaires and loading-bay equipment.
   for(let i=-5;i<5;i++){
     const X=i*4.55;
@@ -304,12 +298,18 @@ export function makeWarehouse(){
   [[9,-9.98,0],[-7,-2.8,1],[.1,-2.8,0],[6.3,-2.8,0],[12.2,-2.8,1],[-9.5,4,0],[6.8,4,1]].forEach(args=>bot(args[0],args[1]-1.05,args[2]));
   for(const [key,items] of batches){
     const [kind,mat]=key.split('_'),[roughness,metalness]=materials[mat];
-    const g=kind==='round'?new RoundedBoxGeometry(1,1,1,2,.119):kind==='wheel'?new T.CylinderGeometry(.5,.5,1,16).rotateX(Math.PI/2):new T.BoxGeometry();
+    const g=kind==='skin'?new RoundedBoxGeometry(1,1,1,1,.038):kind==='round'?new RoundedBoxGeometry(1,1,1,2,.119):kind==='wheel'?new T.CylinderGeometry(.5,.5,1,16).rotateX(Math.PI/2):new T.BoxGeometry();
+    if(mat==='concrete'){
+      // Keep the side and underside UVs on unpainted concrete.
+      const uv=g.attributes.uv;
+      for(let j=0;j<uv.count;j++)if(g.attributes.normal.getY(j)<.99)uv.setXY(j,.01,.01);
+    }
     const m=new T.MeshStandardMaterial({roughness,metalness});
+    if(mat==='film'){m.transparent=true;m.opacity=.21;m.depthWrite=false;m.envMapIntensity=1.5}
     if(mat==='glass'){m.transparent=true;m.opacity=.21;m.depthWrite=false}
     if(mat==='light'){m.emissive.set(0xdff7ff);m.emissiveIntensity=1.6}
     const objects=new T.InstancedMesh(g,m,items.length);
-    objects.name=key;objects.castShadow=mat!=='concrete'&&mat!=='light'&&mat!=='glass';objects.receiveShadow=true;
+    objects.name=key;objects.castShadow=mat!=='concrete'&&mat!=='light'&&mat!=='glass'&&mat!=='film';objects.receiveShadow=true;
     items.forEach(([matrix,color],i)=>{objects.setMatrixAt(i,matrix);objects.setColorAt(i,color)});
     hall.add(objects);
   }
