@@ -67,6 +67,40 @@ def recover_small(keep, candidates, side):
     for _, pose in sorted(ranked, key=lambda pair: -pair[0]):
         if not any(same(pose, q) or nested(pose, q) for q in result):
             result.append(pose)
+    # For weaker evidence, require shoulders and hips in both views,
+    # one complete lower body and at least nine distinct matching joints.
+    torso = {5, 6, 11, 12}
+    prior, paired = [], []
+    for tile, score, pose in candidates:
+        if (score < .15 or len(pose) < 9 or not torso.issubset(pose)
+                or geom(pose)[2] > side/8):
+            continue
+        # Avoid apparent agreement from quantized coordinates when the
+        # whole skeleton occupies fewer than 20 source rows.
+        ys = [y for _, y in pose.values()]
+        if max(ys)-min(ys) < 20:
+            continue
+        for other_tile, other_score, other in prior:
+            if tile == other_tile or not (required.issubset(pose) or required.issubset(other)):
+                continue
+            # Neither tile is mirrored. Reject left/right reversals that can
+            # otherwise turn symmetric background objects into skeletons.
+            if any((pose[a][0]-pose[b][0])*(other[a][0]-other[b][0]) <= 0
+                   for a,b in ((5,6),(11,12))):
+                continue
+            tolerance = .14 * min(geom(pose)[2], geom(other)[2])
+            hits = sum(hypot(pose[j][0]-other[j][0], pose[j][1]-other[j][1]) <= tolerance
+                       for j in pose.keys() & other.keys())
+            if hits < max(9, .75*max(len(pose),len(other))):
+                continue
+            # Keep one observed skeleton. Do not invent joints by stitching views.
+            best = max(((score, pose), (other_score, other)),
+                       key=lambda item: (required.issubset(item[1]), len(item[1]), item[0]))
+            paired.append(best)
+        prior.append((tile, score, pose))
+    for _, pose in sorted(paired, key=lambda pair: -pair[0]):
+        if not any(same(pose, q) or nested(pose, q) or nested(q, pose) for q in result):
+            result.append(pose)
     return result
 
 

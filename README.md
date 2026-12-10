@@ -27,7 +27,7 @@ Import timestamped detections for any category as JSON. Draw outlines on photos,
 
 ## Independent Studio panel · preview
 
-[Download Vision SDK 0.7.11](https://github.com/chromealex/AIVERSE-Vision-SDK/releases/download/v0.7.11/Vision-SDK-0.7.11.zip). Extract the ZIP into the StudioPlugins user directory. Open Plugin Manager, click Reload installed, then Open Vision SDK. Requires the generic aiverse-panel-1 loader. Training is separate. The 3D demo is independent of the video. Older Studio builds without the panel loader cannot open this package. The UI is in Russian. WebGL and gzip support are required. The first 3D load can take more than 30 seconds.
+[Download Vision SDK 0.7.12](https://github.com/chromealex/AIVERSE-Vision-SDK/releases/download/v0.7.12/Vision-SDK-0.7.12.zip). Extract the ZIP into the StudioPlugins user directory. Open Plugin Manager, click Reload installed, then Open Vision SDK. Requires the generic aiverse-panel-1 loader. Training is separate. The 3D demo is independent of the video. Older Studio builds without the panel loader cannot open this package. The UI is in Russian. WebGL and gzip support are required. The first 3D load can take more than 30 seconds.
 
 - macOS and Linux · `~/.aiverse/StudioPlugins/vision-sdk/panel.json`
 - Windows · `%LOCALAPPDATA%/AIVERSE/StudioPlugins/vision-sdk/panel.json`
@@ -44,7 +44,13 @@ Keep `panel.html` beside the manifest. Verify the SHA-256 from the release befor
 | Example · Warehouse layout | Trace shelves and aisles on a paused overhead frame. Heights are illustrative. |
 | Example · 3D warehouse | Inspect a sample warehouse with selectable cameras, lighting and roof. The 3D scene is independent of the video. |
 
-Build from this checkout with `python3 -B scripts/studio_package.py`. The media desk, camera and example pages, and the logo are the inputs. No Studio checkout is required. Run `node tests/studio-package-browser.cjs packages/Vision-SDK-0.7.11.zip path/to/conveyor.mp4` with Playwright and Chrome for a smoke test.
+Build from this checkout with `python3 -B scripts/studio_package.py`. The media desk, camera and example pages, and the logo are the inputs. No Studio checkout is required. Run `node tests/studio-package-browser.cjs packages/Vision-SDK-0.7.12.zip path/to/conveyor.mp4` with Playwright and Chrome for a smoke test.
+
+### Distant poses in 0.7.12
+
+The offline `--small-poses` evaluation now checks weak candidates from two overlapping crops for agreement on at least nine corresponding joints. Weak pairs require at least 20 pixels of vertical joint span in both crops to limit rounding artifacts. It retains a single observed pose. A left/right consistency check rejects conflicting shoulder and hip layouts. See the [replay guide](tests/pose/README.txt) for the five-clip evaluation.
+
+The fixed review gained two labelled figures in dock-2, reaching 34/45 overall, with 8/15 complete groups and 54/57 sampled joints. The controls remained clear. Recall remains below target. This affects the offline source tools only.
 
 ### Offline pose export in 0.7.11
 

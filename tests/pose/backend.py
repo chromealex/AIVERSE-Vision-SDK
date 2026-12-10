@@ -153,7 +153,7 @@ def load(runtime, *, include_tiles=False, verify_moderate=False, coreml=False, b
         a = 640 / max(w, h)
         poses = []
         for (box, pts) in zip(boxes, kps, strict=True):
-            if box[4] < (.20 if small_poses else .30):
+            if box[4] < (.15 if small_poses else .30):
                 continue
             p = {i: (round(x / a), round(y / a)) for (i, (x, y, score)) in enumerate(pts) if i >= 5 and score >= 0.55 and (0 <= x < w * a) and (0 <= y < h * a)}
             edges = [(p[i], p[j]) for (i, j) in links if i in p and j in p]
