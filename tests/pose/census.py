@@ -1,0 +1,109 @@
+"""One-to-one figure review on fixed anonymized shop and wide warehouse stills."""
+import argparse
+import io
+import json
+from pathlib import Path
+import subprocess
+from statistics import mean
+
+HERE = Path(__file__).resolve().parent
+
+
+def classify(people, uncertain, poses):
+    """Maximize distinct matches, even when two figure extents overlap."""
+    centers = [(mean(x for x, _ in p.values()), mean(y for _, y in p.values()))
+               for p in poses]
+
+    def inside(i, box):
+        x, y = centers[i]
+        l, t, r, b = box
+        return l <= x <= r and t <= y <= b
+
+    owner = {}
+
+    def assign(j, seen):
+        for i in range(len(centers)):
+            if i in seen or not inside(i, people[j]):
+                continue
+            seen.add(i)
+            if i not in owner or assign(owner[i], seen):
+                owner[i] = j
+                return True
+        return False
+
+    for j in range(len(people)):
+        assign(j, set())
+    extra = set(range(len(centers))) - owner.keys()
+    duplicates = {i for i in extra if any(inside(i, b) for b in people)}
+    ambiguous = {i for i in extra - duplicates if any(inside(i, b) for b in uncertain)}
+    return dict(reference=len(people), predicted=len(poses), matched=len(owner),
+                missed=len(people)-len(owner), duplicates=len(duplicates),
+                background=len(extra - duplicates - ambiguous), uncertain=len(ambiguous))
+
+
+def aggregate(rows):
+    out = {k: sum(row[k] for row in rows) for k in rows[0]}
+    n, m = out['predicted'], out['matched']
+    out.update(recall=m/out['reference'] if out['reference'] else None,
+               precisionCountingUncertainAsErrors=m/n if n else None,
+               precisionExcludingUncertain=m/(n-out['uncertain']) if n > out['uncertain'] else None)
+    return out
+
+
+def still(root, row):
+    from evaluate import decode
+    from PIL import Image
+    if row['clip'] == 'shop':
+        return decode(root, 'shop', row['frame'])
+    source = root / f"Docks-{row['clip'][-1]}-1080.webm"
+    data = subprocess.check_output(['ffmpeg', '-nostdin', '-v', 'error', '-ss', str(row['second']),
+        '-i', str(source), '-vf', 'scale=1280:720', '-frames:v', '1', '-f', 'image2pipe',
+        '-vcodec', 'png', '-'])
+    return Image.open(io.BytesIO(data)).convert('RGB')
+
+
+def review(image, row, poses, path):
+    from PIL import ImageDraw
+    from overlay import render
+    output = image.copy()
+    draw = ImageDraw.Draw(output)
+    for field, color in [('uncertain', '#ff9e59'), ('people', '#94dfff')]:
+        for box in row[field]:
+            draw.rectangle(box, outline=color, width=2)
+    if poses:
+        render(output, poses)
+    output.save(path, quality=94)
+
+
+def run(root, coreml, previews=None):
+    import tile_review as model
+    model.root = root
+    model.initialize(verify_moderate=True, coreml=coreml)
+    rows = json.loads((HERE / 'census.json').read_text())
+    if previews:
+        previews.mkdir(parents=True, exist_ok=True)
+    frames = {}
+    for row in rows:
+        image = still(root, row)
+        _, base = model.infer(image)
+        poses, _ = model.expanded(image, base, .25)
+        name = row['clip'] + ('-frame-' + str(row['frame']) if 'frame' in row
+                             else '-second-' + str(row['second']))
+        frames[name] = classify(row['people'], row['uncertain'], poses)
+        if previews:
+            review(image, row, poses, previews / (name + '.jpg'))
+    return dict(provider='coreml' if coreml else 'cpu', frames=frames,
+                groups={group: aggregate([v for k, v in frames.items() if k.startswith(group)])
+                        for group in ('shop', 'dock')}, total=aggregate(list(frames.values())))
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('root', type=Path)
+    parser.add_argument('output', type=Path)
+    parser.add_argument('--coreml', action='store_true')
+    parser.add_argument('--previews', type=Path)
+    args = parser.parse_args()
+    result = run(args.root, args.coreml, args.previews)
+    args.output.write_text(json.dumps(result, indent=2, allow_nan=False)+'\n')
+    print(result['groups'])
