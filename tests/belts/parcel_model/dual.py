@@ -3,6 +3,7 @@ from pathlib import Path
 from extract import Frozen
 from head import torch, parcel_head
 from score import candidates
+from refiner import ParcelRefiner
 
 
 def overlap(a, b):
@@ -12,7 +13,7 @@ def overlap(a, b):
     return area / (w*h + rw*rh - area)
 
 
-def reconcile(coarse, fine, minimum=.52):
+def cross_scale_proposals(coarse, fine):
     # The fine model alone is prone to false alarms on empty conveyor footage.
     if not any(score >= .5 for _, score in coarse):
         return []
@@ -30,15 +31,33 @@ def reconcile(coarse, fine, minimum=.52):
         box[3] = min(box[3], 304-box[1])
         proposals.append((box, (score+weight)/2 + .14*(q-.5)))
     proposals.extend((r, s-.13) for j, (r, s) in enumerate(fine) if j not in used)
-    result = []
+    return proposals
+
+
+def suppress(proposals, minimum, result=None):
+    if result is None:
+        result = []
     for box, score in sorted(proposals, key=lambda a: -a[1]):
         if score >= minimum and all(overlap(box, r) < .45 for r in result):
             result.append(box)
     return result
 
 
+def reconcile(coarse, fine, minimum=.52):
+    return suppress(cross_scale_proposals(coarse, fine), minimum)
+
+
+def select_refined(proposals, refined):
+    # Existing detections get priority over weaker candidates in crowded scenes.
+    # Do not let a rejected crop change which original score its neighbour uses.
+    main = [item for item, (_, score) in zip(refined, proposals) if score >= .52]
+    extra = [item for item, (_, score) in zip(refined, proposals) if score < .52]
+    return suppress(extra, .70, suppress(main, .60))
+
+
 class DualDetector:
-    def __init__(self, backbone, device):
+    def __init__(self, backbone, device, refine=True):
+        self.refiner = ParcelRefiner(device) if refine else None
         self.models = []
         for grid, name in [(32, 'head.pt'), (48, 'large.pt')]:
             model = parcel_head()
@@ -50,11 +69,20 @@ class DualDetector:
     def __call__(self, batch):
         def run(index, data):
             encoder, model = self.models[index]
-            return [candidates(row) for row in model(encoder(data).half().float()).cpu().numpy()]
-        coarse = run(0, batch)
+            features = encoder(data).half().float()
+            return [candidates(row) for row in model(features).cpu().numpy()], features
+        coarse, _ = run(0, batch)
         active = [i for i, row in enumerate(coarse) if any(s >= .5 for _, s in row)]
         result = [[] for _ in coarse]
         if active:
-            for i, fine in zip(active, run(1, batch[active])):
-                result[i] = reconcile(coarse[i], fine)
+            fine, features = run(1, batch[active])
+            if self.refiner is None:
+                for i, row in zip(active, fine):
+                    result[i] = reconcile(coarse[i], row)
+            else:
+                proposals = [[(b, s) for b, s in cross_scale_proposals(coarse[i], row) if s >= .15]
+                             for i, row in zip(active, fine)]
+                refined = self.refiner(features, proposals)
+                for i, before, after in zip(active, proposals, refined):
+                    result[i] = select_refined(before, after)
         return result

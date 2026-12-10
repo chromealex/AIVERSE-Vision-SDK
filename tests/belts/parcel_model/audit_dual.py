@@ -11,10 +11,11 @@ if __name__ == '__main__':
     parser.add_argument('folder', type=Path)
     parser.add_argument('output', type=Path)
     parser.add_argument('--backbone', type=Path, default=Path('dino.safetensors'))
+    parser.add_argument('--no-refine', action='store_true', help='Use the 0.5.18 two-scale baseline')
     args = parser.parse_args()
     torch.set_num_threads(5)
     device = 'mps' if torch.backends.mps.is_available() else 'cpu'
-    model = DualDetector(args.backbone, device)
+    model = DualDetector(args.backbone, device, refine=not args.no_refine)
     raw = np.memmap(args.folder/'test.rgb', mode='c', dtype=np.uint8).reshape(-1,304,304,3)
     boxes = []
     start = time.perf_counter()

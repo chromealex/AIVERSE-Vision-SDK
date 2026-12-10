@@ -21,7 +21,7 @@ function raster(p){
   }
   return pixels;
 }
-function evaluate(ref,items){
+function evaluate(ref,items,detected){
   const pairs=[];
   items.forEach((s,i)=>ref.forEach((r,j)=>{
     let n=0;
@@ -32,6 +32,7 @@ function evaluate(ref,items){
   for(const {i,j,q} of pairs.sort((a,b)=>b.q-a.q)){
     if(scores[i]||used.has(j))continue;
     scores[i]=q;used.add(j);
+    if(detected&&q>=.5)detected[j]=true;
   }
   return scores;
 }
@@ -57,7 +58,10 @@ const frames=old.map((f,i)=>{
     if(k%W&&owner[k-1]===id)list[list.length-1]++;
     else list.push(k,1);
   }
-  return {image:f.image,expected:ref.length,rectangle:evaluate(ref,rects),mask:evaluate(ref,masks),runs,
+  const detected=ref.map(()=>false);
+  const mask=evaluate(ref,masks,detected);
+  assert.equal(detected.filter(Boolean).length,mask.filter(q=>q>=.5).length);
+  return {image:f.image,expected:ref.length,rectangle:evaluate(ref,rects),mask,detected,runs,
     faces:boxes.map((b,j)=>cartonFaces(rgb,W,W,b,3,owner,j+1))};
 });
 const expected=frames.reduce((n,f)=>n+f.expected,0);

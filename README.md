@@ -73,7 +73,26 @@ For local playback, pausing and tracing tests, download a clip from Wikimedia Co
 
 For forecast evaluation, import either `warehouse.csv` or `warehouse_staffed.csv` from the Simulation SDK examples. The history table compares the mean absolute error of completed two-minute forecasts against using the latest available count. Video playback and forecast evaluation use independent inputs.
 
-## Local parcel video analysis (0.5.18)
+## Offline evaluation update (0.5.19)
+
+The anonymized pose demo uses thin joint links and dark callouts with colored number badges. Numbers indicate left-to-right order within each frame. The count shows how many of 12 body joints the model reported. See [replay instructions](tests/pose/README.txt) for the five fixed clips and the separate tiled pass. On this small development sample, matched figures rose from 16 to 21 of 45 and matched landmarks from 50 to 54 of 57 at 10% of figure height. These are separate annotations. The second dock view still missed all 12 annotated figures. One of 18 empty frames had a false pose. Throughput fell from 5.53 to 1.39 frames per second before drawing. The MP4 files show offline results.
+
+The optional parcel preprocessor now checks each proposed region against fine image features and adjusts its edges. Use `--no-refine` with video.py or audit_dual.py to reproduce the previous two-scale results below. Studio's compact detector is unchanged.
+
+| Development measurement | Two scales | With region check |
+| --- | ---: | ---: |
+| Package-Seg masks at IoU ≥ 0.50, out of 2,389 | 867 | 903 |
+| Unmatched masks | 195 | 181 |
+| Precision / recall | 81.64% / 36.29% | 83.30% / 37.80% |
+| Exact counts on 292 frames | 17 | 19 |
+| Matched boxes on 32 familiar conveyor frames, out of 101 | 63 | 65 |
+| Unmatched boxes on those frames | 24 | 13 |
+
+The paired mask audit gained 66 matches and lost 30. The conveyor comparison gained five and lost three. All 174 empty controls remained clear. SLAM preprocessing took 17.41 seconds for 482 frames on the development Mac, excluding Studio rendering. These samples informed threshold selection. They do not establish release readiness on unseen video.
+
+To retrain the region model with the fine features below, run `python3 "$MODEL/prepare_refiner.py" "$ARCHIVE" . crops` followed by `python3 "$MODEL/train_refiner.py" crops checkpoints`. Both output directories must be new. Use the eighth epoch (checkpoints/verify7.pt) as refiner.pt next to dual.py. Training used the training split, the same 120 validation images with _count_wugu_ in their names as the fine head, and negative crops. The other 147 validation images informed checkpoint selection. The published model was trained on Apple Metal.
+
+## Local parcel video analysis (0.5.18 baseline)
 
 The compact detector remains the default. The optional DINOv2 mode runs offline in two steps. The Python tool decodes each full frame and saves proposals with their presentation times. Studio verifies the SHA-256 of the selected local video, then computes instance masks, callouts and supported lid outlines during playback. The model weights stay outside the 1 MiB HTML panel.
 
@@ -96,7 +115,7 @@ The external comparison gained 11 matches and lost 5. On Package-Seg the **box**
 
 To reproduce the two-scale report using the decoded test folder from the single-scale instructions, run `python3 "$MODEL/audit_dual.py" test dual.json` then `node "$SDK/tests/belts/mask-audit.cjs" test dual.json dual-masks.json --cached`. To retrain the additional head, repeat the feature extraction below with `--fine` and run `python3 "$MODEL/train.py" "$ARCHIVE" . fine-vision511-neg.f16 --fine`. The generated checkpoint is large.pt. The two-scale audit uses the two checkpoints next to dual.py.
 
-## Pose evaluation on anonymized recordings
+## Original pose evaluation on anonymized recordings
 
 See [the reproduction notes](tests/pose/README.txt) for the five fixed, locally supplied clips, model checksums, independent manual joint samples and replay commands. Dependencies and recordings are external. The joint audit counts each visible manual landmark once. At 10% of annotated figure height, 50 of 57 points matched. At 5%, 46 matched. Six annotated warehouse points were missed. The metric does not verify left/right identity or count extra poses. The benchmark is separate from the Studio parcel panel.
 

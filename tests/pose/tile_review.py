@@ -1,0 +1,114 @@
+"""Experimental, fixed five-clip evaluation. No per-person or frame-to-frame state."""
+import sys, time, subprocess, json, statistics, itertools
+from pathlib import Path
+from math import hypot, ceil
+from PIL import Image,ImageDraw,ImageFont
+from backend import load
+src = Path(__file__).resolve().parent
+root = src.parent
+sys.path.append(str(src))
+from evaluate import read_checked, associate
+from metrics import score, summarize
+from overlay import render
+def initialize():
+    global infer,estimate,supported,refs,joints
+    read_checked(root)
+    infer,estimate,supported=load(root/'Runtime',include_tiles=True)
+    refs=json.loads((src/'video/pose-reference.json').read_text())
+    joints=json.loads((src/'reference.json').read_text())
+def origins(length,side):
+    count=ceil((length-side)/(.8*side))
+    return [round((length-side)*i/count) for i in range(count+1)] if count else [0]
+def candidate_tiles(im,side):
+    w,h=im.size
+    for x,y in itertools.product(origins(w,side),origins(h,side)):
+        yield x,y,im.crop((x,y,x+side,y+side))
+def geom(p):
+    xs,ys=zip(*p.values())
+    return statistics.mean(xs),statistics.mean(ys),max(max(ys)-min(ys),max(xs)-min(xs),1)
+def same(p,q):
+    x,y,a=geom(p);u,v,b=geom(q)
+    if hypot(x-u,y-v)<max(12,.33*max(a,b)):return True
+    agree=sum(any((i-5)//2==(j-5)//2 and hypot(c-d,e-f)<.17*max(a,b) for j,(d,f) in q.items()) for i,(c,e) in p.items())
+    return agree>=max(3,.5*min(len(p),len(q)))
+def expanded(im,base,fraction=.40):
+    side=round(fraction*max(im.size))
+    extra=[]
+    for x,y,part in candidate_tiles(im,side):
+        for q in estimate(part):
+            conf,p,_=q
+            if conf<.4 or not supported(part,q): continue
+            if not any(j in p for j in (11,12)):continue
+            u,v,size=geom(p)
+            if size>round(.40*max(im.size))*.25 or min(u,v,side-u,side-v)<.09*size:continue
+            extra.append((conf,{j:(a+x,b+y) for j,(a,b) in p.items()}))
+    keep=list(base)
+    for conf,p in sorted(extra,key=lambda a:-a[0]):
+        if not any(same(p,q) for q in keep):keep.append(p)
+    return keep,len(extra)-(len(keep)-len(base))
+def counts(poses,boxes):
+    assigned=associate([{'box':b} for b in boxes],poses)
+    return sum(bool(p) for p in assigned)
+def run(key,out,log):
+    w,h=(854,480) if key=='new' else ((1280,720) if key.startswith('dock') else (720,1280))
+    p=subprocess.Popen(['ffmpeg','-nostdin','-loglevel','error','-i',str(root/'Runtime'/(key+'.mp4')),'-f','rawvideo','-pix_fmt','rgb24','-'],stdout=subprocess.PIPE)
+    encoder=subprocess.Popen(['ffmpeg','-nostdin','-loglevel','error','-f','rawvideo','-s',f'{w}x{h}','-pix_fmt','rgb24','-r','12','-i','-','-c:v','libx264','-preset','veryfast','-crf','15','-pix_fmt','yuv420p','-movflags','+faststart','-y',str(out/(key+'.mp4'))],stdin=subprocess.PIPE)
+    i=-1
+    while raw:=p.stdout.read(w*h*3):
+        i+=1
+        rows=[r for r in joints if r['clip']==key and r['frame']==i]
+        manual=refs[key].get(str(i))
+
+        im=Image.frombytes('RGB',(w,h),raw)
+        t=time.perf_counter()
+        _,base=infer(im)
+        u=time.perf_counter()
+        tiled,dupes=expanded(im,base)
+        v=time.perf_counter()
+        report={'key':key,'i':i,'raw_ms':round(1000*(u-t),2),'total_ms':round(1000*(v-t),2),'duplicates_removed':dupes,'before':len(base),'after':len(tiled)}
+        if manual is not None:
+            report.update(reference=len(manual),baseline_matches=counts(base,manual),tile_matches=counts(tiled,manual))
+        if rows:
+            for label,poses in [('baseline',base),('tiles',tiled)]:
+                report[label]=summarize([item for r,q in zip(rows,associate(rows,poses)) for item in score(r,q)])
+
+        t0=time.perf_counter()
+        overlay=im.copy()
+        render(overlay,tiled)
+        report['render_ms']=round((time.perf_counter()-t0)*1000,2)
+        encoder.stdin.write(overlay.tobytes())
+        if manual is not None or rows:
+            left=im.copy()
+            pen=ImageDraw.Draw(left)
+            for box in (manual or [row["box"] for row in rows]):
+                pen.rectangle(box,outline="#ffd36b",width=2)
+            for row in rows:
+                for points in row["points"].values():
+                    for x,y in points:
+                        pen.ellipse((x-3,y-3,x+3,y+3),"#ffd36b","#071827",1)
+            pair=Image.new("RGB",(2*w+8,h+50),"#071827")
+            pen=ImageDraw.Draw(pair)
+            font=ImageFont.truetype('/System/Library/Fonts/Supplemental/Arial Bold.ttf',20)
+            pen.text((16,12),f'Ручная проверка · кадр {i}',font=font,fill="#ffd36b")
+            pen.text((w+24,12),'Результат модели',font=font,fill="#56efd0")
+            pair.paste(left,(0,50));pair.paste(overlay,(w+8,50))
+            pair.save(out/f'{key}-{i}.jpg',quality=92)
+        print(json.dumps(report),file=log,flush=True)
+    encoder.stdin.close()
+    if encoder.wait() or p.wait():raise ValueError(key)
+
+if __name__=='__main__':
+    import argparse
+    parser=argparse.ArgumentParser()
+    parser.add_argument("--assets",type=Path,default=root)
+    parser.add_argument("--out",type=Path,default=root/"Tile-Checked")
+    args=parser.parse_args()
+    root=args.assets.resolve()
+    out=args.out.resolve()
+    if src==out or src in out.parents:parser.error('Use a folder outside the source tree')
+    initialize()
+    out.mkdir(exist_ok=True,parents=True)
+    with (out/"frames.jsonl").open("w") as log:
+        for key in ["dock-1","dock-2","new","empty","shop"]:
+            run(key,out,log)
+            print("Finished",key,flush=True)

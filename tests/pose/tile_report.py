@@ -1,0 +1,60 @@
+"""Decode every rendered frame, validate the count of badges and summarize paired trials."""
+from pathlib import Path
+import json
+from collections import Counter
+import argparse
+import subprocess
+import numpy as np
+
+def verify(mp4,rows,width,height):
+    player=subprocess.Popen(['ffmpeg','-nostdin','-loglevel','error','-i',str(mp4),'-f','rawvideo','-pix_fmt','rgb24','-'],stdout=subprocess.PIPE)
+    counts=[]
+    while raw:=player.stdout.read(width*height*3):
+        im=np.frombuffer(raw,'uint8').reshape(height,width,3)
+        n=0
+        for y in ([round(height*.205)+32*j for j in range(5)] if width<height else [height-70]):
+            strip=im[y+7:y+30].astype('int16')
+            dark=(np.abs(strip-[7,24,39])<22).all(axis=2)
+            blocks=np.convolve(dark.mean(axis=0),np.ones(76)/76,'valid')
+            seen=[]
+            for color in ([130,202,255],[255,211,107],[86,239,208]):
+                badge=(np.abs(strip-color)<40).all(axis=2).mean(axis=0)
+                bc=np.convolve(badge,np.ones(43)/43,'valid')
+                good=np.flatnonzero((bc[:len(blocks)-56]>.43)&(blocks[56:]>.43))
+                for x in good:
+                    if all(abs(prev-x)>56 for prev in seen):
+                        seen.append(x)
+            n+=len(seen)
+        counts.append(n)
+    if player.wait() or counts!=[r['after'] for r in rows]:
+        raise ValueError((mp4,len(counts),[(i,c,row['after']) for i,(c,row) in enumerate(zip(counts,rows)) if c!=row['after']]))
+    return len(counts)
+
+def generate(out):
+    records=list(map(json.loads,(out/'frames.jsonl').read_text().splitlines()))
+    data={}
+    for key in ['dock-1','dock-2','shop','new','empty']:
+        rows=[r for r in records if r['key']==key]
+        w,h=(854,480) if key=='new' else ((1280,720) if key.startswith('dock') else (720,1280))
+        n=verify(out/f'{key}.mp4',rows,w,h)
+        assert n=={'shop':79,'new':24}.get(key,18)
+        def total(field):return sum(r.get(field,0) for r in rows)
+        def points(group,field):return sum(r.get(group,{}).get(field,0) for r in rows)
+        pairs=[r for r in rows if 'reference' in r or 'tiles' in r]
+        for r in pairs:
+            assert (out/f"{key}-{r['i']}.jpg").stat().st_size>10000
+        data[key]=dict(decoded=n,before_hist=dict(Counter(r['before'] for r in rows)),
+            after_hist=dict(Counter(r['after'] for r in rows)),duplicates_removed=total('duplicates_removed'),
+            manual=total('reference'),before=total('baseline_matches'),after=total('tile_matches'),
+            points=points('tiles','reference'),hits_before=points('baseline','correct'),hits_after=points('tiles','correct'),
+            missing_before=points('baseline','missing'),missing_after=points('tiles','missing'),
+            base_fps=round(1000*n/total('raw_ms'),2),experiment_fps=round(1000*n/total('total_ms'),2),
+            including_render_fps=round(1000*n/(total('total_ms')+total('render_ms')),2),pairs=pairs)
+        print(key,{k:v for k,v in data[key].items() if k!='pairs'})
+    (out/'results.json').write_text(json.dumps(data,indent=2))
+    (out/'index.html').write_text(Path(__file__).with_name('tiles.tpl').read_text().replace('##RESULTS##',json.dumps(data)))
+    subprocess.run(['ffmpeg','-nostdin','-loglevel','error','-ss','0.5','-i',str(out/'dock-1.mp4'),'-frames:v','1','-y',str(out/'preview.png')],check=True)
+if __name__=='__main__':
+    parser=argparse.ArgumentParser()
+    parser.add_argument('--out',type=Path,default=Path(__file__).resolve().parents[1]/'Tile-Checked')
+    generate(parser.parse_args().out)

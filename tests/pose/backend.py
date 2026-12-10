@@ -4,7 +4,7 @@ import numpy as np
 from PIL import Image
 import onnxruntime as rt
 
-def load(runtime):
+def load(runtime, *, include_tiles=False):
     opts = rt.SessionOptions()
     opts.intra_op_num_threads = 4
     sess = rt.InferenceSession(zipfile.ZipFile(runtime / 'rtmo.zip').read('end2end.onnx'), sess_options=opts, providers=['CPUExecutionProvider'])
@@ -81,4 +81,4 @@ def load(runtime):
         initial = [q[1] for q in raw if q[0] >= 0.4]
         checked = [q[1] for q in select(raw, estimate(frame, True)) if supported(frame, q)]
         return (initial, checked)
-    return infer
+    return (infer, estimate, supported) if include_tiles else infer
