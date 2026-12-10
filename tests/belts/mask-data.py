@@ -1,10 +1,12 @@
 """Read the actual Package-Seg polygons in the same order as package-seg.py."""
-import json, sys, zipfile
-from pathlib import Path
-archive, folder = map(Path, sys.argv[1:])
+import json, zipfile
+from parcel_split import arguments, frames
+args = arguments()
+archive, folder = args.archive, args.folder
 names = json.loads((folder/'names.json').read_text())
 with zipfile.ZipFile(archive) as z:
-    assert names == sorted(n for n in z.namelist() if n.startswith('images/test/') and n.endswith('.jpg'))
+    if names != frames(z.namelist(), args.development):
+        raise ValueError('Wrong split or frame order')
     polys = []
     for name in names:
         rows = z.read(name.replace('images/', 'labels/')[:-3]+'txt').splitlines()

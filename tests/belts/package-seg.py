@@ -1,11 +1,13 @@
-"""Decode the official Package-Seg test split without extracting archive paths."""
-import json,sys,zipfile,subprocess
-from pathlib import Path
-out=Path(sys.argv[2])
+"""Decode the selected Package-Seg split without extracting archive paths."""
+import json,zipfile,subprocess
+from parcel_split import arguments, frames
+args = arguments()
+out = args.folder
 out.mkdir(exist_ok=True,parents=True)
-with zipfile.ZipFile(sys.argv[1]) as z:
-    names=sorted(n for n in z.namelist() if n.startswith('images/test/') and n.endswith('.jpg'))
-    if len(names)!=292: raise ValueError('Expected 292 test images')
+with zipfile.ZipFile(args.archive) as z:
+    names = frames(z.namelist(), args.development)
+    if (out/'names.json').exists() and json.loads((out/'names.json').read_text()) != names:
+        raise ValueError('Choose a separate output directory for each split')
     (out/"names.json").write_text(json.dumps(names))
     labels=[]
     for name in names:

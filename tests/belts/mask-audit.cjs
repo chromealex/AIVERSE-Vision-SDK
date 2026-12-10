@@ -1,11 +1,20 @@
 // Mask IoU and rectangle IoU against identical rasterized reference polygons.
 const fs=require('node:fs'),assert=require('node:assert/strict');
 const {beltParcels,parcelMasks,cartonFaces}=require('./cluster-model.cjs');
-const [dir,before,out,mode]=process.argv.slice(2);
+const [dir,before,out,...flags]=process.argv.slice(2);
+assert.ok(flags.every(f=>['--cached','--development'].includes(f)), 'Unknown mask audit option');
+const cached=flags.includes('--cached');
 const read=file=>JSON.parse(fs.readFileSync(file));
 const old=read(before).frames,polygons=read(dir+'/polygons.json'),names=read(dir+'/names.json');
 const raw=fs.readFileSync(dir+'/test.rgb'),W=304,N=W*W;
-assert.equal(old.length,292);
+const development=flags.includes('--development');
+assert.equal(old.length,development?147:292);
+assert.equal(names.length,old.length);
+assert.equal(polygons.length,old.length);
+assert.equal(new Set(names).size,names.length);
+assert.ok(names.every(s=>development?
+  s.startsWith('images/val/')&&s.includes('_wugu20230215_')&&!s.includes('_count_wugu_'):
+  s.startsWith('images/test/')));
 assert.equal(raw.length,N*3*old.length);
 function raster(p){
   const pixels=[];
@@ -41,7 +50,7 @@ const frames=old.map((f,i)=>{
   const ref=polygons[i].map(raster);
   assert.equal(f.expected,ref.length);
   const rgb=raw.subarray(i*3*N,(i+1)*3*N);
-  const boxes=mode==='--cached'?f.boxes.map(([x,y,w,h])=>({x,y,w,h})):beltParcels(rgb,W,W,3);
+  const boxes=cached?f.boxes.map(([x,y,w,h])=>({x,y,w,h})):beltParcels(rgb,W,W,3);
   assert.deepEqual(boxes.map(b=>[b.x,b.y,b.w,b.h]),f.boxes.map(b=>b.slice(0,4)));
   const owner=parcelMasks(rgb,W,W,boxes,3);
   const masks=boxes.map(()=>new Set()),rects=boxes.map(({x,y,w,h})=>{

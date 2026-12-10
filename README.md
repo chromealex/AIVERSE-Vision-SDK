@@ -509,6 +509,21 @@ Run `node tests/belts/external.cjs samples/Independent` with these local files.
 
 The final eight samples start 210 seconds into held.mp4, separate from the development frames but from the same setup. One-to-one matching at IoU ≥ 0.5 found 17 matches among 22 predictions for 34 manually marked items, compared with zero predictions in 0.5.0. Two of eight frames had an exact count. On the carton development clip only 3 of 14 cartons matched. On the original 174 negative samples, frames with false positives increased from 31 to 38. These results are exploratory.
 
+### Package-Seg development replay
+
+Use the 147 `_wugu20230215_` validation frames for development. The other 120 validation frames (`_count_wugu_`) were used for training. The 292 test images remain a separate regression set. The decoders check the archive groups and frame order. Always use separate output directories. With the parcel model dependencies and DINO backbone installed, run
+
+```sh
+D=/tmp/parcel-development
+python3 tests/belts/package-seg.py /path/to/package-seg.zip "$D" --development
+python3 tests/belts/mask-data.py /path/to/package-seg.zip "$D" --development
+python3 tests/belts/parcel_model/audit_dual.py "$D" "$D/boxes.json" --backbone /path/to/dino.safetensors
+node tests/belts/mask-audit.cjs "$D" "$D/boxes.json" "$D/masks.json" --cached --development
+python3 -B -m unittest discover -s tests/belts -p test_parcel_split.py
+```
+
+The development baseline matched 488 boxes and 471 instance masks from 538 predictions against 1,538 annotations at IoU ≥ 0.50. There were 67 unmatched masks. Replaying the saved boxes reproduced the mask report byte for byte for both splits. This checks decoding, ordering and mask generation. It does not establish generalization to new cameras.
+
 ### Package-Seg evaluation
 
 Use the [Ultralytics Package-Seg archive](https://docs.ultralytics.com/datasets/segment/package-seg/) with Python 3, FFmpeg and Node. Keep the archive, decoded images and reports outside the repository.
