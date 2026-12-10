@@ -87,10 +87,59 @@ def retry_empty(batch, base, detect):
     return result
 
 
+def reduce_frame(batch, side):
+    # CPU antialiasing is identical for Metal and CPU inputs.
+    data = torch.nn.functional.interpolate(batch.cpu().float(), size=(side, side),
+                                           mode='bilinear', align_corners=False, antialias=True)
+    margin = (304-side)//2
+    return torch.nn.functional.pad(data.round().byte(), (margin,)*4, value=114).to(batch.device)
+
+
+def restore_scale(boxes, side):
+    offset = (304-side)//2
+    result = []
+    for x, y, w, h in boxes:
+        # Keep the entire 20% Studio mask context inside real image pixels.
+        if (min(x-offset, offset+side-x-w) < .2*w or
+                min(y-offset, offset+side-y-h) < .2*h):
+            continue
+        l, t, r, b = [round((v-offset)*304/side) for v in (x, y, x+w, y+h)]
+        result.append([l, t, r-l, b-t])
+    return result
+
+
+def retry_reduced(batch, base, detect):
+    """Recover large cartons only on empty frames with two consistent views."""
+    indices = [i for i, boxes in enumerate(base) if not boxes]
+    if not indices:
+        return base
+    first = detect(reduce_frame(batch[indices], 152))
+    candidates = [(i, restore_scale(row, 152)) for i, row in zip(indices, first, strict=True)]
+    pending = [(i, boxes) for i, boxes in candidates if boxes]
+    if not pending:
+        return base
+    second = detect(reduce_frame(batch[[i for i, _ in pending]], 190))
+    result = list(base)
+    for (i, boxes), other in zip(pending, second, strict=True):
+        support = restore_scale(other, 190)
+        pairs = sorted(((overlap(a, b), j, k) for j, a in enumerate(boxes)
+                        for k, b in enumerate(support)), reverse=True)
+        used, confirmed = set(), []
+        for iou, j, k in pairs:
+            if iou < .65:
+                break
+            if k not in used and all(distinct(boxes[j], b) for b in confirmed):
+                confirmed.append(boxes[j])
+                used.add(k)
+        result[i] = confirmed
+    return result
+
+
 class DualDetector:
-    def __init__(self, backbone, device, refine=True, neighbours=True, geometry=True, equipment=True, appearance=True, retry=False, parcel_weights=None):
+    def __init__(self, backbone, device, refine=True, neighbours=True, geometry=True, equipment=True, appearance=True, retry=False, parcel_weights=None, reduced=False):
         self.equipment = EquipmentFilter() if equipment and geometry and neighbours and refine else None
         self.retry = retry
+        self.reduced = reduced
         self.geometry = geometry
         self.appearance = appearance and self.equipment is not None
         self.neighbours = neighbours and refine
@@ -106,7 +155,9 @@ class DualDetector:
     @torch.inference_mode()
     def __call__(self, batch):
         result = self.detect(batch)
-        return retry_empty(batch, result, self.detect) if self.retry else result
+        if self.retry:
+            result = retry_empty(batch, result, self.detect)
+        return retry_reduced(batch, result, self.detect) if self.reduced else result
 
     def detect(self, batch):
         def run(index, data):

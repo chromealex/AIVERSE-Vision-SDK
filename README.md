@@ -110,6 +110,22 @@ The Studio panel and the sorting-video exporter place each label close to its pa
 
 The ten-second exports used file-001.mp4 from 35 s, top.mp4 from 35 s and held.mp4 from 109 s at 30 fps. The last two inputs were converted with FFmpeg using the same ten-second recipe below, adding `-vf fps=30`. These are three recordings from the same sorting setup. Across 686, 1,030 and 914 successive comparisons sharing a number, the label offset relative to its parcel changed by more than 16 pixels in 5, 1 and 5 cases respectively. The median distance from box center to label edge was 73, 81 and 97 pixels. Run `node tests/belts/sorting-video.cjs input.mp4 output.mp4` after generating the sidecar. New, missing and renumbered detections are excluded from displacement counts.
 
+## Checking for large parcels at reduced scales
+
+Add `--retry-reduced` to the offline parcel video or audit command to check frames with no detections after any requested orientation retry. The option defaults to off. It uses centered 152 and 190 pixel views on a neutral 304 pixel canvas. Each box requires one-to-one confirmation at box IoU ≥ 0.65 and room for the 20% mask context inside real image pixels. Masks are computed on the original input. Weights and previously populated frames stay unchanged.
+
+With `--retry-empty` as baseline, matched masks at IoU ≥ 0.50 rose from 85 to 113 of 124 on Parcel2D Real validation and 355 to 388 of 408 on its test split. Unmatched predictions stayed at zero and three respectively. These are regression sets. Package-Seg gained only one match (917/2389, 181 unmatched). All 174 empty controls remained clear. On one 72-frame sorting clip two previously empty frames changed. Processing took 7.58 vs 8.07 seconds on Metal, excluding playback. This does not establish real-time performance or stable video counts.
+
+For an external diagnostic use the 14 selected [Open Images](https://storage.googleapis.com/openimages/web/download_v7.html) photos with 50 Box masks. The manifest preserves credits, source URLs and hashes. The optional download fetches whole annotation shards. The selection includes household and moving boxes with partial labels. It informed scale experiments and is unsuitable for independent certification. With reduced retries only 1/50 masks matched, with five unmatched predictions. Keep these photos out of adaptation.
+
+```sh
+python3 -B tests/belts/open_boxes.py "$WORK/cache" "$WORK/open-304" --side 304 --download
+python3 -B tests/belts/parcel_model/audit_dual.py "$WORK/open-304" "$WORK/open-boxes.json" --backbone "$WORK/dino.safetensors" --retry-empty --retry-reduced
+node tests/belts/open-boxes.cjs "$WORK/open-304" "$WORK/open-masks.json" "$WORK/open-boxes.json"
+```
+
+Omit the final predictions file to evaluate the built-in panel detector. Use separate output folders for artificial scale probes with `--side 152` or `--side 76`.
+
 ## Empty-frame recovery and independent parcel masks
 
 For offline processing add `--retry-empty` to `tests/belts/parcel_model/video.py` or `audit_dual.py`. The usual result has priority. Only when it is empty does the detector retry the whole image with axes transposed. If this finds candidates, a quarter turn must confirm each box at IoU ≥ 0.60 in original coordinates. Each supporting box is used at most once. No weights or camera regions change. Retrying costs extra inference time, especially on empty scenes. This option is off by default.

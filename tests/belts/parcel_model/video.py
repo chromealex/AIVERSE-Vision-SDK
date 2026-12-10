@@ -23,7 +23,7 @@ def timeline(source):
     return pts
 
 
-def analyze(source, backbone, refine=True, neighbours=True, geometry=True, equipment=True, appearance=True, retry=False, parcel_weights=None):
+def analyze(source, backbone, refine=True, neighbours=True, geometry=True, equipment=True, appearance=True, retry=False, parcel_weights=None, reduced=False):
     start = time.perf_counter()
     pts = timeline(source)
     digest = hashlib.sha256()
@@ -32,7 +32,7 @@ def analyze(source, backbone, refine=True, neighbours=True, geometry=True, equip
             digest.update(chunk)
     torch.set_num_threads(5)
     device = 'mps' if torch.backends.mps.is_available() else 'cpu'
-    detector = DualDetector(backbone, device, refine=refine, neighbours=neighbours, geometry=geometry, equipment=equipment, appearance=appearance, retry=retry, parcel_weights=parcel_weights)
+    detector = DualDetector(backbone, device, refine=refine, neighbours=neighbours, geometry=geometry, equipment=equipment, appearance=appearance, retry=retry, parcel_weights=parcel_weights, reduced=reduced)
     args = ['ffmpeg', '-v', 'error', '-nostdin', '-i', str(source), '-map', '0:v:0',
             '-vf', 'scale=304:304', '-fps_mode', 'passthrough',
             '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-']
@@ -65,6 +65,8 @@ if __name__ == '__main__':
     parser.add_argument('--no-neighbours', action='store_true', help='Use the 0.5.19 refinement without neighbour recovery')
     parser.add_argument('--no-consensus', action='store_true',
                         help='Use the original 0.5.20 neighbour recovery')
+    parser.add_argument('--retry-reduced', action='store_true',
+                        help='Recheck empty frames for large parcels at two reduced scales')
     parser.add_argument('--retry-empty', action='store_true',
                         help='Check empty results at two additional orientations')
     parser.add_argument('--no-appearance', action='store_true',
@@ -77,6 +79,6 @@ if __name__ == '__main__':
     output = source.with_suffix(source.suffix + '.parcels.json')
     data = analyze(source, args.backbone, refine=not args.no_refine, neighbours=not args.no_neighbours,
                    geometry=not args.no_consensus, equipment=not args.no_equipment, appearance=not args.no_appearance,
-                   retry=args.retry_empty, parcel_weights=args.parcel_weights)
+                   reduced=args.retry_reduced, retry=args.retry_empty, parcel_weights=args.parcel_weights)
     output.write_text(json.dumps(data, separators=(',', ':')) + '\n')
     print(output)

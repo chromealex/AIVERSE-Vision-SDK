@@ -1,0 +1,206 @@
+[
+  {
+    "ImageID": "805c7d693fd2f5ba",
+    "Subset": "validation",
+    "Author": "Agustín Raluy",
+    "OriginalLandingURL": "https://www.flickr.com/photos/agustinraluy/58468074",
+    "License": "https://creativecommons.org/licenses/by/2.0/",
+    "Title": "¡Qué rápido han llegado! :)",
+    "sha256": "46fe9fc2288fae20a02ba74ee8e1849e033f8a6cb51158c027d77abfc25051f0",
+    "masks": {
+      "805c7d693fd2f5ba_m025dyy_db1de8fc.png": "4075d5a0f911fb043340270f54e4693c6833f8a356285efe1370a0a4639e187f",
+      "805c7d693fd2f5ba_m025dyy_0a9020db.png": "14afd6b2830fb1189a79755ab422196a5bc051043df64fe399dd0943ac58f44b"
+    }
+  },
+  {
+    "ImageID": "995243986ca2dd84",
+    "Subset": "validation",
+    "Author": "Justin Henry",
+    "OriginalLandingURL": "https://www.flickr.com/photos/zappowbang/1940024041",
+    "License": "https://creativecommons.org/licenses/by/2.0/",
+    "Title": "box city",
+    "sha256": "40236693c7713f2c572506e591c7f78e81bdf8daa491fbb9229e233bd9553231",
+    "masks": {
+      "995243986ca2dd84_m025dyy_0ca02543.png": "1197d2cfce8f2ab9aea446faac1b8abd07506ad78457465d991d9068f4916c32",
+      "995243986ca2dd84_m025dyy_72e45647.png": "c39d6302c48d226da342c4107c490e2b956a95945e73f5c4bd917cfee41e2b68",
+      "995243986ca2dd84_m025dyy_a3625b94.png": "8ffc85e85a676894ee807216851d0e306010e1e07c5132502d8618c9948b5ea0",
+      "995243986ca2dd84_m025dyy_aa279947.png": "b67788aee98cbf79abd76f75ab144cf831b50bb338876c49dfd4fe7fb54fc627"
+    }
+  },
+  {
+    "ImageID": "754c36b7179116de",
+    "Subset": "test",
+    "Author": "Franco Dal Molin",
+    "OriginalLandingURL": "https://www.flickr.com/photos/orsorama/20375788468",
+    "License": "https://creativecommons.org/licenses/by/2.0/",
+    "Title": "Stuff",
+    "sha256": "2527106ca71a580148d50966b8b0ab72f4fc7e9dec7584fc33228f11aa87b687",
+    "masks": {
+      "754c36b7179116de_m025dyy_801da2b9.png": "e129dd8f8ab5216feb9d0c38f69d6a64fa66737c6087de30d742469490dd5986",
+      "754c36b7179116de_m025dyy_e95ebbf4.png": "5122e10a6b23cd198eb22f9db00b0faa000133640517e34d851348d7652f6548",
+      "754c36b7179116de_m025dyy_20f8543d.png": "8a981e21f73769a7603d04d3c54fdde5ae20c3cb47701f20809c616fbf014c37",
+      "754c36b7179116de_m025dyy_f9e371f5.png": "a86215c13f01741581459b1758926c7b7b6ce97451578e317688a830a1f9e877",
+      "754c36b7179116de_m025dyy_e8dc8ffa.png": "760bab0f2a20775f08e06e36948e251a7d0a9e2ab71808a6bde61c158ec1295a",
+      "754c36b7179116de_m025dyy_e7feab7c.png": "12b81ffcf1cfb60049dc8bc21b26fb13b28aaf05b9436c2c3621980c9abcac1f"
+    }
+  },
+  {
+    "ImageID": "f7a7bdbc4c2b3cdd",
+    "Subset": "test",
+    "Author": "Betsssssy",
+    "OriginalLandingURL": "https://www.flickr.com/photos/betsssssy/435685903",
+    "License": "https://creativecommons.org/licenses/by/2.0/",
+    "Title": "36/365: An' the BOXES'll git you Ef you Don't Watch Out!",
+    "sha256": "3452e8f9cd4e65c248d0b45d8e41b85ec6018528b79a0ff75ad46cea8e66ae0f",
+    "masks": {
+      "f7a7bdbc4c2b3cdd_m025dyy_0b4adc9c.png": "2c17e0fca5d8d3fe6a08f03b2a7425d2554d94a23281babb80bda59f2f6344c3",
+      "f7a7bdbc4c2b3cdd_m025dyy_fc87ccd0.png": "cb8be5f535d9a15b84ba42eed0ab0add2bd3fcb1c412c17a8ec88295c1ce6321"
+    }
+  },
+  {
+    "ImageID": "fe1949975ba5b5f8",
+    "Subset": "test",
+    "Author": "Kevin Jarrett",
+    "OriginalLandingURL": "https://www.flickr.com/photos/kjarrett/11175819283",
+    "License": "https://creativecommons.org/licenses/by/2.0/",
+    "Title": "Our 3D Printer has arrived!",
+    "sha256": "d6f6d89e9295051507ee654ee83c332ccf6d59a2ababe0bba05d8e9b92dd8b27",
+    "masks": {
+      "fe1949975ba5b5f8_m025dyy_485264aa.png": "b0f629b749b74bfe1edf9167dfa1900530f3371710277c06c9907140969b511d",
+      "fe1949975ba5b5f8_m025dyy_11b84824.png": "70df8ee954354c59260e1ad2c303f6eb6db2f7d885e55782086ed268d23fc26f"
+    }
+  },
+  {
+    "ImageID": "a25d7cff710d4527",
+    "Subset": "test",
+    "Author": "Indi Samarajiva",
+    "OriginalLandingURL": "https://www.flickr.com/photos/indi/7636262236/",
+    "License": "https://creativecommons.org/licenses/by/2.0/",
+    "Title": "untitled shoot-065.jpg",
+    "sha256": "6a2fd30a0aea8478106beeeca4d37a95d62ee2630f000f5565163bd590885097",
+    "masks": {
+      "a25d7cff710d4527_m025dyy_00fa8835.png": "8300e994dbfdc86a1950307ea1d0897feda90ddd462ec347fc3512620f1a86fc",
+      "a25d7cff710d4527_m025dyy_c8b066b6.png": "237da736b0c018f391bd7ba6382136e189515ab06836232208329f1b9c4ab164"
+    }
+  },
+  {
+    "ImageID": "97eb4a59bd8d4eb5",
+    "Subset": "test",
+    "Author": "Geoff Stearns",
+    "OriginalLandingURL": "https://www.flickr.com/photos/tensafefrogs/376736092",
+    "License": "https://creativecommons.org/licenses/by/2.0/",
+    "Title": "New Silverware = Russian Doll box",
+    "sha256": "8d5a154dc5072ac09135c87c1141e7d44df16cb9ac4418124e28568a21a7d0c4",
+    "masks": {
+      "97eb4a59bd8d4eb5_m025dyy_db24fc92.png": "dfdd6c6806ae754b501628d8a0fddf04b397d53d14be91ad8a632ebc6cb89893",
+      "97eb4a59bd8d4eb5_m025dyy_47255a5e.png": "588ef7cc54930a3de4a59081da89957ee508b38a2c18895c85d1cc31cacfd72e"
+    }
+  },
+  {
+    "ImageID": "d2269508442873e0",
+    "Subset": "test",
+    "Author": "Design Conversation",
+    "OriginalLandingURL": "https://www.flickr.com/photos/designconversation/5188803817",
+    "License": "https://creativecommons.org/licenses/by/2.0/",
+    "Title": "Redesign Life: i preparativi",
+    "sha256": "2e34f5b03b16da5277d04430902d1b6200dbd844281154ea1d62747f81fc3f16",
+    "masks": {
+      "d2269508442873e0_m025dyy_5d007f67.png": "13fecd82bb6d4d3d30617fcbb06e29ee1551cf080e4596f1006db855b07d68bb",
+      "d2269508442873e0_m025dyy_92a506a0.png": "a04d23d3aa528f03711e1ff8eb854e7d375b70ff5ee748f2198d88a7b92625da",
+      "d2269508442873e0_m025dyy_fddf1f33.png": "b5e64ae634b36add35af17bf84450f9a5933b44f640ad11f8540e1640c865976",
+      "d2269508442873e0_m025dyy_ec24e3ff.png": "5e133bf949ce7992cde1d9df69db15e3eccfd0bb9481929e5f5f8565a7b00974",
+      "d2269508442873e0_m025dyy_4be17c0b.png": "ab019c39b235f57f7b223a0d6eccafb67911bd2bf1fe91a2b039324cb0ea5611",
+      "d2269508442873e0_m025dyy_e858bbf7.png": "94a4774a1c944182537bca8eebadd6ee643ffc1af2d9ea7fe7bd10c1c85ab3ab",
+      "d2269508442873e0_m025dyy_c3da14dc.png": "bf7ec830a70655ff4342f34a576a3875da98d9e7e2fe174bc66d2116105a5848",
+      "d2269508442873e0_m025dyy_a9c1d45e.png": "2f679d767ff47d9bdd60a531046ffc3f67475b35e11e47e873d496d9334d090c",
+      "d2269508442873e0_m025dyy_f5eb856a.png": "1a027b6a2a2594ad654cb41cacfcb4e9c26f405bcd080ee188fff0a9361a686f",
+      "d2269508442873e0_m025dyy_a8336549.png": "90859139b00498a59c4a7be16a4a1b56be30d1953ce3f74042677712cc902428",
+      "d2269508442873e0_m025dyy_68f8d192.png": "cd65a7ac9e52f9ecb91aabc5ae7d42d19cb868526bb9741f4934e485cdff822e"
+    }
+  },
+  {
+    "ImageID": "318d7d2b6bc9c501",
+    "Subset": "test",
+    "Author": "Patrick Finnegan",
+    "OriginalLandingURL": "https://www.flickr.com/photos/vax-o-matic/2545654709",
+    "License": "https://creativecommons.org/licenses/by/2.0/",
+    "Title": "SC5832 boxes of parts",
+    "sha256": "9a29478e3b2542b74261b35c8e3e20aedf7aa28e4d489dfe519f7f61282e42e5",
+    "masks": {
+      "318d7d2b6bc9c501_m025dyy_0af5a06c.png": "06b7f81d4a12a4489afe3a29dff09c8247cc441fd2be047d16d0f8855cef24d2",
+      "318d7d2b6bc9c501_m025dyy_35a1e645.png": "800b6b8c77186f87fb992d5bb230d9396e657e18eb5267e2b79497a587260693"
+    }
+  },
+  {
+    "ImageID": "c4dc67dd1f294cf0",
+    "Subset": "test",
+    "Author": "ChrisDag",
+    "OriginalLandingURL": "https://www.flickr.com/photos/chrisdag/5489180886",
+    "License": "https://creativecommons.org/licenses/by/2.0/",
+    "Title": "off the pallet",
+    "sha256": "eb39d9c2917923abac0269a0f8bda690dd5b7fdc8e53c55a189037d1651669cd",
+    "masks": {
+      "c4dc67dd1f294cf0_m025dyy_39601789.png": "18c1c3681b90481ebc139c608e8b45df30bc6d4587e559d6f1cc0c6bdbb99d93",
+      "c4dc67dd1f294cf0_m025dyy_bc56e2e7.png": "3008592b066627bc980f8efb19cf42c949eeeec0844d8a4b1ef92807a0ecd2fc"
+    }
+  },
+  {
+    "ImageID": "958cffaf3962a91f",
+    "Subset": "test",
+    "Author": "Benjamin Lipsman",
+    "OriginalLandingURL": "https://www.flickr.com/photos/blipsman/2496811567",
+    "License": "https://creativecommons.org/licenses/by/2.0/",
+    "Title": "photo.jpg",
+    "sha256": "dc80aedcd9fcb24b6703e1971f8de92a5c998ecdb35407e6ac55accc9ad43830",
+    "masks": {
+      "958cffaf3962a91f_m025dyy_cc533873.png": "d28d0824f61c3b6c4ff62b8686b2ab2b33e248916567fa07927f1653ee86ddaa",
+      "958cffaf3962a91f_m025dyy_0f220062.png": "610eac826f3077e07880ca6d0e4f97aa0ec2beeb5848ad65c617877ba11fdbf4"
+    }
+  },
+  {
+    "ImageID": "6456982155a4d193",
+    "Subset": "test",
+    "Author": "JasonParis",
+    "OriginalLandingURL": "https://www.flickr.com/photos/jasonparis/6602339653",
+    "License": "https://creativecommons.org/licenses/by/2.0/",
+    "Title": "HRT (Hrvatska radiotelevizija)",
+    "sha256": "6b64d2fe4b3eacc27403b2bedc4f103e6e2568363667c5a361c80a69f5c16af1",
+    "masks": {
+      "6456982155a4d193_m025dyy_fb377f40.png": "015587c701ce68424e318c2c7dc3bcf9d253d2c220f708a24fb29cbbfc998eec",
+      "6456982155a4d193_m025dyy_6954e474.png": "239e6fa0e04a575d8f812a696c4f1c3179d64479cdeac58f74bd4997ea4a42a8",
+      "6456982155a4d193_m025dyy_a1f70d94.png": "c94117ef898f102e7b95d08b1a12f9674086707e9c6d0b4271cedad93ea2f2f7",
+      "6456982155a4d193_m025dyy_b97194db.png": "0c33619750f07098b527b3e90fb1a6316b62b6d0a58a8f1850b2593ee97fa44f",
+      "6456982155a4d193_m025dyy_f480c70e.png": "2f8bc4465b3bb5ded87bb5a2d6a8b7f027db8a7aefdb56445288b309d9c9762f",
+      "6456982155a4d193_m025dyy_768a7a51.png": "afd180ad2458e1f3b158dcb4dc5f5624b95a775b460b824e8b09bbd73de4b2df",
+      "6456982155a4d193_m025dyy_525828a5.png": "3560fc9e7782013377e28a88205e15e25fad1839b24bb73b4e332becee2e9f8b",
+      "6456982155a4d193_m025dyy_bb3b2ccb.png": "904308008a1838ca8c5d9d63bc2b03818fa66816359766bbe2953becc433cce8",
+      "6456982155a4d193_m025dyy_5a8c988e.png": "1caa758e570e082617d9eb30cdd1f8e97a7f235d08238319952e3009d2428f7e"
+    }
+  },
+  {
+    "ImageID": "009a31d9b7ed7f33",
+    "Subset": "test",
+    "Author": "Tradlands",
+    "OriginalLandingURL": "https://www.flickr.com/photos/tradlands/18891374042",
+    "License": "https://creativecommons.org/licenses/by/2.0/",
+    "Title": "After 2 days of cancelled flights and tearful airport goodbyes with my family I arrived to the ⚡️BEST⚡️ package of goodies from @thepoorporker. Campfire coffee, a selvage patch, and enamel mugs! THANK YOU, Robyn! ❤️",
+    "sha256": "49c650af092cd0dac076969442559ce7add32200c9092177b4d7a6f4edf65c74",
+    "masks": {
+      "009a31d9b7ed7f33_m025dyy_17b30ac8.png": "fb9e74372ee995603ee3aeced6405394457c215564e76f2a7fbd66bbe0e8ff0d",
+      "009a31d9b7ed7f33_m025dyy_244ca781.png": "11ac43079ed6644fe26e8547c8a69dff38dfeab205d63933f52a43dd4c0e779c"
+    }
+  },
+  {
+    "ImageID": "d6107c1046beb956",
+    "Subset": "test",
+    "Author": "Vernon Chan",
+    "OriginalLandingURL": "https://www.flickr.com/photos/vernieman/15653539154",
+    "License": "https://creativecommons.org/licenses/by/2.0/",
+    "Title": "#BenQHomeCinema. Here's the W1080ST+ and W1070+ home video projectors. Turn your home into a cinema! #BenQ",
+    "sha256": "66cb5742f4302331e34a1f2c3254ee6165546a188faec99507d782b1ff49cff2",
+    "masks": {
+      "d6107c1046beb956_m025dyy_1d245ca3.png": "030abd7a6739df1d013d96158841f6eded36bf33efb4cabbc03d8dc3eca1f1d4",
+      "d6107c1046beb956_m025dyy_b253a562.png": "2fd720c3faa315644b545e9d14ddb5e4f17817ce4a07b9ef8c8b42841fbbaba6"
+    }
+  }
+]
