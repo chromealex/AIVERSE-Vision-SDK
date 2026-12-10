@@ -44,7 +44,11 @@ test('A second substantial piece fails even when unmatched totals stay constant'
   assert.equal(r.addedFragments,1);
   assert.deepEqual(r.changes[0].fragments,[{label:0,added:1}]);
   assert.equal(diff(refs,split,split.slice().reverse()).noRegression,true);
-  assert.equal(diff(refs,base,[[0,6],[9,1]]).noRegression,true);
-  assert.equal(diff(refs,base,[[0,6],[8,4]]).noRegression,true);
+  for(const piece of [[9,1],[8,4]]){
+    const moved=diff(refs,base,[[0,6],piece]);
+    assert.equal(moved.addedFragments,0);
+    assert.equal(moved.addedUnmatched,1);
+    assert.equal(moved.noRegression,false);
+  }
   assert.equal(diff(refs,split,[[0,6],[6,2],[8,2]]).addedFragments,1);
 });

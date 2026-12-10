@@ -62,3 +62,31 @@ test('Only exclusive reference pixels count toward the inclusive 20 percent thre
   }
   assert.equal(compare(['a'],[[first,[6,0,9,0,9,1,6,1]]],sample(8),sample(10)).addedMixedPairs,0);
 });
+test('a different false positive on the same frame is a regression at identical counts',()=>{
+  const prev=report([0,6,40],[30]),next=report([0,6,80],[30]);
+  const r=compare(names,refs,prev,next);
+  assert.deepEqual(r.before,r.after);
+  assert.equal(r.noRegression,false);
+  assert.deepEqual([r.addedUnmatched,r.removedUnmatched,r.countWorse],[1,1,0]);
+  assert.deepEqual(r.changes[0].unmatched,{added:[2],removed:[2]});
+  assert.equal(r.changes[0].unmatchedDelta,0);
+});
+test('reordering and a one-pixel shift preserve the same extra masks',()=>{
+  const prev=report([0,6,40,60],[30]),next=report([61,40,0,6],[30]);
+  assert.equal(compare(names,refs,prev,next).noRegression,true);
+  assert.equal(compare(names,refs,prev,report([42,60,0,6],[30])).noRegression,false);
+});
+test('an empty mask cannot conceal a new spatial error',()=>{
+  const prev=report([0,40],[30]),next=report([0,60],[30]);
+  prev.frames[0].runs[1]=[];
+  assert.equal(compare(names,refs,prev,prev).noRegression,true);
+  assert.equal(compare(names,refs,prev,next).noRegression,false);
+});
+test('one old unmatched mask cannot excuse two new half-sized masks',()=>{
+  const prev=report([0,40],[30]),next=report([0,40,45],[30]);
+  prev.frames[0].runs[1]=[...run(40),...run(45)];
+  const r=compare(names,refs,prev,next);
+  assert.equal(r.addedUnmatched,1);
+  assert.equal(r.removedUnmatched,0);
+  assert.equal(r.noRegression,false);
+});
