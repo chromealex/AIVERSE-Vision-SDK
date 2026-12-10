@@ -87,6 +87,11 @@ const tools=[
     "Откройте видео конвейера и выберите линию подсчёта. Номера и контуры помогают проверить проходы. При перекрытиях возможны пропуски. Для покадрового просмотра подключите готовый анализ JSON."
   ],
   [
+    "poses",
+    "Позы людей",
+    "Покадровый просмотр готовых скелетов и выносок. Обработка выполняется отдельно, видео остаётся на устройстве."
+  ],
+  [
     "forecast",
     "Загрузка проходов",
     "Импортируйте поминутные значения из CSV по четырём проходам. Сравните прогноз на две минуты с фактической загрузкой и оцените ошибку."
@@ -112,13 +117,13 @@ function select(key){
 const examples=document.createElement('details');
 examples.innerHTML='<summary>Примеры</summary>';
 for(const [id,title] of tools){
- const b=document.createElement('button');b.textContent=title;b.id=id;b.onclick=()=>select(id);( ['models','media','cameras','datasets'].includes(id)?document.querySelector('nav'):examples ).append(b);
+ const b=document.createElement('button');b.textContent=title;b.id=id;b.onclick=()=>select(id);( ['models','media','cameras','datasets','poses'].includes(id)?document.querySelector('nav'):examples ).append(b);
 }
 document.querySelector('nav').append(examples);
 const assets=__ASSETS__,views=new Map();
 let current='cameras';
 function show(){
- const key=['models','cameras','media'].includes(current)?current:'warehouse';
+ const key=['models','cameras','media','poses'].includes(current)?current:'warehouse';
  for(const [id,frame] of views){
   frame.hidden=id!==key;
   frame.contentWindow.postMessage(frame.hidden?'pause':current,'*');
@@ -162,6 +167,8 @@ def build(root):
 addEventListener('message',e=>{if(e.source===parent&&e.data==='pause')pauseBoth()})
 </script></body>""")
     pages['media'] = base64.b64encode(gzip.compress(media.encode(), mtime=0)).decode()
+    poses = (root / 'studio' / 'poses.html').read_bytes()
+    pages['poses'] = base64.b64encode(gzip.compress(poses, mtime=0)).decode()
     inventory = (root / 'studio' / 'models.html').read_text(encoding='utf-8').encode()
     pages['models'] = base64.b64encode(gzip.compress(inventory, mtime=0)).decode()
     logo = (root / 'docs/brand/icon-on-dark.svg').read_text(encoding='utf-8')

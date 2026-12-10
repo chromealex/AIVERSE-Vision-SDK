@@ -6,6 +6,7 @@ from overlay_audit import compare
 from collections import Counter
 import argparse
 from readiness import audit_folder
+from studio_review import package_review
 import subprocess
 import numpy as np
 
@@ -65,6 +66,7 @@ def generate(out, original=None):
         w,h=(854,480) if key=='new' else ((1280,720) if key.startswith('dock') else (720,1280))
         n=verify(out/f'{key}.mp4',rows,w,h)
         assert n=={'shop':79,'new':24}.get(key,18)
+        package_review(out/f'{key}.mp4', rows, w, h)
         def total(field):return sum(r.get(field,0) for r in rows)
         def points(group,field):return sum(r.get(group,{}).get(field,0) for r in rows)
         pairs=[r for r in rows if 'reference' in r or 'tiles' in r]

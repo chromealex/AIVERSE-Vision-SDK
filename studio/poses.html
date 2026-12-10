@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Позы людей · Vision SDK</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101721;color:#eef6ff;font:14px/1.45 system-ui,sans-serif}
+main{max-width:1280px;margin:auto;padding:16px}button,select,.open{background:#202f43;color:inherit;border:1px solid #354961;
+font:inherit;border-radius:8px;cursor:pointer;padding:8px 13px}button:hover,.open:hover{border-color:#78cfff}
+button:disabled{opacity:.42;cursor:default}.open{display:inline-flex;align-items:center;gap:8px;background:#80caff;color:#061b30;font-weight:650;border:0}
+.open:focus-within{outline:2px solid white;outline-offset:3px}input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
+header,.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{justify-content:space-between;margin-bottom:12px}
+small,p{color:#a7bcd1}small{font-size:12px}p{margin:6px 0}h1{font-size:21px;margin:12px 0 6px}
+#intro{margin:4vh auto;max-width:590px;padding:26px 28px;background:#162130;border:1px solid #2a4057;border-radius:14px}
+#intro svg{width:93px;display:block}code{color:#92d2ff}#error{color:#ffb597;overflow-wrap:anywhere}
+#screen{background:#060c14;border:1px solid #25394e;border-radius:10px;overflow:hidden}
+video{display:block;width:100%;height:clamp(170px,calc(100vh - 258px),680px);object-fit:contain}
+#facts{padding:9px 12px;justify-content:space-between;background:#192637;font-variant-numeric:tabular-nums}
+#count{color:#89d4ff}#score{font-weight:550}#score[data-miss=true]{color:#ffce77}
+#bars{height:34px;display:flex;gap:1px;align-items:end;margin:12px 0 0;background:#121e2c}
+#bars i{flex:1;background:#438bb8;border-radius:2px 2px 0 0}#bars .ok{background:#51ddbc}#bars .miss{background:#ffbf59}
+#bars .at{outline:2px solid white;outline-offset:-1px}
+input[type=range]{width:100%;accent-color:#83cfff;margin:3px 0 9px;cursor:pointer}
+#frame{font-variant-numeric:tabular-nums;margin-left:auto}#jump{margin-top:12px}
+#jump button{font-size:13px;padding:5px 9px}#jump .miss{color:#ffcf79}#jump .ok{color:#64e3c2}
+#play{min-width:100px;background:#245c8d}#clips{max-width:210px}
+[hidden]{display:none!important}@media(max-width:520px){main{padding:9px}.row{gap:6px}button,select,.open{padding:7px 9px}#intro{padding:18px;margin:10px 0}#frame{margin-left:0}}
+</style>
+<main>
+<header><div class="row"><label class="open"><input type="file" id="files" accept=".json" multiple>＋ Открыть записи</label>
+<select id="clips" aria-label="Запись" hidden></select></div><small id="status" role="status">Локальный просмотр</small></header>
+<p id="error" role="alert" hidden></p>
+<section id="intro">
+<svg viewBox="0 0 100 70" fill="none" stroke="#7eccff" stroke-width="2.5" stroke-linecap="round" aria-hidden="true">
+<path d="M4 19V5H18M82 5H96V19M4 51V65H18M82 65H96V51" stroke="#476583"/>
+<path d="M21 36L29 21L44 24L52 37M29 21L32 39L42 40L44 24M32 39L24 55M42 40L46 55"/>
+<path d="M58 33L66 18L79 20L84 34M66 18L67 36L76 37L79 20M67 36L61 53M76 37L81 53" stroke="#62e2bf"/>
+<circle cx="37" cy="14" r="4"/><circle cx="73" cy="11" r="4" stroke="#62e2bf"/></svg>
+<h1>Проверка поз по кадрам</h1>
+<p>Выберите один или несколько файлов <code>*.pose.json</code>. В каждом уже есть видео со скелетами, выносками и числом найденных фигур.</p>
+<p>Такие файлы создаёт <code>tile_report.py</code> после обработки видео в Vision SDK. Обычный MP4 откройте в разделе «Видео и метрики».</p>
+</section>
+<section id="desk" hidden>
+<div id="screen"><div id="player"></div>
+<div class="row" id="facts"><strong id="count"></strong><span id="score"></span></div></div>
+<div id="bars" aria-hidden="true"></div>
+<input type="range" min="0" step="1" value="0" id="seek" aria-label="Кадр записи">
+<div class="row"><button id="play">Смотреть</button><button id="prev" aria-label="Предыдущий кадр">◀</button><button id="next" aria-label="Следующий кадр">▶</button>
+<select id="rate" aria-label="Скорость"><option value=".25">0,25×</option><option value=".5">0,5×</option><option value="1" selected>1×</option></select>
+<span id="frame"></span></div>
+<div class="row" id="jump"></div>
+<p><small>Высота столбца показывает число поз. Зелёным отмечены полные совпадения с разметкой, жёлтым — расхождения. Номер выноски действует только внутри записи.</small></p>
+</section>
+</main>
+<script>
+'use strict';
+const el=id=>document.getElementById(id);
+const titles={'dock-1':'Склад 1','dock-2':'Склад 2',shop:'Магазин',new:'Багажная лента',empty:'Пустой кадр'};
+let video,rows=[],index=0,version=0,files=[];
+function clear(){
+ version++;
+ if(video){video.pause();URL.revokeObjectURL(video.src);video.removeAttribute('src');video.load();video.remove();video=null}
+ rows=[];el('desk').hidden=true;el('error').hidden=true;el('intro').hidden=false;
+}
+function fail(reason){
+ clear();el('error').textContent=reason;el('error').hidden=false;el('status').textContent='Ошибка чтения';
+}
+function mark(row){return row.length===1?'':row[1]===row[2]&&row[0]===row[1]?'ok':'miss'}
+function paint(i){
+ if(!rows.length)return;
+ index=Math.min(rows.length-1,Math.max(0,i));
+ const row=rows[index], [n,matched,total]=row;
+ el('count').textContent='Поз в кадре · '+n;
+ el('score').dataset.miss=String(mark(row)==='miss');
+ el('score').textContent=row.length===1?'Без ручной разметки':
+   'Совпало '+matched+' из '+total+(n>matched?' · Без пары '+(n-matched):'');
+ el('seek').value=index;el('frame').textContent='Кадр '+(index+1)+' / '+rows.length;
+ el('prev').disabled=index===0;el('next').disabled=index===rows.length-1;
+ el('bars').querySelector('.at')?.classList.remove('at');
+ el('bars').children[index].classList.add('at');
+}
+function seek(i){
+ if(!video||!rows.length)return;
+ video.pause();paint(i);video.currentTime=(index+.5)/12;
+}
+async function load(file){
+ clear();const token=version;
+ el('status').textContent='Проверка записи…';
+ try{
+  if(!file||file.size>32*1024*1024)throw Error();
+  const data=JSON.parse(await file.text());
+  if(token!==version)return;
+  if(data.format!=='aiverse-pose-review/1'||data.fps!==12||!Object.hasOwn(titles,data.clip)||
+    !Array.isArray(data.frames)||!data.frames.length||data.frames.length>10000||
+    !data.frames.every(r=>Array.isArray(r)&&(r.length===1||r.length===3&&r[1]<=Math.min(r[0],r[2]))&&r.every(n=>Number.isSafeInteger(n)&&n>=0&&n<=1000))||
+    typeof data.mp4!=='string'||typeof data.sha256!=='string')throw Error();
+  const bytes=Uint8Array.from(atob(data.mp4),ch=>ch.charCodeAt(0));
+  const hash=await crypto.subtle.digest('SHA-256',bytes);
+  if(token!==version)return;
+  if(Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join('')!==data.sha256)throw Error();
+  const v=document.createElement('video');video=v;v.muted=true;v.playsInline=true;
+  v.onloadedmetadata=()=>{
+   if(token!==version)return;
+   if(v.videoWidth!==data.width||v.videoHeight!==data.height||!Number.isFinite(v.duration)||Math.abs(v.duration*12-data.frames.length)>.1){
+    fail('Видео и отчёт различаются по размеру или длительности.');return;
+   }
+   rows=data.frames;el('seek').max=rows.length-1;el('status').textContent=titles[data.clip]+' · 12 кадров/с';
+   el('intro').hidden=true;el('desk').hidden=false;
+   el('bars').replaceChildren();el('jump').replaceChildren('Проверка');
+   const max=Math.max(1,...rows.map(r=>r[0]));
+   rows.forEach((r,i)=>{
+    const bar=document.createElement('i');bar.className=mark(r);bar.style.height=(3+30*r[0]/max)+'px';el('bars').append(bar);
+    if(r.length===3){
+     const b=document.createElement('button');b.textContent='№'+(i+1)+' · '+r[1]+'/'+r[2];b.className=mark(r);
+     b.onclick=()=>seek(i);el('jump').append(b);
+    }
+   });
+   el('jump').hidden=!el('jump').children.length;
+   el('play').textContent='Смотреть';v.playbackRate=Number(el('rate').value);paint(0);
+  };
+  v.onerror=()=>{if(token===version)fail('Не удалось декодировать видео.')};
+  v.onplay=()=>{if(token===version)el('play').textContent='Пауза'};
+  v.onpause=()=>{if(token===version){el('play').textContent='Смотреть';sync(v.currentTime)}};
+  v.onended=()=>{if(token===version)paint(rows.length-1)};
+  const sync=t=>{if(token===version&&!v.seeking)paint(Math.floor(t*12+1e-5))};
+  v.onseeked=()=>sync(v.currentTime);
+  if(v.requestVideoFrameCallback){
+   function tick(_,info){
+    if(token!==version)return;
+    if(!v.paused)sync(info.mediaTime);
+    v.requestVideoFrameCallback(tick);
+   }
+   v.requestVideoFrameCallback(tick);
+  }else v.ontimeupdate=()=>sync(v.currentTime);
+  el('player').replaceChildren(v);v.src=URL.createObjectURL(new Blob([bytes],{type:'video/mp4'}));
+ }catch{if(token===version)fail('Проверьте файл .pose.json. Данные не прошли проверку.')}
+}
+el('files').onchange=e=>{
+ if(!e.target.files.length)return;
+ files=Array.from(e.target.files);e.target.value='';
+ el('clips').replaceChildren(...files.map((f,i)=>new Option(f.name.replace(/\.pose\.json$/i,''),i)));
+ el('clips').hidden=files.length<2;load(files[0]);
+};
+el('clips').onchange=e=>load(files[Number(e.target.value)]);
+el('seek').oninput=e=>seek(Number(e.target.value));
+el('prev').onclick=()=>seek(index-1);el('next').onclick=()=>seek(index+1);
+el('rate').onchange=e=>{if(video)video.playbackRate=Number(e.target.value)};
+el('play').onclick=async()=>{
+ const v=video;if(!v)return;
+ if(!v.paused){v.pause();return}
+ if(v.ended||index===rows.length-1)v.currentTime=0;
+ try{await v.play()}catch(err){if(v===video&&err.name!=='AbortError')fail('Не удалось запустить видео.')}
+};
+addEventListener('message',e=>{if(e.source===parent&&e.data==='pause')video?.pause()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)video?.pause()});
+addEventListener('pagehide',clear);
+</script></html>
