@@ -4,7 +4,7 @@
 <nav></nav><section><div style="min-width:0"><video controls autoplay muted playsinline loop></video>
 <div id="compare" hidden><label><input id="steady" type="checkbox" checked> Стабилизация видео</label>
 <p id="badgeMotion"></p><p id="jointMotion"></p><a href="stability.json">Измерения по пяти записям</a></div></div><aside>
-<h2 id="title"></h2><strong id="counts"></strong><p id="rect"></p><p id="group"></p><p id="misses"></p><p id="points"></p><p id="speed"></p><p id="export"></p><p id="desc"></p></aside></section>
+<h2 id="title"></h2><strong id="counts"></strong><p id="rect"></p><p id="group"></p><p id="misses"></p><p id="points"></p><p id="speed"></p><p id="timing"></p><p id="export"></p><p id="desc"></p></aside></section>
 <p>В показателях распознавания слева указан результат на полном кадре, справа добавлена обработка перекрывающихся фрагментов. В показателях стабилизации стрелка сравнивает исходную и сглаженную отрисовку. Имена и перемещения не сохраняются. Номера действуют в пределах кадра. Готовые видео воспроизводятся с частотой 12 кадров/с.</p>
 <h2>Сверка с ручной разметкой</h2><div id="frames"></div><p id="scores"></p><a id="zoom"><img alt="Ручная разметка и автоматическая оценка позы"></a>
 <p>Слева отмечены видимые фигуры или различимые суставы. Рамки ограничивают только проверяемую выборку. Справа показан расчёт без ручных областей. Сустав засчитывается в пределах 10% высоты рамки. Если нет ручных точек, точность суставов не оценивается.</p>
@@ -47,6 +47,9 @@ for(const [k,[label,info]] of Object.entries(labels))btn($('nav'),label,()=>{
  const device=item.provider==='coreml'?'Core ML + CPU':'CPU';
  $('#export').textContent=device+(m.exportFps?' · Обработка с записью видео и кадров для проверки — '+m.exportFps.toFixed(2)+' кадра/с.':'');
  $('#speed').textContent=(item.mirror_check?'Повторная проверка на зеркальных фрагментах. ':'')+(item.verify_moderate?'Дополнительная проверка включена. ':'')+'Сторона фрагмента — '+Math.round(item.fraction*100)+'% длинной стороны кадра. Расчёт — '+item.base_fps+' → '+item.experiment_fps+' кадра/с. С отрисовкой — '+item.including_render_fps+' кадра/с.';
+ const cost=item.audit.latency;
+ $('#timing').textContent='В среднем на кадр — '+cost.meanFullMs.toFixed(1)+' мс на общий план, '+cost.meanTilesMs.toFixed(1)+' мс на фрагменты и '+cost.meanRenderMs.toFixed(1)+' мс на отрисовку. В бюджет 12 кадров/с уложились '+cost.withinBudget+' из '+item.decoded+' кадров. У 95% кадров время обработки не превысило '+cost.p95Ms.toFixed(1)+' мс. Без чтения, записи и ожидания следующего кадра.';
+
  const box=$('#frames');box.replaceChildren();
  for(const x of rows){
   btn(box,'Кадр '+x.i,()=>{

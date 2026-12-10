@@ -3,7 +3,7 @@ import numpy as np
 import nearby
 from math import floor, ceil
 links=[(5,6),(5,7),(7,9),(6,8),(8,10),(5,11),(6,12),(11,12),(11,13),(13,15),(12,14),(14,16)]
-fonts=[ImageFont.truetype('/System/Library/Fonts/Supplemental/Arial Bold.ttf',20)]
+fonts=[ImageFont.truetype('/System/Library/Fonts/Supplemental/Arial Bold.ttf',size) for size in (20,45)]
 def center(q):return np.array(list(q[1].values())).mean(axis=0)
 def badge_slots(w, h, count):
  # Reserve four columns even when a neighbour disappears. Numbers are local
@@ -34,12 +34,48 @@ def render(im,points,*,steady=False,layout=None):
  candidates=[(None,p,[(p[i],p[j]) for i,j in links if i in p and j in p]) for p in points]
  poses=candidates if steady else sorted(candidates,key=lambda q:center(q)[0])
  w,h=im.size
- ink='#071827'
- scale=3
  if steady and layout is None:layout=[]
  if layout is not None:
   nearby.place([q[1] for q in poses],w,h,layout)
- ox,oy,right,bottom=layer_bounds(points,layout,w,h)
+ groups=disjoint_layers(points,layout,w,h) if steady and len(poses)>1 else []
+ if not groups:
+  groups=[(layer_bounds(points,layout,w,h),range(len(poses)))]
+ layers=[draw_layer(im,poses,steady,layout,bounds,indices) for bounds,indices in groups]
+ if poses:
+  # Preserve the original resampling boundary at the outer edges. Internal
+  # edges need extra transparent pixels for the full Lanczos kernel.
+  rects=[rect for rect,_ in layers]
+  left,top,right,bottom=[op(axis) for op,axis in zip((min,min,max,max),zip(*rects))]
+  for (l,t,r,b),paste in layers:
+   paste((max(left,l-3),max(top,t-3),min(right,r+3),min(bottom,b+3)))
+ return len(poses)
+
+
+def disjoint_layers(points,layout,w,h):
+ # Merge touching drawing bounds, including antialias margins, before compositing.
+ groups=[]
+ for i,(pose,tag) in enumerate(zip(points,layout,strict=True)):
+  a,b,c,d=layer_bounds([pose],[tag],w,h)
+  indices=[i]
+  j=0
+  while j<len(groups):
+   (l,t,r,u),members=groups[j]
+   if r<a or c<l or u<b or d<t:
+    j+=1
+    continue
+   groups.pop(j)
+   indices.extend(members)
+   a,b,c,d=min(a,l),min(b,t),max(c,r),max(d,u)
+   j=0  # A larger union may now overlap an earlier group.
+  groups.append(((a,b,c,d),sorted(indices)))
+ return groups
+
+
+def draw_layer(im,poses,steady,layout,bounds,indices):
+ w,h=im.size
+ ink='#071827'
+ scale=3
+ ox,oy,right,bottom=bounds
  canvas=Image.new('RGBA',((right-ox)*scale,(bottom-oy)*scale))
  d=ImageDraw.Draw(canvas)
  def p(t):return tuple(round(i*scale)-origin*scale for i,origin in zip(t,(ox,oy,ox,oy)))
@@ -49,7 +85,7 @@ def render(im,points,*,steady=False,layout=None):
   d.ellipse(p((x-r,y-r,x+r,y+r)),fill=c,outline=outline,width=3)
  def panel(x,y,r,b,fill,edge=None,corner=9):
   d.rounded_rectangle(p((x,y,r,b)),radius=corner*scale,fill=fill,outline=edge,width=2)
- font=ImageFont.truetype('/System/Library/Fonts/Supplemental/Arial Bold.ttf',15*scale)
+ font=fonts[1]
  n=len(poses)
  width=min(178,(w-24)//max(n,1)-10)
  margin=12
@@ -58,7 +94,8 @@ def render(im,points,*,steady=False,layout=None):
  assert width>=100 or steady
  if layout is not None:width=nearby.WIDTH
  tags=[]
- for k,q in enumerate(poses):
+ for k in indices:
+  q=poses[k]
   _,joints,edges=q
   c=('#82caff','#ffd36b','#56efd0')[round(k*2/(n-1)) if n>1 else (0 if center(q)[0]<w/3 else 2 if center(q)[0]>2*w/3 else 1)]
   if steady:
@@ -87,12 +124,13 @@ def render(im,points,*,steady=False,layout=None):
   box=canvas.getbbox()
   box=tuple(v+a*scale for v,a in zip(box,(ox,oy,ox,oy)))
   rect=(max(0,box[0]//scale-3),max(0,box[1]//scale-3),min(w,box[2]//scale+4),min(h,box[3]//scale+4))
-  overlay=canvas.crop(p(rect)).resize((rect[2]-rect[0],rect[3]-rect[1]),Image.Resampling.LANCZOS)
-  im.paste(overlay,rect[:2],overlay)
+  def paste(rect):
+   overlay=canvas.crop(p(rect)).resize((rect[2]-rect[0],rect[3]-rect[1]),Image.Resampling.LANCZOS)
+   im.paste(overlay,rect[:2],overlay)
+  return rect,paste
  else:
   layer=Image.new('RGBA',(w,54))
   label=ImageDraw.Draw(layer)
   label.rounded_rectangle((14,10,279,47),radius=9,fill=ink)
   label.text((27,19),'Нет подтверждённых поз',font=fonts[0],fill='#dfedf6')
   im.paste(layer,(0,0),layer)
- return n

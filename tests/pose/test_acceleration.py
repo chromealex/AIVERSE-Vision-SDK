@@ -101,3 +101,56 @@ class AccelerationTests(TestCase):
                 overlay.render(b, poses, steady=True, layout=layouts[1])
             self.assertEqual(*layouts)
             self.assertIsNone(ImageChops.difference(a,b).getbbox())
+
+    def test_latency_uses_frame_costs_and_weights_by_clip_length(self):
+        rows = sample()
+        for row in rows.values():
+            row.update(raw_ms=15, total_ms=78.33, render_ms=5)
+        for i in range(4):
+            rows['shop', i].update(total_ms=100)
+        report = audit(iter(rows.values()))
+        shop = report['clips']['shop']['latency']
+        self.assertEqual(shop['p95Ms'], 105)
+        self.assertEqual(shop['withinBudget'], 75)
+        total = report['total']['latency']
+        self.assertAlmostEqual(total['p95Ms'], 83.33)
+        self.assertEqual(total['withinBudget'], 153)
+        self.assertAlmostEqual(total['meanTilesMs'], (153*63.33+4*85)/157)
+        self.assertEqual(total['meanFullMs'], 15)
+        self.assertEqual(total['meanRenderMs'], 5)
+
+    def test_partial_or_impossible_stage_measurements(self):
+        rows = sample()
+        self.assertNotIn('meanTilesMs', audit(rows.values())['total']['latency'])
+        rows['shop', 0]['raw_ms'] = 1
+        with self.assertRaisesRegex(ValueError, 'duration'):
+            audit(rows.values())
+        for row in rows.values():
+            row['raw_ms'] = 1
+        for invalid in [True, float('nan'), 51, 0]:
+            rows['shop', 1]['raw_ms'] = invalid
+            with self.assertRaisesRegex(ValueError, 'duration'):
+                audit(rows.values())
+
+    def test_split_layers_keep_global_numbering_and_colors(self):
+        import overlay
+        layouts = [[], []]
+        for offset in (0, 3, 10):
+            poses = [{5:(x,y), 6:(x+15,y), 11:(x+2,y+27), 12:(x+16,y+27)}
+                     for x,y in [(10,100), (75,130), (1110-offset,510)]]
+            a = Image.new('RGB', (1280,720), (90,110,132))
+            b = a.copy()
+            self.assertEqual(overlay.render(a, poses, steady=True, layout=layouts[0]), 3)
+            groups = overlay.disjoint_layers(poses, layouts[0], *a.size)
+            self.assertEqual([indices for _,indices in groups], [[0,1],[2]])
+            with patch.object(overlay, 'disjoint_layers', return_value=[]):
+                overlay.render(b, poses, steady=True, layout=layouts[1])
+            self.assertEqual(*layouts)
+            self.assertEqual(a.tobytes(), b.tobytes())
+
+    def test_layer_union_can_reach_an_earlier_neighbor(self):
+        import overlay
+        bounds = [(0,0,20,20),(25,0,40,50),(5,30,35,60)]
+        with patch.object(overlay, 'layer_bounds', side_effect=bounds):
+            self.assertEqual(overlay.disjoint_layers([{}]*3, [None]*3, 100,100),
+                             [((0,0,40,60), [0,1,2])])

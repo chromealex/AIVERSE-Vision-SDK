@@ -14,6 +14,22 @@ def count(value):
     return value
 
 
+def latency(rows):
+    # Per-frame compute time, not end-to-end video latency or lookahead.
+    costs = sorted(r['total_ms'] + r['render_ms'] for r in rows)
+    result = dict(p95Ms=costs[math.ceil(.95 * len(costs))-1],
+                  withinBudget=sum(t <= 1000/12 for t in costs),
+                  meanRenderMs=sum(r['render_ms'] for r in rows)/len(rows))
+    if any('raw_ms' in r for r in rows):
+        for r in rows:
+            raw = r.get('raw_ms')
+            if type(raw) not in (int, float) or not 0 < raw <= r['total_ms']:
+                raise ValueError('Invalid or missing full-frame duration')
+        result.update(meanFullMs=sum(r['raw_ms'] for r in rows)/len(rows),
+                      meanTilesMs=sum(r['total_ms']-r['raw_ms'] for r in rows)/len(rows))
+    return result
+
+
 def audit(rows):
     boxes = json.loads((HERE / 'video/pose-reference.json').read_text())
     points = {}
@@ -21,6 +37,7 @@ def audit(rows):
         key = ref['clip'], ref['frame']
         points[key] = points.get(key, 0) + sum(map(len, ref['points'].values()))
     expected = {(k, i) for k, n in LENGTHS.items() for i in range(n)}
+    rows = list(rows)
     seen = set()
     scales = set()
     verification = set()
@@ -113,6 +130,9 @@ def audit(rows):
         m['pck10'] = m['hits']/m['joints'] if m['joints'] else None
         m['pck05'] = m['strict']/m['joints'] if m['joints'] else None
         m['renderedFps'] = 1000*m['frames']/m['ms']
+    total['latency'] = latency(rows)
+    for k, metrics in per_clip.items():
+        metrics['latency'] = latency([r for r in rows if r['key'] == k])
     checks = dict(figureRecall=all(m['recall'] >= .90 for m in per_clip.values() if m['figures']),
                   jointAccuracy=all(m['pck10'] >= .90 for m in per_clip.values() if m['joints']),
                   emptyControl=total['falseFrames'] == 0,
