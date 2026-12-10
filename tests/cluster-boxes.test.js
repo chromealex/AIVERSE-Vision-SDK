@@ -28,3 +28,16 @@ test('Empty belt is rejected in both pixel formats',()=>{
   for(const c of [3,4])assert.deepEqual(beltParcels(new Uint8Array(304*304*c).fill(117),304,304,c),[]);
   assert.throws(()=>beltParcels(new Uint8Array(3),304,304,3));
 });
+const reconcile=new Function(src+';return reconcileParcelScales')();
+test('Scale changes preserve strong original fits without double counting',()=>{
+  const base=merge([box(30,.15)],[box(32,.1)]);
+  assert.equal(base.length,1);
+  assert.deepEqual(reconcile([box(30,.15)],[box(32,.1)],[box(34,.2)],[box(33,.3)]),base);
+});
+test('Multiple sizes can recover a weak parcel, same-view duplicates cannot',()=>{
+  const a=box(42,-.45);
+  assert.equal(reconcile([a],[],[],[]).length,0);
+  assert.equal(reconcile([a,{...a},{...a}],[],[],[]).length,0);
+  assert.equal(reconcile([a],[],[{...a}],[{...a}]).length,1);
+  assert.equal(reconcile([a],[],[box(100,-.45)],[box(155,-.45)]).length,0);
+});

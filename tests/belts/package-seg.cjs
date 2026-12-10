@@ -22,7 +22,11 @@ labels.forEach((ref,i)=>{
   if(used.has(a)||used.has(b))continue;
   used.add(a);used.add(b);matched++;
  }
- frames.push({image:names[i],expected:ref.length,predicted:boxes.length,matched:used.size/2});
+ frames.push({image:names[i],expected:ref.length,predicted:boxes.length,matched:used.size/2,
+   ...(process.argv.includes('--details')?{
+     detected:ref.map(a=>used.has(a)),
+     boxes:boxes.map(b=>[b.x,b.y,b.w,b.h,used.has(b)])
+   }:{})});
  predicted+=boxes.length;expected+=ref.length;
  exact+=Number(boxes.length===ref.length);mae+=Math.abs(boxes.length-ref.length);
 });

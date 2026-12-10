@@ -20,16 +20,29 @@ function clusterParcels(data,w,h,c=4){
   for(let i=0;i<texture.length;i++)evidence+=texture[i]*clusterGate[i+1];
   if(texture[1]<4||evidence<0)return [];
   clusterModel??=clusterLayers.map(unpackCluster);
-  const direct=clusterView(data,w,h,c,false);
-  const mirrored=clusterView(data,w,h,c,true);
-  return mergeParcelViews(direct,mirrored);
+  const direct=clusterView(data,c,152,false);
+  const mirrored=clusterView(data,c,152,true);
+  const smallParcels=clusterView(data,c,224,false);
+  const largeParcels=clusterView(data,c,112,false);
+  return reconcileParcelScales(direct,mirrored,smallParcels,largeParcels);
 }
 
-function clusterView(data,w,h,c,mirror){
-  let size=152,channels=3,x=new Float32Array(size*size*3);
-  for(let y=0;y<size;y++)for(let j=0;j<size;j++)for(let z=0;z<3;z++){
-    const a=2*(y*w+(mirror?size-1-j:j))*c+z,b=a+w*c;
-    x[(z*size+y)*size+j]=(data[a]+data[a+c]+data[b]+data[b+c]-512)/384;
+// Sample the original raster at each scale. Never resize a previous view.
+function clusterView(data,c,inputSize,mirror){
+  let size=inputSize,channels=3,x=new Float32Array(size*size*3);
+  const scale=304/size;
+  for(let y=0;y<size;y++){
+    const sy=(y+.5)*scale-.5,top=Math.floor(sy),ty=sy-top;
+    for(let j=0;j<size;j++){
+      const sx=(j+.5)*scale-.5,left=Math.floor(sx),tx=sx-left;
+      const pos=y*size+(mirror?size-1-j:j);
+      for(let z=0;z<3;z++){
+        const a=(304*top+left)*c+z,b=a+304*c;
+        const upper=data[a]*(1-tx)+data[a+c]*tx;
+        const lower=data[b]*(1-tx)+data[b+c]*tx;
+        x[z*size*size+pos]=(upper*(1-ty)+lower*ty-128)/96;
+      }
+    }
   }
   for(const {stride,k,n,weights,bias} of clusterModel){
     const side=size/stride,plane=side*side,out=new Float32Array(plane*n);
@@ -40,7 +53,22 @@ function clusterView(data,w,h,c,mirror){
         const a=y*stride+r-(k>>1),b=j*stride+col-(k>>1);
         patch[p++]=a<0||b<0||a>=size||b>=size?0:x[(z*size+a)*size+b];
       }
-      for(let i=0,offset=0;i<n;i++){
+      // Reuse each patch value across four output channels.
+      let i=0,offset=0;
+      for(;i+3<n;i+=4,offset+=4*p){
+        let s0=bias[i],s1=bias[i+1],s2=bias[i+2],s3=bias[i+3];
+        for(let l=0;l<p;l++){
+          const v=patch[l],a=offset+l;
+          s0+=weights[a]*v;s1+=weights[a+p]*v;
+          s2+=weights[a+2*p]*v;s3+=weights[a+3*p]*v;
+        }
+        const idx=i*plane+y*side+j;
+        out[idx]=k===1?s0:Math.max(0,s0);
+        out[idx+plane]=k===1?s1:Math.max(0,s1);
+        out[idx+2*plane]=k===1?s2:Math.max(0,s2);
+        out[idx+3*plane]=k===1?s3:Math.max(0,s3);
+      }
+      for(;i<n;i++){
         let s=bias[i];
         for(let l=0;l<p;l++)s+=weights[offset++]*patch[l];
         out[i*plane+y*side+j]=k===1?s:Math.max(0,s);
@@ -48,14 +76,14 @@ function clusterView(data,w,h,c,mirror){
     }
     x=out;size=side;channels=n;
   }
-  const candidates=[],area=size*size;
+  const candidates=[],area=size*size,unit=304/size;
   for(let i=0;i<area;i++){
     if(x[i]<-1.6)continue;
-    const cx=(i%size+.5+x[i+area])*16,cy=(Math.floor(i/size)+.5+x[i+2*area])*16;
-    const dx=24*Math.exp(x[i+3*area]),dy=24*Math.exp(x[i+4*area]);
+    const cx=(i%size+.5+x[i+area])*unit,cy=(Math.floor(i/size)+.5+x[i+2*area])*unit;
+    const dx=1.5*unit*Math.exp(x[i+3*area]),dy=1.5*unit*Math.exp(x[i+4*area]);
     const l=Math.max(0,Math.round(cx-dx)),t=Math.max(0,Math.round(cy-dy));
-    const a=Math.min(w,Math.round(cx+dx))-l,b=Math.min(h,Math.round(cy+dy))-t;
-    if(a>=5&&b>=5)candidates.push({x:mirror?w-l-a:l,y:t,w:a,h:b,score:x[i]});
+    const a=Math.min(304,Math.round(cx+dx))-l,b=Math.min(304,Math.round(cy+dy))-t;
+    if(a>=5&&b>=5)candidates.push({x:mirror?304-l-a:l,y:t,w:a,h:b,score:x[i]});
   }
   return candidates;
 }
@@ -64,6 +92,38 @@ function parcelOverlap(a,b){
   const area=Math.max(0,Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x))*
              Math.max(0,Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y));
   return area/(a.w*a.h+b.w*b.h-area);
+}
+
+// Each view may support a carton once. Reserve matches before suppression
+// so a large box cannot lend confidence to two neighbouring packages.
+function multiScaleParcels(...views){
+  const ranked=views.flatMap((boxes,id)=>boxes.map(b=>({...b,id}))).sort((a,b)=>b.score-a.score);
+  const combined=[],used=new Set();
+  for(const a of ranked){
+    if(used.has(a)||a.score< -1.2)continue;
+    let mask=1<<a.id,score=a.score,total=1;
+    const box={x:a.x,y:a.y,w:a.w,h:a.h};
+    for(const b of ranked){
+      if(mask&(1<<b.id)||used.has(b)||b.score<=-1||parcelOverlap(a,b)<.4)continue;
+      used.add(b);
+      mask|=1<<b.id;
+      score+=b.score+1+2*(parcelOverlap(a,b)-.65);
+      const weight=Math.exp(2*(b.score-a.score));
+      total+=weight;
+      for(const k of ['x','y','w','h'])box[k]+=weight*b[k];
+    }
+    used.add(a);
+    if(score<1.19)continue;
+    for(const k of ['x','y','w','h'])box[k]=Math.round(box[k]/total);
+    box.w=Math.min(box.w,304-box.x);
+    box.h=Math.min(box.h,304-box.y);
+    combined.push({...box,score});
+  }
+  const boxes=[];
+  for(const box of combined.sort((a,b)=>b.score-a.score)){
+    if(!boxes.some(b=>parcelOverlap(b,box)>.45))boxes.push(box);
+  }
+  return boxes;
 }
 
 // Match at most one prediction from each view. Neighbouring parcels can
@@ -95,4 +155,12 @@ function mergeParcelViews(direct,mirrored){
     if(!boxes.some(b=>parcelOverlap(b,box)>.45))boxes.push(box);
   }
   return boxes;
+}
+
+// Keep strong original-view fits. Overlapping scale proposals must not
+// inflate the count or shift a confirmed box towards an adjacent parcel.
+function reconcileParcelScales(direct,mirrored,small,large){
+  const anchors=mergeParcelViews(direct,mirrored).filter(b=>b.score>=.45);
+  const extra=multiScaleParcels(direct,mirrored,small,large);
+  return anchors.concat(extra.filter(b=>!anchors.some(a=>parcelOverlap(a,b)>.4)));
 }

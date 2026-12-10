@@ -73,7 +73,22 @@ For local playback, pausing and tracing tests, download a clip from Wikimedia Co
 
 For forecast evaluation, import either `warehouse.csv` or `warehouse_staffed.csv` from the Simulation SDK examples. The history table compares the mean absolute error of completed two-minute forecasts against using the latest available count. Video playback and forecast evaluation use independent inputs.
 
-## Conveyor demo (0.5.12)
+## Conveyor demo (0.5.13)
+
+The experimental **Плотная укладка · рамки** mode now checks three input sizes (112, 152 and 224 pixels), including a mirrored pass at 152. It measures agreement between box boundaries, keeps strong two-view fits and suppresses duplicate proposals. The model weights, standard detector and aggregate estimator are unchanged. Local median time over 50 validation frames after five warmups was 42 ms versus 32 ms in Node, excluding decoding and rendering.
+
+| Package-Seg split | Matched before → after | Unmatched predictions before → after |
+|---|---:|---:|
+| Validation (267) | 251 → 323 | 73 → 67 |
+| Test (292) | 191 → 230 | 101 → 95 |
+| Close-packed test (245) | 156 → 189 | 82 → 78 |
+| Eight or more test (180) | 109 → 128 | 52 → 51 |
+
+Of 2,389 test annotations, 171 were matched in both runs, 59 newly matched, 20 lost and 2,139 missed by both. Precision reached 70.8%, recall 9.6%. All 292 test images still had an undercount. Some errors moved between frames. Unmatched predictions increased on 20 images and decreased on 26. The four familiar control clips retained zero detections in 174 samples. Treat these numbers as regression results since prior runs on this dataset informed development.
+
+To compare individual annotations, use the commands below for 0.5.12 with baseline commit `6d7ca3f` in place of `0897d39`. Append `--details` to both package-seg.cjs invocations and the cluster-check.cjs invocation. The comparison groups parcels by the shorter side of the reference box in the 304 px test raster. Each label is evaluated by its index within the same image.
+
+### Two-view detector (0.5.12)
 
 **Плотная укладка · рамки** now evaluates the original and horizontally reflected parcel raster. It maps predictions back to the original belt, pairs overlapping boxes once across views, averages the edges by confidence and suppresses duplicate boxes. Strong single-view predictions can survive. The texture rejection step runs once before both views. The default detector and aggregate estimator are unchanged.
 
