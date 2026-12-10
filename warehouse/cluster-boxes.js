@@ -24,8 +24,36 @@ function clusterParcels(data,w,h,c=4){
   const mirrored=clusterView(data,c,152,true);
   const smallParcels=clusterView(data,c,224,false);
   const largeParcels=clusterView(data,c,112,false);
-  return reconcileParcelScales(direct,mirrored,smallParcels,largeParcels,
+  const boxes=reconcileParcelScales(direct,mirrored,smallParcels,largeParcels,
     b=>parcelCore(parcelMaskCrop(data,w,h,b,c).logits));
+  return recoverStableParcels(boxes,direct,[mirrored,smallParcels,largeParcels],
+    b=>parcelMasks(data,w,h,[b],c));
+}
+
+// Recheck only direct-view proposals with independent geometric support.
+// A true boundary should survive both a tighter and a wider crop.
+function recoverStableParcels(boxes,direct,others,render){
+  const found=boxes.slice();
+  for(const b of direct.filter(b=>b.score>=-.5).sort((a,b)=>b.score-a.score)){
+    // Keep the entire expanded mask input inside the image. Clamped edge
+    // pixels can make a cropped machine part look stable at both scales.
+    const margin=(1.35*1.4-1)/2;
+    if(Math.min(b.x,304-b.x-b.w)<margin*b.w||Math.min(b.y,304-b.y-b.h)<margin*b.h)continue;
+    if(found.some(a=>parcelOverlap(a,b)>.3)||
+       !others.some(view=>view.some(a=>a.score>=-1.2&&parcelOverlap(a,b)>=.8)))continue;
+    const mask=render(b);
+    function stable(scale,threshold){
+      const other=render({x:b.x+(1-scale)*b.w/2,y:b.y+(1-scale)*b.h/2,w:b.w*scale,h:b.h*scale});
+      let union=0,both=0;
+      for(let i=0;i<mask.length;i++){
+        if(mask[i]||other[i])union++;
+        if(mask[i]&&other[i])both++;
+      }
+      return union>0&&both>=threshold*union;
+    }
+    if(stable(.85,.85)&&stable(1.35,.8))found.push(b);
+  }
+  return found;
 }
 
 // Sample the original raster at each scale. Never resize a previous view.

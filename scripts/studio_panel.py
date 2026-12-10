@@ -167,7 +167,7 @@ def build(root):
 addEventListener('message',e=>{if(e.source===parent&&e.data==='pause')pauseBoth()})
 </script></body>""")
     pages['media'] = base64.b64encode(gzip.compress(media.encode(), mtime=0)).decode()
-    poses = (root / 'studio' / 'poses.html').read_bytes()
+    poses = (root / 'studio' / 'poses.html').read_text(encoding='utf-8').encode()
     pages['poses'] = base64.b64encode(gzip.compress(poses, mtime=0)).decode()
     inventory = (root / 'studio' / 'models.html').read_text(encoding='utf-8').encode()
     pages['models'] = base64.b64encode(gzip.compress(inventory, mtime=0)).decode()
