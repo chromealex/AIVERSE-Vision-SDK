@@ -73,6 +73,31 @@ For local playback, pausing and tracing tests, download a clip from Wikimedia Co
 
 For forecast evaluation, import either `warehouse.csv` or `warehouse_staffed.csv` from the Simulation SDK examples. The history table compares the mean absolute error of completed two-minute forecasts against using the latest available count. Video playback and forecast evaluation use independent inputs.
 
+## Conveyor overlay (0.5.17)
+
+The 2D and 3D views use the same thin outline and the same three position colors. When a fitted lid is visible the leader ends at its projected center. A number is local to the current conveyor session. The embedded panel still runs the compact 0.5.16 detector.
+
+### Experimental dense parcel evaluation
+
+The separate offline experiment uses [DINOv2 Small](https://huggingface.co/facebook/dinov2-small) (Meta, Apache 2.0) with a locally trained detection head, then the panel's existing mask model. The detector head uses the Package-Seg training split and every third negative training frame. The validation split selects the checkpoint and a 0.50 center score threshold. The test data has been inspected in prior development. On 292 familiar Package-Seg images the new model matched 826 of 2,389 polygons with 237 unmatched predictions, versus 227 matches and 102 unmatched for the embedded panel. On the 32 conveyor foreground samples from external.cjs it matched 57 of 101 reference boxes with 28 unmatched. None of the 174 familiar control frames triggered a box. These measurements do not establish readiness for deployment.
+
+Run from the SDK root in a writable scratch directory with these variables. Use Python 3.10, PyTorch 2.5.1, NumPy, SciPy, Node and FFmpeg. Set ARCHIVE to the original Package-Seg ZIP. The checkpoint loader verifies the backbone hash. The included head is loaded with weights_only enabled.
+
+```sh
+SDK="$PWD"
+MODEL="$SDK/tests/belts/parcel_model"
+WORK=$(mktemp -d)
+cd "$WORK"
+curl -fL https://huggingface.co/facebook/dinov2-small/resolve/main/model.safetensors -o dino.safetensors
+python3 "$SDK/tests/belts/package-seg.py" "$ARCHIVE" test
+python3 "$SDK/tests/belts/mask-data.py" "$ARCHIVE" test
+python3 "$MODEL/predict.py" test/test.rgb
+python3 "$MODEL/score.py" test.npy test 0.5 boxes.json
+node "$SDK/tests/belts/mask-audit.cjs" test boxes.json masks.json --cached
+```
+
+For retraining, first decode train and val using dense-data.py into a folder named vision-dense. Generate vision511/neg.rgb using cluster-controls.cjs in train mode. Run extract.py on vision-dense/train.rgb, vision-dense/val.rgb and vision511/neg.rgb in that order. Then run `python3 "$MODEL/train.py" "$ARCHIVE" . vision511-neg.f16` in the scratch directory. The resulting head.pt stays there. The inference script always uses its adjacent bundled head. Training may vary by hardware.
+
 ## Recognition readiness checks
 
 Run `node tests/belts/parcel-release.cjs mask-audit.json readiness.json` on an audit with one row per labelled frame. Include empty belt frames for negative coverage. The command recomputes one-to-one matches at IoU ≥ 0.50 from the audit scores, reports missed instances and incorrect counts separately, and exits nonzero when a sample check fails. The proposed targets are at least 95% precision, 90% recall, exact counts on 90% of frames, and zero detections on sampled empty belts. A missing negative sample fails the check. The Package-Seg benchmark alone contains no empty belts.

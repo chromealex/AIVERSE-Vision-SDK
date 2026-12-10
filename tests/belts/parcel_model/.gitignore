@@ -1,0 +1,4 @@
+__pycache__/
+*.npy
+*.f16
+*.safetensors

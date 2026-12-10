@@ -153,7 +153,7 @@ function drawParcelCallouts(ctx,items,labelsOn=true){
     ctx.beginPath();ctx.moveTo(...points[0]);for(const pt of points.slice(1))ctx.lineTo(...pt);
   }
   function outline(color,shape){
-    for(const [ink,width] of [['#03111dba',4],[color,2]]){
+    for(const [ink,width] of [['#03111da8',3.3],[color,1.8]]){
       ctx.strokeStyle=ink;ctx.lineWidth=width;
       if(shape)ctx.stroke(shape);else ctx.stroke();
     }
@@ -166,7 +166,7 @@ function drawParcelCallouts(ctx,items,labelsOn=true){
     ctx.font='600 18px system-ui';b.width=Math.ceil(ctx.measureText(b.text).width)+b.bw+(b.done?56:30);
     const v=b.faces;
     if(b.contour&&(!v||b.segment)){
-      ctx.fillStyle=color+'28';ctx.fill(b.contour,'evenodd');
+      ctx.fillStyle=color+'20';ctx.fill(b.contour,'evenodd');
     }
     if(!v||(b.segment&&!b.volume)){
       if(b.contour)outline(color,b.contour);
@@ -176,13 +176,15 @@ function drawParcelCallouts(ctx,items,labelsOn=true){
     }
     // The projected silhouette and labels stay fixed when the lid is toggled.
     path([0,6,4,5,3,1,0].map(i=>v[i]));
-    if(!b.segment){ctx.fillStyle=color+'28';ctx.fill()}
+    if(!b.segment){ctx.fillStyle=color+'20';ctx.fill()}
     if(b.volume!==false){
       ctx.moveTo(...v[0]);ctx.lineTo(...v[2]);ctx.lineTo(...v[4]);
       ctx.moveTo(...v[2]);ctx.lineTo(...v[3]);
     }
     outline(color);
-    b.top=[b.cx,y+h*.35];b.bottom=[b.cx,y+h*.65];
+    // The projected lid may be off-centre within the detector rectangle.
+    b.top=[(v[0][0]+v[4][0])/2,(v[0][1]+v[4][1])/2];
+    b.bottom=[b.top[0],(v[1][1]+v[5][1])/2];
   }
   if(!labelsOn){ctx.restore();return}
   const labels=placeParcelLabels(items,W,H);
@@ -190,12 +192,12 @@ function drawParcelCallouts(ctx,items,labelsOn=true){
     const [ax,ay]=below?b.bottom:b.top;
     const px=Math.max(x+18,Math.min(x+width-18,ax)),py=below?y:y+46;
     path([[ax,ay],[ax,ay+(below?17:-17)],[px,py+(below?-13:13)],[px,py]]);
-    stroke('#06141fd9',4);stroke(b.color,1.8);
+    stroke('#06141fc4',3.2);stroke(b.color,1.5);
     ctx.beginPath();ctx.arc(ax,ay,4.6,0,Math.PI*2);ctx.fillStyle=b.color;ctx.fill();stroke('#071a28',2);
   }
   for(const {x,y,width,item:b} of labels){
     ctx.save();ctx.shadowColor='#02091288';ctx.shadowBlur=10;ctx.shadowOffsetY=3;
-    ctx.beginPath();ctx.roundRect(x,y,width,46,12);ctx.fillStyle='#071623f5';ctx.fill();ctx.restore();
+    ctx.beginPath();ctx.roundRect(x,y,width,46,12);ctx.fillStyle='#071827fa';ctx.fill();ctx.restore();
     stroke(b.color+'a0',1.4);
     ctx.textBaseline='middle';
     if(b.badge){

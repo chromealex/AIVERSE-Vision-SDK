@@ -33,3 +33,17 @@ test('Nearby parcels get separate labels inside the canvas',()=>{
   }
  }
 });
+test('The callout dot sits on the projected lid when its box is offset',()=>{
+ const src=require('node:fs').readFileSync(require('node:path').join(__dirname,'../warehouse/parcel-callouts.js'),'utf8');
+ const draw=new Function('module',src+';return drawParcelCallouts')(undefined);
+ const dots=[];
+ const ctx=new Proxy({canvas:{width:1350,height:760},measureText:()=>({width:42}),arc:(x,y)=>dots.push([x,y])},{
+   get:(target,key)=>target[key]??(()=>{})
+ });
+ const item={x:180,y:200,w:160,h:100,color:'#82caff',id:1,text:'Слева',
+   faces:[[190,230],[190,260],[285,240],[285,270],[310,220],[310,250],[215,210],[215,240]]};
+ draw(ctx,[item]);
+ assert.deepEqual(dots,[[250,225]]);
+ draw(ctx,[{...item,volume:false}],false);
+ assert.equal(dots.length,1);
+});
