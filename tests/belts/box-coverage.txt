@@ -1,0 +1,24 @@
+Run after mask-audit.cjs using the same ordered set of frames and boxes.
+
+node tests/belts/box-coverage.cjs DATA_FOLDER BOXES.json MASKS.json > coverage.json
+
+DATA_FOLDER contains names.json and polygons.json. BOXES.json contains each
+frame's boxes as x,y,width,height in 304x304 pixel coordinates. MASKS.json is
+the mask-audit output. The check recomputes rectangle and mask IoU at 0.5
+with independent one-to-one assignment, and verifies frame order and scores.
+Equal scores alone cannot authenticate that both files used the same boxes.
+Keep the original input and run together. No labels are sent to the detector.
+
+Each instance receives exactly one outcome, in reference order.
+both                  Matched with rectangles and masks
+maskOnly              Matched only after mask refinement
+boxOnly               Lost after mask refinement
+noBoxOverlap          No predicted rectangle or mask covers a reference pixel
+maskBeyondBox         A mask touches the label beyond all predicted rectangles
+boxOverlapWithoutMask A rectangle touches the label but no mask does
+partialMask           Rectangle and mask touch the label, neither matches it
+unscorable            No reference pixel centre at the evaluation resolution
+
+Misses are counted after assignment. A mask-only match need not originate
+from the same detection as the best rectangle. No rectangle overlap describes
+final detector output, not whether an earlier candidate was filtered out.
