@@ -3,10 +3,7 @@ const fs=require('node:fs'),path=require('node:path');
 const assert=require('node:assert/strict');
 const {beltParcels}=require('../warehouse/parcels.js');
 const labels=require('./belts/labels.json');
-const review={SLAM:[3,2,4,3],'SLAM-2':[3,2,2,1],SICK:[3,4,3,5],Fanuc:[2,1,3,2],'Fanuc-2':[2,2,0,2],
-  Conveyor:[0,0,0,0],Heathrow:[0,0,0,0],Krispy_Kreme:[0,0,0,0],Ramgoolam:[0,0,0,0],
-  'Docks-1':null,'Docks-2':null};
-const audit={...review,SLAM:[3,3,3,5],'SLAM-2':[1,3,1,1],SICK:[3,2,4,4],Fanuc:[1,1,3,2],'Fanuc-2':[1,2,2,1]};
+const {audit,review}=require('./belts/count-labels.cjs');
 const mode=process.argv[3]||'audit';
 const manual=mode==='audit'?audit:review;
 const metrics=[{exact:0,frames:0,error:0},{exact:0,frames:0,error:0}];

@@ -73,7 +73,21 @@ For local playback, pausing and tracing tests, download a clip from Wikimedia Co
 
 For forecast evaluation, import either `warehouse.csv` or `warehouse_staffed.csv` from the Simulation SDK examples. The history table compares the mean absolute error of completed two-minute forecasts against using the latest available count. Video playback and forecast evaluation use independent inputs.
 
-## Conveyor demo (0.5.2)
+## Conveyor demo (0.5.3)
+
+Pausing a video also shows an experimental lighting-adjusted parcel total. It does not replace the live count or visible boxes. The two estimates can disagree on dark belts, glare and crowded scenes. CSV columns light_count and light_difference record the second estimate and its signed error.
+
+Run `node tests/belts/light-count.cjs /tmp/frames` after frames.py or `node tests/belts/light-count.cjs /tmp/parcel-test package-seg` after package-seg.py. Each error field is the sum of absolute count errors. Divide by frames for the mean. Groups use manual counts of zero, 1–3 and 4 or more.
+
+Across 72 annotated frames from nine videos (two sampling offsets, including 33 empty frames), mean absolute count error changed as follows. The same frames were used to explore the adjustment. These synthetic RGB multipliers do not represent independent cameras.
+
+| Brightness | Original | Adjusted | Exact counts before and after |
+|---|---:|---:|---:|
+| 70% | 1.35 | 0.42 | 31 → 48 |
+| Original | 0.40 | 0.40 | 48 → 48 |
+| 130% | 1.21 | 0.58 | 27 → 41 |
+
+Some empty scenes worsened. In the darker review subset, empty frames with a false count increased from one to three out of 17. On Package-Seg, mean absolute count error changed from 7.69 to 7.59, with zero exact counts in either run. Do not rely on this estimate for crowded scenes.
 
 Pause a video, enter the visible parcel count (including zero) and choose **Сверить**. Repeating the same source and millisecond updates one record. The summary combines reviewed samples from all videos until reload. **Скачать CSV** saves the source ID, timestamp in milliseconds, automatic and manual counts and their signed difference (automatic minus manual). Each local file selection starts a new numbered source without exposing its filename. Export before closing the panel. This measures count error only and leaves the detector unchanged.
 

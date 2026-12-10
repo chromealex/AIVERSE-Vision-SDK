@@ -43,3 +43,14 @@ test('Broad cardboard faces survive the small parcel size filter',()=>{
  const boxes=beltParcels(pixels,360,202);
  assert.ok(boxes.some(b=>b.w>=108&&b.h>=88));
 });
+const {parcelLightCount}=require('../warehouse/parcel-count.js');
+test('Count review leaves RGBA intact and agrees with RGB',()=>{
+ const rgba=frame([[80,120,50,24]],15),copy=rgba.slice();
+ const rgb=rgba.filter((_,i)=>i%4!==3);
+ const a=parcelLightCount(rgba,360,202,4,1);
+ assert.equal(a,parcelLightCount(rgb,360,202,3,1));
+ assert.deepEqual(rgba,copy);
+ assert.equal(parcelLightCount(new Uint8Array(12),2,2,3,0),0);
+ assert.equal(parcelLightCount(new Uint8Array(12).fill(200),2,2,3,2),2);
+ assert.throws(()=>parcelLightCount(rgb,360,202,4,0));
+});
