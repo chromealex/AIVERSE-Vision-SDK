@@ -73,7 +73,23 @@ For local playback, pausing and tracing tests, download a clip from Wikimedia Co
 
 For forecast evaluation, import either `warehouse.csv` or `warehouse_staffed.csv` from the Simulation SDK examples. The history table compares the mean absolute error of completed two-minute forecasts against using the latest available count. Video playback and forecast evaluation use independent inputs.
 
-## Conveyor demo (0.5.5)
+## Conveyor demo (0.5.6)
+
+In dense mode, if the current estimate and the last six eligible model estimates are zero while at least four of those six reviews reported parcels, the calibrated field uses the ordinary box total on the current video frame. The raw estimate stays visible. CSV records the fallback as `estimate_method=boxes`. No count is inferred solely from earlier frames. Box counting adds a second pass only during fallback.
+
+Run `node tests/belts/video-calibration.cjs samples/Independent /tmp/video.json /tmp/frames` with the three videos below and the optional RGB controls from frames.py. The replay uses six earlier manual reviews per clip and excludes 15 ambiguous samples from 56 sampled frames. Counts are visual estimates, including visible parcels in grippers. The 23 scored frames are from familiar clips with light loads and are a development check, not an independent warehouse trial.
+
+| Method | Mean absolute count error | Exact / 23 |
+|---|---:|---:|
+| Raw dense | 3.26 | 0 |
+| Calibrated 0.5.5 | 3.13 | 0 |
+| Calibrated 0.5.6 | 1.00 | 8 |
+| Standard boxes | 0.91 | 10 |
+| Median of six earlier counts | 0.78 | 10 |
+
+The two sorting clips had a persistent zero estimate. On the third clip the fallback never ran. Across 32 nonparcel controls, raw dense counts were positive 27 times and box counts four times. With six prior empty reviews per source, all eight remaining controls had calibrated count zero. The fallback did not run on these controls. This does not measure an occupied belt becoming empty. Package-Seg replay is unchanged because no raw prediction was zero.
+
+### Per-video calibration (0.5.5)
 
 In **Плотная укладка**, pause and review six frames of the same video at least one second apart. Select representative loads. One second after the sixth reviewed frame the raw and calibrated counts appear together. The optional correction uses only prior dense reviews in the 0–24 range from this source, with a regularized slope from zero to one. A flat calibration can return a constant. Zero stays zero. No camera settings or reviews are stored after closing the panel. Selecting a local file again starts a separate source.
 

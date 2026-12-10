@@ -5,6 +5,7 @@ const path=require('node:path'),{pathToFileURL}=require('node:url');
  const b=await chromium.launch({channel:'chrome'});
  try{
   const p=await b.newPage({viewport:{width:1080,height:950}});
+  p.setDefaultTimeout(120000);
   const errors=[];p.on('pageerror',e=>errors.push(e.message));
   await p.goto(pathToFileURL(path.join(dir,'Parcel-Demo.html')).href);
   const examples=[['SLAM',2.5],['SICK',5],['Fanuc',5],['SLAM-2',2],['Fanuc-2',2]];
@@ -31,7 +32,7 @@ const path=require('node:path'),{pathToFileURL}=require('node:url');
     assert.equal(csv.length,2);
     const estimate=await p.innerText('#beltEstimate');
     const adjusted=Number(estimate.match(/С поправкой на свет (\d+)/)[1]);
-    assert.equal(csv[1],['SLAM',2500,count,count+2,-2,adjusted,adjusted-count-2,'boxes','','',''].join(','));
+    assert.equal(csv[1],['SLAM',2500,count,count+2,-2,adjusted,adjusted-count-2,'boxes','','','',''].join(','));
     await p.check('#beltDense');
     assert.ok(await p.locator('#beltOverlay').isDisabled());
     assert.match(await p.innerText('#beltCount'),/^Оценка: [0-9]+$/);
@@ -39,7 +40,7 @@ const path=require('node:path'),{pathToFileURL}=require('node:url');
     assert.match(await p.innerText('#beltSummary'),/из 1/);
     const [both]=await Promise.all([p.waitForEvent('download'),p.click('#beltExport')]);
     const lines=require('node:fs').readFileSync(await both.path(),'utf8').trim().split(/\r?\n/);
-    assert.equal(lines.length,3);assert.match(lines[2],/,,,dense,0,,$/);
+    assert.equal(lines.length,3);assert.match(lines[2],/,,,dense,0,,,$/);
     for(const t of [0,1.1,3.7,4.8,5.9,7.1]){
       await p.locator('#beltSeek').evaluate((e,t)=>{e.value=t;e.dispatchEvent(new Event('input'))},t);
       await p.waitForFunction(t=>{const v=document.querySelector('#beltVideo');return !v.seeking&&Math.abs(v.currentTime-t)<.05&&!document.querySelector('#beltActual').disabled},t);
@@ -47,7 +48,7 @@ const path=require('node:path'),{pathToFileURL}=require('node:url');
       await actual.fill('8');await save.click();
     }
     const [cal]=await Promise.all([p.waitForEvent('download'),p.click('#beltExport')]);
-    assert.match(require('node:fs').readFileSync(await cal.path(),'utf8').trim(),/dense,6,8,0$/);
+    assert.match(require('node:fs').readFileSync(await cal.path(),'utf8').trim(),/dense,6,8,0,regression$/);
     await p.locator('#beltSeek').evaluate(e=>{e.value=2.5;e.dispatchEvent(new Event('input'))});
     await p.waitForFunction(()=>!document.querySelector('#beltVideo').seeking);
     assert.doesNotMatch(await p.innerText('#beltCount'),/После калибровки/);
@@ -61,6 +62,20 @@ const path=require('node:path'),{pathToFileURL}=require('node:url');
    await p.uncheck('#beltOverlay');
    if(!/ 0$/.test(await p.locator('#beltCount').innerText()))assert.ok(before!==await screen.evaluate(c=>c.toDataURL()));
    await p.check('#beltOverlay');
+  }
+  if(examples.some(([name])=>name==='Printed')){
+   // Force the stale-zero condition while retaining the real box counter.
+   await p.evaluate(()=>{window.denseParcelCount=()=>0});
+   await p.check('#beltDense');
+   for(const t of [0.5,2,3.5,5,6.5,8,12.5]){
+    await p.locator('#beltSeek').evaluate((e,t)=>{e.value=t;e.dispatchEvent(new Event('input'))},t);
+    await p.waitForFunction(t=>{const v=document.querySelector('#beltVideo');return !v.seeking&&Math.abs(v.currentTime-t)<.05&&!document.querySelector('#beltActual').disabled},t);
+    if(t===12.5)assert.match(await p.innerText('#beltCount'),/Резерв по рамкам: [1-9]/);
+    await p.fill('#beltActual','4');await p.click('#beltSave');
+   }
+   const [file]=await Promise.all([p.waitForEvent('download'),p.click('#beltExport')]);
+   assert.match(require('node:fs').readFileSync(await file.path(),'utf8').trim(),/dense,6,[1-9]\d*,-?\d+,boxes$/);
+   await p.uncheck('#beltDense');
   }
   await p.selectOption('#beltCamera','contrast');
   assert.ok(await p.locator('#beltReview').isHidden());

@@ -52,8 +52,8 @@ save.onclick=()=>{
   review(frame.automatic,frame.adjusted,frame.cal);summary();
 };
 el('Export').onclick=()=>{
-  const rows=['source,time_ms,automatic,actual,difference,light_count,light_difference,mode,calibration_samples,calibrated,calibrated_difference'];
-  for(const r of records.values())rows.push([r.source,r.ms,r.automatic,r.actual,r.automatic-r.actual,r.dense?'':r.adjusted,r.dense?'':r.adjusted-r.actual,r.dense?'dense':'boxes',r.cal?.n??'',r.cal?.value??'',r.cal?.value==null?'':r.cal.value-r.actual].join(','));
+  const rows=['source,time_ms,automatic,actual,difference,light_count,light_difference,mode,calibration_samples,calibrated,calibrated_difference,estimate_method'];
+  for(const r of records.values())rows.push([r.source,r.ms,r.automatic,r.actual,r.automatic-r.actual,r.dense?'':r.adjusted,r.dense?'':r.adjusted-r.actual,r.dense?'dense':'boxes',r.cal?.n??'',r.cal?.value??'',r.cal?.value==null?'':r.cal.value-r.actual,r.cal?.value==null?'':r.cal.method||'regression'].join(','));
   const a=document.createElement('a');
   a.href=URL.createObjectURL(new Blob([rows.join('\r\n')+'\r\n'],{type:'text/csv'}));
   a.download='parcel-counts.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);
@@ -62,6 +62,17 @@ video.onseeking=()=>review();
 summary();
 
 function clock(t){return Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')}
+function currentBoxCount(){
+  const [w,h]=beltRaster(video.videoWidth,video.videoHeight);
+  if(!fallbackCanvas)fallbackCanvas=document.createElement('canvas');
+  if(fallbackCanvas.width!==w||fallbackCanvas.height!==h){
+    fallbackCanvas.width=w;fallbackCanvas.height=h;
+  }
+  const context=fallbackCanvas.getContext('2d',{willReadFrequently:true});
+  context.drawImage(video,0,0,w,h);
+  return beltParcels(context.getImageData(0,0,w,h).data,w,h).length;
+}
+let fallbackCanvas;
 function paint(){
   const contrast=camera.value==='contrast';
   if(!contrast&&video.readyState<2)return;
@@ -97,9 +108,9 @@ function paint(){
     ctx.fillStyle=color;ctx.beginPath();ctx.roundRect(lx,ly,width,32,6);ctx.fill();
     ctx.fillStyle='#061522';ctx.fillText(title,lx+11,ly+23);
   }
-  const cal=dense?calibrateParcels(records.values(),source,Math.round(video.currentTime*1000),count):null;
+  const cal=dense?calibrateParcels(records.values(),source,Math.round(video.currentTime*1000),count,currentBoxCount):null;
   el('Count').textContent=(dense?'Оценка: ':'В кадре: ')+count+
-    (cal?.value!=null?' · После калибровки: '+cal.value:'');
+    (cal?.value!=null?(cal.method==='boxes'?' · Резерв по рамкам: ':' · После калибровки: ')+cal.value:'');
   if(contrast)return;
   review(count,!dense&&video.paused&&!video.seeking?parcelLightCount(pixels,w,h,4,count):count,cal);
   seek.value=video.currentTime;el('Time').textContent=clock(video.currentTime)+' / '+clock(video.duration);

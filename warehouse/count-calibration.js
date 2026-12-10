@@ -1,6 +1,6 @@
 // Session-local aggregate count calibration. Never use video pixels, filenames,
 // later reviews or a manual count for the timestamp being evaluated.
-function calibrateParcels(rows,source,ms,count){
+function calibrateParcels(rows,source,ms,count,boxCount){
   const earlier=[];
   for(const r of rows){
     if(r.dense&&r.source===source&&r.ms<=ms-1000&&Number.isInteger(r.actual)&&
@@ -12,6 +12,15 @@ function calibrateParcels(rows,source,ms,count){
     if(!samples.length||r.ms-samples[samples.length-1].ms>=1000)samples.push(r);
   const n=samples.length;
   if(n<6)return {n,value:null};
+  // Never synthesize a positive count from history alone. A persistently
+  // blind dense model can instead defer to the current frame's box total.
+  if(count===0&&boxCount){
+    const recent=samples.slice(-6);
+    if(recent.every(r=>r.automatic===0)&&recent.filter(r=>r.actual>0).length>=4){
+      const value=boxCount();
+      if(Number.isInteger(value)&&value>=0)return {n,value,method:'boxes'};
+    }
+  }
   let x=0,y=0;
   for(const r of samples){x+=r.automatic;y+=r.actual}
   x/=n;y/=n;

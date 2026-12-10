@@ -15,3 +15,16 @@ test('Zero stays zero, malformed reviews are ignored and recalculation uses curr
   for(const actual of [25,-1,1.5,NaN])assert.equal(calibrateParcels([{...samples[0],actual},...samples.slice(1)],'A',6000,1).n,5);
   assert.equal(calibrateParcels(samples.map(r=>({...r,actual:3})),'A',6000,12).value,3);
 });
+test('Persistent dense misses use only the current box count, including zero',()=>{
+ const blind=samples.map(r=>({...r,automatic:0}));
+ const estimate=(rows,value)=>calibrateParcels(rows,'A',6000,0,()=>value);
+ assert.deepEqual(estimate(blind,3),{n:6,value:3,method:'boxes'});
+ assert.equal(estimate(blind,0).value,0);
+ assert.equal(estimate(blind.slice(1),5).value,null);
+ assert.equal(estimate(blind.map((r,i)=>({...r,actual:i<3?0:4})),5).value,0);
+ assert.equal(estimate(blind.map((r,i)=>({...r,actual:i<2?0:4})),5).value,5);
+ assert.equal(estimate(blind.map((r,i)=>({...r,automatic:i?0:1})),3).value,0);
+ assert.equal(calibrateParcels(blind,'A',6000,0).value,0);
+ assert.equal(calibrateParcels(blind,'B',6000,0,()=>4).value,null);
+ assert.equal(calibrateParcels(blind,'A',6000,7,()=>{throw Error('unnecessary fallback')}).value,8);
+});
