@@ -17,16 +17,16 @@ def anchor(x, y, bx, by):
     return max(bx+10, min(x, bx+WIDTH-10)), max(by, min(y, by+HEIGHT))
 
 
-def place(points, w, h, previous):
+def place(points, w, h, previous, *, reserved=None):
     boxes = list(map(body, points))
     used = []
     output = [None] * len(points)
-    free = set(range(len(previous)))
+    free = set(range(len(previous))) if reserved is None else set()
     # Reserve nearby existing labels first, even if the display order changes.
-    prior = {}
+    prior = {} if reserved is None else dict(reserved)
     for d, i, j in sorted((hypot(x-u, y-v), i, j)
                           for i, (x, y, *_) in enumerate(boxes)
-                          for j, (u, v, _, _) in enumerate(previous)):
+                          for j, (u, v, _, _) in enumerate(previous) if j in free):
         if d < 56 and j in free and i not in prior:
             prior[i] = previous[j]
             free.remove(j)

@@ -30,13 +30,18 @@ def layer_bounds(points, layout, w, h):
          min(w,ceil(max(xs))+10),min(h,ceil(max(ys))+10))
 
 
-def render(im,points,*,steady=False,layout=None):
+def render(im,points,*,steady=False,layout=None,captions=None):
  candidates=[(None,p,[(p[i],p[j]) for i,j in links if i in p and j in p]) for p in points]
  poses=candidates if steady else sorted(candidates,key=lambda q:center(q)[0])
  w,h=im.size
  if steady and layout is None:layout=[]
- if layout is not None:
-  nearby.place([q[1] for q in poses],w,h,layout)
+ ordered=[q[1] for q in poses]
+ if captions is not None:
+  numbers=captions.assign(ordered)
+  poses=[(n,p,edges) for n,(_,p,edges) in zip(numbers,poses,strict=True)]
+  if layout is not None:captions.place(ordered,w,h,layout)
+ elif layout is not None:
+  nearby.place(ordered,w,h,layout)
  groups=disjoint_layers(points,layout,w,h) if steady and len(poses)>1 else []
  if not groups:
   groups=[(layer_bounds(points,layout,w,h),range(len(poses)))]
@@ -102,11 +107,13 @@ def draw_layer(im,poses,steady,layout,bounds,indices):
  tags=[]
  for k in indices:
   q=poses[k]
-  _,joints,edges=q
+  number,joints,edges=q
   factor=marker_scale(joints)
   c=('#82caff','#ffd36b','#56efd0')[round(k*2/(n-1)) if n>1 else (0 if center(q)[0]<w/3 else 2 if center(q)[0]>2*w/3 else 1)]
   if steady:
    c=('#82caff','#ffd36b','#56efd0','#82caff')[k%4]
+  if number is not None:
+   c=('#82caff','#ffd36b','#56efd0')[(number-1)%3]
   torso=[joints[j] for j in (5,6,11,12) if j in joints]
   ref=np.mean(torso,axis=0) if torso else center(q)
   bx=min(w-margin-width-(n-1-k)*(width+gap),max(margin,last+width+gap,round(ref[0]-width/2)))
@@ -121,11 +128,11 @@ def draw_layer(im,poses,steady,layout,bounds,indices):
    for a,b in edges:line(a,b,color,size*factor)
   for x,y in joints.values():dot(x,y,2.9*factor,c,ink)
   dot(*ref,4.0*factor,c,ink)
-  tags.append((bx,by,c,k,len(joints)))
+  tags.append((bx,by,c,number if number is not None else k+1,len(joints)))
  for x,y,c,k,count in tags:
   panel(x,y,x+width,y+37,ink,c)
   panel(x+5,y+5,x+56,y+32,c,corner=6)
-  d.text(p((x+30.5,y+18)),f'№{k+1:02}',font=font,fill=ink,anchor='mm')
+  d.text(p((x+30.5,y+18)),f'№{k:02}',font=font,fill=ink,anchor='mm')
   d.text(p((x+(56+width)/2,y+18)),(f'Суставы {count}/12' if width>=166 else f'{count}/12'),font=font,fill='white',anchor='mm')
  if tags:
   box=canvas.getbbox()

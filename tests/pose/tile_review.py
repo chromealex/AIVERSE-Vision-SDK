@@ -12,6 +12,7 @@ sys.path.append(str(src))
 from evaluate import read_checked, associate
 from metrics import score, summarize, joint_matches
 from overlay import render
+from captions import Captions
 from display_filter import Stability, display_window, smooth
 batch_estimate=None
 def initialize(verify_moderate=False,coreml=False,batch_tiles=False,small_poses=False,fast_batches=False):
@@ -237,6 +238,7 @@ def run(key,out,log,fraction=.40,verify_moderate=False,coreml=False,pool=None,st
             else:
                 yield im, rows, manual, report, tiled
 
+    captions = Captions()
     layout=[]
     measurement = Stability() if steady else None
     raw_frames = confirmed_frames(frames()) if confirm else frames()
@@ -247,10 +249,10 @@ def run(key,out,log,fraction=.40,verify_moderate=False,coreml=False,pool=None,st
         overlay=im.copy()
         if steady:
             displayed = smooth(prev, current, following)
-            render(overlay, displayed, steady=True, layout=layout)
+            render(overlay, displayed, steady=True, layout=layout, captions=captions)
             report["badges"]=[list(row) for row in layout]
         else:
-            render(overlay,tiled)
+            render(overlay,tiled,captions=captions)
         report['render_ms']=round((time.perf_counter()-t0)*1000,2)
         if steady:
             measurement.add(current, displayed)
