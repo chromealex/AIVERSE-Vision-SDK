@@ -4,21 +4,50 @@ import numpy as np
 from PIL import Image
 import onnxruntime as rt
 
-def load(runtime, *, include_tiles=False, verify_moderate=False):
+def prepare(image, mirror=False):
+    """Resize into the model's planar BGR layout without a second float copy."""
+    if mirror:
+        image = image.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+    factor = 640 / max(image.size)
+    size = tuple(round(d * factor) for d in image.size)
+    resized = image.resize(size, Image.Resampling.BILINEAR)
+    src = np.empty((1, 3, 640, 640), dtype=np.float32)
+    if size != (640, 640):
+        src.fill(114)
+    src[0, :, :size[1], :size[0]] = np.asarray(resized).transpose(2, 0, 1)[::-1]
+    return src
+
+
+def load(runtime, *, include_tiles=False, verify_moderate=False, coreml=False):
     opts = rt.SessionOptions()
     opts.intra_op_num_threads = 4
-    sess = rt.InferenceSession(zipfile.ZipFile(runtime / 'rtmo.zip').read('end2end.onnx'), sess_options=opts, providers=['CPUExecutionProvider'])
+    primary = opts
+    providers = ['CPUExecutionProvider']
+    if coreml:
+        if 'CoreMLExecutionProvider' not in rt.get_available_providers():
+            raise RuntimeError('Core ML execution provider unavailable')
+        primary = rt.SessionOptions()
+        primary.intra_op_num_threads = 2
+        # The decoder can return an empty set on background patches.
+        # Leave dynamic postprocessing to CPU and offload static layers.
+        primary.add_free_dimension_override_by_name('batch', 1)
+        providers.insert(0, ('CoreMLExecutionProvider', {
+            'ModelFormat': 'MLProgram', 'MLComputeUnits': 'CPUAndGPU',
+            'RequireStaticInputShapes': '1',
+        }))
+    with zipfile.ZipFile(runtime / 'rtmo.zip') as archive:
+        sess = rt.InferenceSession(archive.read('end2end.onnx'),
+                                   sess_options=primary, providers=providers)
+    if coreml and 'CoreMLExecutionProvider' not in sess.get_providers():
+        raise RuntimeError('Core ML initialization fell back to CPU')
     links = [(5, 6), (5, 7), (7, 9), (6, 8), (8, 10), (5, 11), (6, 12), (11, 12), (11, 13), (13, 15), (12, 14), (14, 16)]
 
-    def estimate(im, mirror=False):
-        if mirror:
-            im = im.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
-        (w, h) = im.size
+    def estimate(im, mirror=False, prepared=None):
+        w, h = im.size
         a = 640 / max(w, h)
-        resized = im.resize((round(w * a), round(h * a)), Image.Resampling.BILINEAR)
-        src = np.full((640, 640, 3), 114, dtype=np.float32)
-        src[:resized.height, :resized.width] = np.asarray(resized)[:, :, ::-1]
-        (boxes, kps) = sess.run(None, {'input': src.transpose(2, 0, 1)[None]})
+        if prepared is None:
+            prepared = prepare(im, mirror)
+        (boxes, kps) = sess.run(None, {'input': prepared})
         poses = []
         for (box, pts) in zip(boxes[0], kps[0]):
             if box[4] < 0.3:

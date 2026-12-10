@@ -162,6 +162,17 @@ node "$SDK/tests/belts/mask-audit.cjs" test boxes.json masks.json --cached
 
 For retraining, first decode train and val using dense-data.py into a folder named vision-dense. Generate vision511/neg.rgb using cluster-controls.cjs in train mode. Run extract.py on vision-dense/train.rgb, vision-dense/val.rgb and vision511/neg.rgb in that order. Then run `python3 "$MODEL/train.py" "$ARCHIVE" . vision511-neg.f16` in the scratch directory. The resulting head.pt stays there. The inference script always uses its adjacent bundled head. Training may vary by hardware.
 
+## Optional Core ML pose replay on macOS
+
+Add `--coreml` to the verified `tile_review.py --fraction .25 --verify-moderate` run described in [the replay guide](tests/pose/README.txt). Use a fresh output directory. CPU remains the default. The verifier and unsupported operations run on CPU. Requesting Core ML requires an ONNX Runtime build with that provider.
+
+| Same 157 frames on one Mac | Processing with drawing | Export including startup and video I/O | Matched figures | Joints within 10% |
+| --- | ---: | ---: | ---: | ---: |
+| CPU | 0.64 fps | unmeasured | 22/45 | 54/57 |
+| Core ML | 5.24 fps | 4.63 fps | 22/45 | 54/57 |
+
+The two runs agreed on the annotated counts per frame. The shop showed 14/15 figures, the two loading scenes 4/9 and 1/12, and the baggage scene 3/9. All 18 empty frames stayed clear. The figure and joint samples cover different frames. Sparse labels cannot establish precision on new footage. The 12 fps target remains unmet. Export timing excludes HTML generation and the separate audit.
+
 ## Clean installation and sample checks
 
 Use a fresh Python 3.10 virtual environment and install both sets of requirements from the repository root. The pose video renderer was exercised on macOS arm64 with the system Arial fonts. The recordings, pretrained backbone and pose model archives remain external.

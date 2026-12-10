@@ -3,17 +3,19 @@ import sys, time, subprocess, json, statistics, itertools
 from pathlib import Path
 from math import hypot, ceil
 from PIL import Image,ImageDraw,ImageFont
-from backend import load
+from backend import load, prepare
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 src = Path(__file__).resolve().parent
 root = src.parent
 sys.path.append(str(src))
 from evaluate import read_checked, associate
 from metrics import score, summarize
 from overlay import render
-def initialize(verify_moderate=False):
+def initialize(verify_moderate=False,coreml=False):
     global infer,estimate,supported,refs,joints
     read_checked(root)
-    infer,estimate,supported=load(root/'Runtime',include_tiles=True,verify_moderate=verify_moderate)
+    infer,estimate,supported=load(root/'Runtime',include_tiles=True,verify_moderate=verify_moderate,coreml=coreml)
     refs=json.loads((src/'video/pose-reference.json').read_text())
     joints=json.loads((src/'reference.json').read_text())
 def origins(length,side):
@@ -31,11 +33,14 @@ def same(p,q):
     if hypot(x-u,y-v)<max(12,.33*max(a,b)):return True
     agree=sum(any((i-5)//2==(j-5)//2 and hypot(c-d,e-f)<.17*max(a,b) for j,(d,f) in q.items()) for i,(c,e) in p.items())
     return agree>=max(3,.5*min(len(p),len(q)))
-def expanded(im,base,fraction=.40):
+def expanded(im,base,fraction=.40,pool=None):
     side=round(fraction*max(im.size))
     extra=[]
-    for x,y,part in candidate_tiles(im,side):
-        for q in estimate(part):
+    parts=list(candidate_tiles(im,side))
+    # Keep tile order fixed so equal-confidence duplicates resolve identically.
+    prepared=pool.map(prepare,(part for _,_,part in parts)) if pool else (None for _ in parts)
+    for (x,y,part),tensor in zip(parts,prepared):
+        for q in estimate(part,prepared=tensor):
             conf,p,_=q
             if conf<.4 or not supported(part,q): continue
             if not any(j in p for j in (11,12)):continue
@@ -49,7 +54,7 @@ def expanded(im,base,fraction=.40):
 def counts(poses,boxes):
     assigned=associate([{'box':b} for b in boxes],poses)
     return sum(bool(p) for p in assigned)
-def run(key,out,log,fraction=.40,verify_moderate=False):
+def run(key,out,log,fraction=.40,verify_moderate=False,coreml=False,pool=None):
     w,h=(854,480) if key=='new' else ((1280,720) if key.startswith('dock') else (720,1280))
     p=subprocess.Popen(['ffmpeg','-nostdin','-loglevel','error','-i',str(root/'Runtime'/(key+'.mp4')),'-f','rawvideo','-pix_fmt','rgb24','-'],stdout=subprocess.PIPE)
     encoder=subprocess.Popen(['ffmpeg','-nostdin','-loglevel','error','-f','rawvideo','-s',f'{w}x{h}','-pix_fmt','rgb24','-r','12','-i','-','-c:v','libx264','-preset','veryfast','-crf','15','-pix_fmt','yuv420p','-movflags','+faststart','-y',str(out/(key+'.mp4'))],stdin=subprocess.PIPE)
@@ -63,9 +68,9 @@ def run(key,out,log,fraction=.40,verify_moderate=False):
         t=time.perf_counter()
         _,base=infer(im)
         u=time.perf_counter()
-        tiled,dupes=expanded(im,base,fraction)
+        tiled,dupes=expanded(im,base,fraction,pool)
         v=time.perf_counter()
-        report={'fraction':fraction,'verify_moderate':verify_moderate,'key':key,'i':i,'raw_ms':round(1000*(u-t),2),'total_ms':round(1000*(v-t),2),'duplicates_removed':dupes,'before':len(base),'after':len(tiled)}
+        report={'provider':'coreml' if coreml else 'cpu','fraction':fraction,'verify_moderate':verify_moderate,'key':key,'i':i,'raw_ms':round(1000*(u-t),2),'total_ms':round(1000*(v-t),2),'duplicates_removed':dupes,'before':len(base),'after':len(tiled)}
         if manual is not None:
             report.update(reference=len(manual),baseline_matches=counts(base,manual),tile_matches=counts(tiled,manual))
         if rows:
@@ -105,13 +110,22 @@ if __name__=='__main__':
     parser.add_argument('--fraction',type=float,choices=(.25,.40),default=.40)
     parser.add_argument('--verify-moderate',action='store_true',
                         help='Also verify medium confidence poses with the second model')
+    parser.add_argument('--coreml',action='store_true',help='Use Core ML for static RTMO layers on Mac')
     args=parser.parse_args()
     root=args.assets.resolve()
     out=args.out.resolve()
     if src==out or src in out.parents:parser.error('Use a folder outside the source tree')
-    initialize(args.verify_moderate)
+    started=time.perf_counter()
+    initialize(args.verify_moderate,args.coreml)
+    ready=time.perf_counter()
+    elapsed={}
     out.mkdir(exist_ok=True,parents=True)
-    with (out/"frames.jsonl").open("w") as log:
+    pool_context=ThreadPoolExecutor(max_workers=4) if args.coreml else nullcontext()
+    with pool_context as pool, (out/"frames.jsonl").open("w") as log:
         for key in ["dock-1","dock-2","new","empty","shop"]:
-            run(key,out,log,args.fraction,args.verify_moderate)
+            tick=time.perf_counter()
+            run(key,out,log,args.fraction,args.verify_moderate,args.coreml,pool)
+            elapsed[key]=time.perf_counter()-tick
             print("Finished",key,flush=True)
+    timing=dict(startup=ready-started, clips=elapsed, wall=time.perf_counter()-started)
+    (out/"timing.json").write_text(json.dumps(timing,indent=2)+"\n")

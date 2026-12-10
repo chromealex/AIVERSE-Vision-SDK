@@ -24,12 +24,17 @@ def audit(rows):
     seen = set()
     scales = set()
     verification = set()
+    providers = set()
     per_clip = {}
     for row in rows:
         k, i = key = row['key'], count(row['i'])
         if key not in expected or key in seen:
             raise ValueError(f'Unexpected or repeated frame {key}')
         seen.add(key)
+        provider = row.get('provider', 'cpu')
+        if provider not in ('cpu', 'coreml'):
+            raise ValueError('Unknown pose backend')
+        providers.add(provider)
         scales.add(row.get('fraction', .40))
         mode = row.get('verify_moderate', False)
         if type(mode) is not bool:
@@ -72,6 +77,8 @@ def audit(rows):
             for field, value in zip(('joints','hits','strict','missing','outside'),
                                     (points[key],hits,strict,missing,outside)):
                 metrics[field] += value
+    if len(providers) != 1:
+        raise ValueError('Mixed or missing execution providers')
     if seen != expected or len(verification) != 1 or len(scales) != 1 or not scales <= {.25, .40}:
         raise ValueError('Incomplete run or inconsistent crop sizes')
     total = {field: sum(m[field] for m in per_clip.values()) for field in per_clip['shop']}
@@ -84,16 +91,41 @@ def audit(rows):
                   jointAccuracy=all(m['pck10'] >= .90 for m in per_clip.values() if m['joints']),
                   emptyControl=total['falseFrames'] == 0,
                   renderAtPlaybackRate=all(m['renderedFps'] >= 12 for m in per_clip.values()))
-    return dict(fraction=scales.pop(), verify_moderate=verification.pop(), clips=per_clip, total=total, checks=checks,
+    return dict(provider=providers.pop(), fraction=scales.pop(), verify_moderate=verification.pop(), clips=per_clip, total=total, checks=checks,
                 passedSampleChecks=all(checks.values()), precision=None,
                 limitations=['Partial figure labels', 'Familiar clips', 'Decode and encode excluded'])
+
+
+def audit_folder(folder):
+    records = list(map(json.loads, (folder / 'frames.jsonl').read_text().splitlines()))
+    report = audit(records)
+    path = folder / 'timing.json'
+    if path.exists():
+        timing = json.loads(path.read_text())
+        clips = timing['clips']
+        wall, startup = timing['wall'], timing['startup']
+        if (set(clips) != set(LENGTHS)
+                or any(type(v) not in (int, float) or not math.isfinite(v) or v <= 0
+                       for v in [wall, startup, *clips.values()])
+                or wall + .001 < startup + sum(clips.values())):
+            raise ValueError('Invalid wall clock measurements')
+        for key, elapsed in clips.items():
+            m = report['clips'][key]
+            if elapsed * 1000 + .02*m['frames'] < m['ms']:
+                raise ValueError('Clip time shorter than frame processing')
+            m['exportFps'] = m['frames'] / elapsed
+        report['total']['exportFps'] = report['total']['frames'] / wall
+        report['wallSeconds'] = wall
+        report['startupSeconds'] = startup
+        report['limitations'][-1] = 'Export includes decoding, rendering, encoding and review images'
+    (folder / 'readiness.json').write_text(json.dumps(report, indent=2, allow_nan=False)+'\n')
+    return records, report
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('folder', type=Path)
     folder = parser.parse_args().folder
-    result = audit(map(json.loads, (folder / 'frames.jsonl').read_text().splitlines()))
-    (folder / 'readiness.json').write_text(json.dumps(result, indent=2, allow_nan=False)+'\n')
+    _, result = audit_folder(folder)
     print(result['total'], result['checks'])
     raise SystemExit(0 if result['passedSampleChecks'] else 1)
