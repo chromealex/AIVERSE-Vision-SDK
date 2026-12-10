@@ -23,7 +23,7 @@ def timeline(source):
     return pts
 
 
-def analyze(source, backbone, refine=True, neighbours=True, geometry=True, equipment=True, appearance=True):
+def analyze(source, backbone, refine=True, neighbours=True, geometry=True, equipment=True, appearance=True, retry=False):
     start = time.perf_counter()
     pts = timeline(source)
     digest = hashlib.sha256()
@@ -32,7 +32,7 @@ def analyze(source, backbone, refine=True, neighbours=True, geometry=True, equip
             digest.update(chunk)
     torch.set_num_threads(5)
     device = 'mps' if torch.backends.mps.is_available() else 'cpu'
-    detector = DualDetector(backbone, device, refine=refine, neighbours=neighbours, geometry=geometry, equipment=equipment, appearance=appearance)
+    detector = DualDetector(backbone, device, refine=refine, neighbours=neighbours, geometry=geometry, equipment=equipment, appearance=appearance, retry=retry)
     args = ['ffmpeg', '-v', 'error', '-nostdin', '-i', str(source), '-map', '0:v:0',
             '-vf', 'scale=304:304', '-fps_mode', 'passthrough',
             '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-']
@@ -65,6 +65,8 @@ if __name__ == '__main__':
     parser.add_argument('--no-neighbours', action='store_true', help='Use the 0.5.19 refinement without neighbour recovery')
     parser.add_argument('--no-consensus', action='store_true',
                         help='Use the original 0.5.20 neighbour recovery')
+    parser.add_argument('--retry-empty', action='store_true',
+                        help='Check empty results at two additional orientations')
     parser.add_argument('--no-appearance', action='store_true',
                         help='Disable recovery based on parcel appearance at both scales')
     parser.add_argument('--no-equipment', action='store_true',
@@ -73,6 +75,7 @@ if __name__ == '__main__':
     source = args.video.resolve(strict=True)
     output = source.with_suffix(source.suffix + '.parcels.json')
     data = analyze(source, args.backbone, refine=not args.no_refine, neighbours=not args.no_neighbours,
-                   geometry=not args.no_consensus, equipment=not args.no_equipment, appearance=not args.no_appearance)
+                   geometry=not args.no_consensus, equipment=not args.no_equipment, appearance=not args.no_appearance,
+                   retry=args.retry_empty)
     output.write_text(json.dumps(data, separators=(',', ':')) + '\n')
     print(output)

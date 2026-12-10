@@ -8,7 +8,10 @@ def build():
     media = read('index.html').replace('<link rel="stylesheet" href="style.css">','<style>'+read('style.css')+'</style>')
     for name in ['media.js','desk.js']:
         media = media.replace(f'<script defer src="{name}"></script>', '')
-        media = media.replace('</body>', '<script>'+read(name)+'</script></body>')
+        script = subprocess.check_output([str(root/'node_modules/.bin/esbuild'), '--minify',
+                                          '--charset=utf8', '--legal-comments=none'],
+                                         input=read(name), cwd=root, text=True)
+        media = media.replace('</body>', '<script>'+script.replace('</script',r'<\/script')+'</script></body>')
     media = media.replace('<button class="camera">Webcam</button>', '<button hidden class="camera">Webcam</button>')
     view = read('warehouse/view.js').replace('/*media*/', json.dumps(media).replace('<',r'\u003c'))
     view = read('warehouse/import.js')+'\n'+view.replace('/*samplecsv*/',json.dumps(read('warehouse/aisle_load.csv')))
@@ -60,6 +63,11 @@ def build():
     page=page.replace('</head>',extra+'</head>').replace('<button id="space">',launcher+'<button id="space">').replace('</header>','</header>'+scene).replace('</body>',runtime+'</body>')
     return page.replace('/*forecast*/', read('warehouse/forecast.js')).replace('/*view*/',view)
 if __name__ == '__main__':
-    (root/'warehouse.html').write_bytes(build().encode())
-    viewer = (root/'warehouse.html').read_text(encoding="utf-8")
-    (root/'Warehouse-3D.html').write_bytes(viewer.replace('</body>', '<script>if(document.getElementById("physical").hidden)document.getElementById("tour3").click()</script></body>').encode())
+    viewer = build()
+    tour = viewer.replace('</body>', '<script>if(document.getElementById("physical").hidden)document.getElementById("tour3").click()</script></body>')
+    panels = {'warehouse.html': viewer.encode(), 'Warehouse-3D.html': tour.encode()}
+    for name, data in panels.items():
+        if len(data) > 1024*1024:
+            raise ValueError(f'{name} exceeds the 1 MiB Studio panel limit')
+    for name, data in panels.items():
+        (root/name).write_bytes(data)

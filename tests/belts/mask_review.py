@@ -1,4 +1,4 @@
-"""Build a self-contained side-by-side review of two Package-Seg mask audits."""
+"""Build a self-contained side-by-side review of two parcel mask audits."""
 import argparse
 import base64
 import json
@@ -33,18 +33,38 @@ def main():
     names = json.loads((args.split/'names.json').read_text())
     if names != [r['image'] for r in frames] or len(polygons) != len(frames):
         raise ValueError('Incorrect split order')
+    real = names[0].startswith('parcel2d_real/')
+    if real:
+        from io import BytesIO
+        from PIL import Image
     with zipfile.ZipFile(args.archive) as archive:
         for f, g in zip(frames, polygons):
             if len(g) != f['expected']:
                 raise ValueError('Polygon count mismatch')
             f['gt'] = g
-            f['jpg'] = base64.b64encode(archive.read(f['image'])).decode('ascii')
+            raw = archive.read(f['image'])
+            if real:
+                image = Image.open(BytesIO(raw)).convert('RGB')
+                resized = BytesIO()
+                image.resize((608,608), Image.Resampling.LANCZOS).save(resized, 'JPEG', quality=89)
+                raw = resized.getvalue()
+                f['title'] = Path(f['image']).parent.name
+            f['jpg'] = base64.b64encode(raw).decode('ascii')
     gained, lost = (sum(r[key] for r in frames) for key in ('gain','lost'))
     print('Gained', gained, 'lost', lost)
     js = (Path(__file__).resolve().parents[2]/'warehouse/parcel-callouts.js').read_text()
     data = json.dumps(frames, separators=(',',':')).replace('<',r'\u003c')
     page = HTML.replace('CALLOUTS', js).replace('DATASET', data)
     page = page.replace('STATS', f"{len(frames)} кадров　·　+{gained} / −{lost}")
+    if real:
+        page = page.replace('DINOv2 · соседние посылки　/　PACKAGE-SEG',
+                            'DINOv2　/　PARCEL2D REAL · '+names[0].split('/')[1].upper())
+        start = page.index('<small>Изображения и разметка')
+        end = page.index('</small>', start)
+        page = (page[:start]+'<small>Изображения и разметка — '
+                '<a href="https://doi.org/10.5281/zenodo.8031971">Naumann, Hertlein, Zhou, Dörr, Furmans · Parcel2D Real</a> · '
+                '<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. '
+                'Кадры масштабированы, добавлены контуры и подписи.'+page[end:])
     args.output.write_text(page, encoding='utf-8')
 
 
@@ -64,7 +84,7 @@ let subset=data,n=0;
 function draw(){
  const row=subset[n],pic=new Image();
  $('position').textContent=(n+1)+' / '+subset.length;$('range').max=subset.length-1;$('range').value=n;
- $('image').textContent='К исходному расчёту　+'+row.gain+'　−'+row.lost+'　·　'+row.image.split('/').pop();
+ $('image').textContent='К исходному расчёту　+'+row.gain+'　−'+row.lost+'　·　'+(row.title||row.image.split('/').pop());
  pic.onload=()=>{
  if(subset[n]!==row)return;
  const a=$('a').getContext('2d'),b=$('b').getContext('2d');

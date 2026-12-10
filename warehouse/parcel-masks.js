@@ -83,6 +83,7 @@ function parcelMasks(data,w,h,boxes,c=4){
       }
     }
   }
+  extendParcelSides(data,w,h,c,boxes,owner);
   cleanParcelFragments(owner,w,boxes.length);
   return owner;
 }
@@ -106,5 +107,41 @@ function cleanParcelFragments(owner,w,count){
   }
   for(const pixels of fragments){
     if(pixels.length*20<largest[owner[pixels[0]]])for(const i of pixels)owner[i]=0;
+  }
+}
+
+// When a crop only recognized the lid, recover adjacent high-contrast sides.
+// A cluttered rim supplies no reliable background estimate.
+function extendParcelSides(data,w,h,c,boxes,owner){
+  const area=new Uint32Array(boxes.length+1);
+  for(const id of owner)area[id]++;
+  for(let id=1;id<=boxes.length;id++){
+    const b=boxes[id-1],fill=area[id]/(b.w*b.h);
+    if(fill<.2||fill>=.55||Math.min(b.w,b.h)<32)continue;
+    const adjacent=boxes.filter(a=>a!==b&&a.x<b.x+b.w&&b.x<a.x+a.w&&a.y<b.y+b.h&&b.y<a.y+a.h);
+    const edge=[];
+    for(let i=0;i<24;i++){
+      const u=(i+.5)/24;
+      for(const [a,t] of [[u,-.12],[u,1.12],[-.12,u],[1.12,u]]){
+        const x=Math.floor(b.x+a*b.w),y=Math.floor(b.y+t*b.h);
+        if(x>=0&&x<w&&y>=0&&y<h&&!owner[y*w+x])edge.push((y*w+x)*c);
+      }
+    }
+    if(edge.length<64)continue;
+    const bg=[0,1,2].map(z=>edge.map(i=>data[i+z]).sort((a,b)=>a-b)[edge.length>>1]);
+    const delta=i=>(data[i]-bg[0])**2+(data[i+1]-bg[1])**2+(data[i+2]-bg[2])**2;
+    if(edge.filter(i=>delta(i)<1200).length<.6*edge.length)continue;
+    const x0=Math.max(0,Math.floor(b.x)),y0=Math.max(0,Math.floor(b.y));
+    const x1=Math.min(w,Math.ceil(b.x+b.w)),y1=Math.min(h,Math.ceil(b.y+b.h));
+    const queue=[];
+    for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++)if(owner[y*w+x]===id)queue.push(y*w+x);
+    for(let j=0;j<queue.length;j++){
+      const p=queue[j],x=p%w,y=Math.floor(p/w);
+      for(const q of [x>x0?p-1:-1,x+1<x1?p+1:-1,y>y0?p-w:-1,y+1<y1?p+w:-1]){
+        if(q<0||owner[q]||delta(q*c)<=2700)continue;
+        if(adjacent.some(a=>q%w>=a.x&&q%w<a.x+a.w&&Math.floor(q/w)>=a.y&&Math.floor(q/w)<a.y+a.h))continue;
+        owner[q]=id;queue.push(q);
+      }
+    }
   }
 }

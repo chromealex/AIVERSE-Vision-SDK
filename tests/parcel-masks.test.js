@@ -47,3 +47,29 @@ test('Opposite sides of the raster are disconnected',()=>{
   assert.equal(owners[9],0);
   assert.equal(owners[10],1);
 });
+const extendSides=new Function(fs.readFileSync(path.join(__dirname,'../warehouse/parcel-masks.js'),'utf8')+';return extendParcelSides;')();
+test('A contrasting side can join its lid without crossing a neighbouring parcel',()=>{
+  const owners=new Uint16Array(w*h),pixels=new Uint8Array(w*h*3).fill(150);
+  const items=[{x:20,y:20,w:42,h:40},{x:55,y:20,w:42,h:40}];
+  for(let y=21;y<58;y++)for(let x=22;x<70;x++){
+    pixels.fill(15,3*(y*w+x),3*(y*w+x+1));
+    if(y<36&&x<55)owners[y*w+x]=1;
+    if(x>=60)owners[y*w+x]=2;
+  }
+  extendSides(pixels,w,h,3,items,owners);
+  assert.equal(owners[46*w+35],1);
+  assert.equal(owners[46*w+56],0);
+  assert.equal(owners[46*w+61],2);
+  assert.equal(owners[39*w+20],0);
+});
+test('Side recovery cannot create a mask or fill disconnected noise',()=>{
+  const owners=new Uint16Array(w*h),pixels=new Uint8Array(w*h*3).fill(150);
+  const items=[{x:20,y:20,w:42,h:40}];
+  for(let y=43;y<56;y++)pixels.fill(0,3*(y*w+27),3*(y*w+42));
+  extendSides(pixels,w,h,3,items,owners);
+  assert.equal(owners.some(Boolean),false);
+  for(let y=20;y<36;y++)owners.fill(1,y*w+23,y*w+55);
+  const before=owners.slice();
+  extendSides(pixels,w,h,3,items,owners);
+  assert.deepEqual(owners,before);
+});

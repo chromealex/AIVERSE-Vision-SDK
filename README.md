@@ -79,6 +79,38 @@ The Studio panel and the sorting-video exporter place each label close to its pa
 
 The ten-second exports used file-001.mp4 from 35 s, top.mp4 from 35 s and held.mp4 from 109 s at 30 fps. The last two inputs were converted with FFmpeg using the same ten-second recipe below, adding `-vf fps=30`. These are three recordings from the same sorting setup. Across 686, 1,030 and 914 successive comparisons sharing a number, the label offset relative to its parcel changed by more than 16 pixels in 5, 1 and 5 cases respectively. The median distance from box center to label edge was 73, 81 and 97 pixels. Run `node tests/belts/sorting-video.cjs input.mp4 output.mp4` after generating the sidecar. New, missing and renumbered detections are excluded from displacement counts.
 
+## Empty-frame recovery and independent parcel masks
+
+For offline processing add `--retry-empty` to `tests/belts/parcel_model/video.py` or `audit_dual.py`. The usual result has priority. Only when it is empty does the detector retry the whole image with axes transposed. If this finds candidates, a quarter turn must confirm each box at IoU ≥ 0.60 in original coordinates. Each supporting box is used at most once. No weights or camera regions change. Retrying costs extra inference time, especially on empty scenes. This option is off by default.
+
+The Studio mask renderer also checks for narrow masks that may cover just the lid. It can extend those masks into connected high-contrast pixels inside the box when most border samples agree on a background color. It avoids other detections and never overwrites an assigned pixel. Shadows and textured backgrounds can still distort boundaries. The normal renderer and the offline audit share this change.
+
+[Parcel2D Real](https://doi.org/10.5281/zenodo.8031971) by Naumann, Hertlein, Zhou, Dörr and Furmans is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Use the pinned Omni3D split manifest and only its annotated RGB files. The archive contains other PNGs too. The evaluation rescales each frame and its visible polygons to 304 × 304. Metrics use one-to-one mask IoU ≥ 0.50. Each split contains only positive images of cuboid parcels. These are still images, so the results do not establish video throughput or empty-belt performance.
+
+| Sample | Prior mask matches | Updated mask matches | Unmatched predictions before → after | Exact counts before → after |
+| --- | ---: | ---: | ---: | ---: |
+| Parcel2D Real validation, used for development | 67/124 | 85/124 | 0 → 0 | 47/96 → 61/96 |
+| Parcel2D Real test, evaluated after freezing the changes | 284/408 | 355/408 | 4 → 3 | 186/294 → 244/294 |
+| Package-Seg, familiar test images | 910/2,389 | 916/2,389 | 181 → 181 | 19/292 → 19/292 |
+
+On the Parcel2D Real test split all 284 prior matches remained matched. The new run matched 137/182 single parcels and 218/226 parcels in multi-box images. All 358 detector boxes matched at box IoU ≥ 0.50. Three masks fell short at mask IoU ≥ 0.50, all on single-parcel images. A correct count therefore occurred on 244 frames, while only 241 had all masks correct. There were 53 missed reference masks, including 42 images without predictions. The detector took 13.22 s before and 23.52 s after on the same 294 images with Metal, excluding mask computation, decoding and display. Recall (87.0%) and exact counts (83.0%) still fall below the proposed 90% thresholds. Further tuning on these results will require a new independent test.
+
+All 174 existing negative frames stayed clear. The three 300-frame sorting clips had byte-identical detector sidecars with the optional retry. Their processing times on one development Mac with Metal were 17.03 s for top, 16.52 s for held and 16.96 s for sorting, excluding browser rendering. No claim of real-time performance follows from these runs.
+
+For a fresh run, supply the verified DINOv2 Small checkpoint below as BACKBONE, and run from the SDK root. The release checker intentionally returns status 1 when a threshold or negative coverage is missing. To compare to the prior renderer, use the mask model and detector from commit `a930aa3` with the current dataset reader and audit harness. For the optional offline HTML review, supply that baseline mask JSON as BEFORE and install Pillow.
+
+```sh
+WORK=$(mktemp -d)
+curl -fL https://zenodo.org/records/8031971/files/parcel2d_real.zip -o "$WORK/parcel2d_real.zip"
+# Verify archive MD5 c08fad5d0f388f6b26da4e12bf416603 before decoding.
+SPLIT=test
+python3 -B tests/belts/parcel2d.py "$WORK/parcel2d_real.zip" "$WORK/images" --split "$SPLIT"
+python3 -B tests/belts/parcel_model/audit_dual.py "$WORK/images" "$WORK/boxes.json" --backbone "$BACKBONE" --retry-empty
+node tests/belts/mask-audit.cjs "$WORK/images" "$WORK/boxes.json" "$WORK/masks.json" --cached "--parcel2d-$SPLIT"
+python3 -B tests/belts/mask_review.py "$WORK/parcel2d_real.zip" "$WORK/images" "$BEFORE" "$WORK/masks.json" "$WORK/review.html"
+node tests/belts/parcel-release.cjs "$WORK/masks.json" "$WORK/checks.json"
+```
+
 ## Recovering missed parcels in the offline preprocessor
 
 With the default settings, the offline detector now checks unused proposals after equipment rejection. Recovery requires a refined score of at least 0.30, support at the other scale with IoU ≥ 0.50, cosine similarity ≥ 0.80 to a parcel example and a margin ≥ 0.15 over equipment. Existing detections take priority. Neither the feature bank nor the model weights changed. Regenerate the video sidecar before importing it into Studio. Use `--no-appearance` in video.py or audit_dual.py to reproduce equipment rejection alone. Older presets also disable recovery.

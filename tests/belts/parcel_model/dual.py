@@ -5,7 +5,7 @@ from equipment import EquipmentFilter
 from head import torch, parcel_head
 from score import candidates
 from refiner import ParcelRefiner
-from neighbours import overlap, recover, relaxed
+from neighbours import distinct, overlap, recover, relaxed
 
 
 def cross_scale_proposals(coarse, fine):
@@ -50,9 +50,47 @@ def select_refined(proposals, refined):
     return suppress(extra, .70, suppress(main, .60))
 
 
+def orientation_consensus(first, second):
+    """Undo transpose and quarter turn, retaining one pair per distinct parcel."""
+    left = [[y, x, h, w] for x, y, w, h in first]
+    right = [[y, 304-x-w, h, w] for x, y, w, h in second]
+    pairs = sorted(((overlap(a, b), i, j) for i, a in enumerate(left)
+                    for j, b in enumerate(right)), key=lambda row: -row[0])
+    result = []
+    used_left, used_right = set(), set()
+    for iou, i, j in pairs:
+        if iou < .60:
+            break
+        if i in used_left or j in used_right:
+            continue
+        if all(distinct(left[i], existing) for existing in result):
+            result.append(left[i])
+            used_left.add(i)
+            used_right.add(j)
+    return result
+
+
+def retry_empty(batch, base, detect):
+    """Do not change populated frames. Skip the costlier check without proposals."""
+    empty = [i for i, row in enumerate(base) if not row]
+    if not empty:
+        return base
+    first = detect(batch[empty].transpose(2, 3).contiguous())
+    selected = [(i, row) for i, row in zip(empty, first, strict=True) if row]
+    if not selected:
+        return base
+    indices = [i for i, _ in selected]
+    second = detect(batch[indices].flip(2).transpose(2, 3).contiguous())
+    result = list(base)
+    for (i, row), other in zip(selected, second, strict=True):
+        result[i] = orientation_consensus(row, other)
+    return result
+
+
 class DualDetector:
-    def __init__(self, backbone, device, refine=True, neighbours=True, geometry=True, equipment=True, appearance=True):
+    def __init__(self, backbone, device, refine=True, neighbours=True, geometry=True, equipment=True, appearance=True, retry=False):
         self.equipment = EquipmentFilter() if equipment and geometry and neighbours and refine else None
+        self.retry = retry
         self.geometry = geometry
         self.appearance = appearance and self.equipment is not None
         self.neighbours = neighbours and refine
@@ -66,6 +104,10 @@ class DualDetector:
 
     @torch.inference_mode()
     def __call__(self, batch):
+        result = self.detect(batch)
+        return retry_empty(batch, result, self.detect) if self.retry else result
+
+    def detect(self, batch):
         def run(index, data):
             encoder, model = self.models[index]
             features = encoder(data).half().float()

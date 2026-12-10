@@ -2,17 +2,23 @@
 const fs=require('node:fs'),assert=require('node:assert/strict');
 const {beltParcels,parcelMasks,cartonFaces}=require('./cluster-model.cjs');
 const [dir,before,out,...flags]=process.argv.slice(2);
-assert.ok(flags.every(f=>['--cached','--development'].includes(f)), 'Unknown mask audit option');
+assert.ok(flags.every(f=>['--cached','--development','--parcel2d-validation','--parcel2d-test'].includes(f)), 'Unknown mask audit option');
 const cached=flags.includes('--cached');
 const read=file=>JSON.parse(fs.readFileSync(file));
 const old=read(before).frames,polygons=read(dir+'/polygons.json'),names=read(dir+'/names.json');
 const raw=fs.readFileSync(dir+'/test.rgb'),W=304,N=W*W;
 const development=flags.includes('--development');
-assert.equal(old.length,development?147:292);
+const real=flags.filter(f=>f.startsWith('--parcel2d-'));
+assert.ok(real.length<=1&&!(real.length&&development),'Use one split');
+const split=real[0]?.slice('--parcel2d-'.length);
+assert.equal(old.length,split?(split==='test'?294:96):development?147:292);
 assert.equal(names.length,old.length);
 assert.equal(polygons.length,old.length);
 assert.equal(new Set(names).size,names.length);
-assert.ok(names.every(s=>development?
+if(split){
+  assert.ok(names.every(s=>s.startsWith('parcel2d_real/'+split+'/')&&s.endsWith('/00_rgb.png')));
+  assert.equal(polygons.flat().length,split==='test'?408:124);
+}else assert.ok(names.every(s=>development?
   s.startsWith('images/val/')&&s.includes('_wugu20230215_')&&!s.includes('_count_wugu_'):
   s.startsWith('images/test/')));
 assert.equal(raw.length,N*3*old.length);
@@ -84,5 +90,9 @@ const summary={rectangle:metric('rectangle'),mask:metric('mask'),empty:frames.fl
   faces:frames.flatMap(f=>f.faces).filter(Boolean).length};
 console.log(summary);
 fs.writeFileSync(out,JSON.stringify({summary,frames})+'\n');
-assert.ok(summary.mask.matched>summary.rectangle.matched);
-assert.ok(summary.mask.meanIoU>summary.rectangle.meanIoU);
+// These two historical Package-Seg regression checks are not assumptions
+// about which method performs better on an independent dataset.
+if(!split){
+  assert.ok(summary.mask.matched>summary.rectangle.matched);
+  assert.ok(summary.mask.meanIoU>summary.rectangle.meanIoU);
+}
