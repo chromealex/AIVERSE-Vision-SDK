@@ -73,7 +73,34 @@ For local playback, pausing and tracing tests, download a clip from Wikimedia Co
 
 For forecast evaluation, import either `warehouse.csv` or `warehouse_staffed.csv` from the Simulation SDK examples. The history table compares the mean absolute error of completed two-minute forecasts against using the latest available count. Video playback and forecast evaluation use independent inputs.
 
-## Conveyor demo (0.5.11)
+## Conveyor demo (0.5.12)
+
+**Плотная укладка · рамки** now evaluates the original and horizontally reflected parcel raster. It maps predictions back to the original belt, pairs overlapping boxes once across views, averages the edges by confidence and suppresses duplicate boxes. Strong single-view predictions can survive. The texture rejection step runs once before both views. The default detector and aggregate estimator are unchanged.
+
+Compared with the 0.5.11 cluster mode, one-to-one matches at IoU ≥ 0.5 on 267 validation images rose from 206 to 251 with 76 → 73 unmatched predictions. The model weights are unchanged. We chose the two-view implementation on validation data. Local Node timing on 50 validation frames after five warmups was about 26 ms median per frame versus 17 ms previously, excluding decoding and rendering.
+
+| Package-Seg test subset | Matched before → after | Unmatched predictions before → after |
+|---|---:|---:|
+| All 292 | 158 → 191 | 120 → 101 |
+| 245 close-packed | 136 → 156 | 90 → 82 |
+| 180 with eight or more | 102 → 109 | 61 → 52 |
+
+Overall precision reached 65.4% and recall 8.0%. The detector still misses most labels. Matches fell on 26 images and rose on 54. Unmatched predictions increased on 29 images and decreased on 48. The four familiar nonparcel clips still had zero detections in 174 samples. Their alternate timestamps were used for training.
+
+Reproduce the comparison with the test rasters in $P and the original videos in $V. The temporary baseline loads the same weights and texture functions as the current release.
+
+```sh
+D=$(mktemp -d)
+git show 0897d39:warehouse/cluster-boxes.js > "$D/old.js"
+cat warehouse/dense-count.js warehouse/cluster-weights.js "$D/old.js" > "$D/before.cjs"
+echo 'module.exports={beltParcels:clusterParcels}' >> "$D/before.cjs"
+node tests/belts/package-seg.cjs "$P" "$D/before.cjs" "$D/before.json"
+node tests/belts/package-seg.cjs "$P" tests/belts/cluster-model.cjs "$D/after.json"
+node tests/belts/cluster-check.cjs "$P/test.json" "$D/before.json" "$D/after.json" "$D/comparison.json"
+node tests/belts/cluster-controls.cjs "$V" audit "$D/controls.json"
+```
+
+### First cluster model (0.5.11)
 
 Select **Плотная укладка · рамки** for experimental parcel boxes on crowded belts. The default belt detector remains unchanged. **Общая оценка** retains the separate aggregate estimate. Manual reviews and CSV exports distinguish all three modes. The cluster model processes a 304 × 304 raster and restores the source aspect ratio for display. It uses a frame texture check, a small quantized convolutional network trained on Package-Seg training polygons converted to boxes, and overlap suppression. A rejected frame can hide real parcels. Use manual review for counts.
 
