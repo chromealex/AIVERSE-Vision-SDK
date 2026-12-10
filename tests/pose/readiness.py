@@ -1,0 +1,99 @@
+"""Audit a fixed five-clip pose run. Partial boxes cannot establish precision."""
+import argparse
+import json
+import math
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+LENGTHS = {'shop': 79, 'dock-1': 18, 'dock-2': 18, 'new': 24, 'empty': 18}
+
+
+def count(value):
+    if type(value) is not int or value < 0:
+        raise ValueError('Expected a nonnegative integer count')
+    return value
+
+
+def audit(rows):
+    boxes = json.loads((HERE / 'video/pose-reference.json').read_text())
+    points = {}
+    for ref in json.loads((HERE / 'reference.json').read_text()):
+        key = ref['clip'], ref['frame']
+        points[key] = points.get(key, 0) + sum(map(len, ref['points'].values()))
+    expected = {(k, i) for k, n in LENGTHS.items() for i in range(n)}
+    seen = set()
+    scales = set()
+    verification = set()
+    per_clip = {}
+    for row in rows:
+        k, i = key = row['key'], count(row['i'])
+        if key not in expected or key in seen:
+            raise ValueError(f'Unexpected or repeated frame {key}')
+        seen.add(key)
+        scales.add(row.get('fraction', .40))
+        mode = row.get('verify_moderate', False)
+        if type(mode) is not bool:
+            raise ValueError('Invalid verification mode')
+        verification.add(mode)
+        metrics = per_clip.setdefault(k, dict(frames=0, figures=0, matched=0, missed=0,
+            unverified=0, falseOnEmpty=0, falseFrames=0, joints=0, hits=0, strict=0,
+            missing=0, outside=0, ms=0))
+        metrics['frames'] += 1
+        n = count(row['after'])
+        for field in ('total_ms', 'render_ms'):
+            t = row[field]
+            if type(t) not in (int, float) or not math.isfinite(t) or t <= 0:
+                raise ValueError(f'Invalid duration for {key}')
+            metrics['ms'] += t
+        manual = boxes[k].get(str(i))
+        if (manual is not None) != ('reference' in row):
+            raise ValueError(f'Wrong figure annotation coverage for {key}')
+        if manual is not None:
+            hits = count(row['tile_matches'])
+            if count(row['reference']) != len(manual) or hits > min(n, len(manual)):
+                raise ValueError(f'Invalid figure counts for {key}')
+            metrics['figures'] += len(manual)
+            metrics['matched'] += hits
+            metrics['missed'] += len(manual) - hits
+            if k != 'empty':
+                metrics['unverified'] += n - hits
+        if k == 'empty':
+            metrics['falseOnEmpty'] += n
+            metrics['falseFrames'] += int(n > 0)
+        if (key in points) != ('tiles' in row):
+            raise ValueError(f'Wrong joint annotation coverage for {key}')
+        if key in points:
+            stats = row['tiles']
+            hits, strict, missing, outside = (count(stats[f]) for f in
+                ('correct', 'correct_at_5pct', 'missing', 'outside'))
+            if (count(stats['reference']) != points[key] or strict > hits
+                    or hits + missing + outside != points[key] or hits + outside > 12*n):
+                raise ValueError(f'Invalid joint counts for {key}')
+            for field, value in zip(('joints','hits','strict','missing','outside'),
+                                    (points[key],hits,strict,missing,outside)):
+                metrics[field] += value
+    if seen != expected or len(verification) != 1 or len(scales) != 1 or not scales <= {.25, .40}:
+        raise ValueError('Incomplete run or inconsistent crop sizes')
+    total = {field: sum(m[field] for m in per_clip.values()) for field in per_clip['shop']}
+    for m in [*per_clip.values(), total]:
+        m['recall'] = m['matched']/m['figures'] if m['figures'] else None
+        m['pck10'] = m['hits']/m['joints'] if m['joints'] else None
+        m['pck05'] = m['strict']/m['joints'] if m['joints'] else None
+        m['renderedFps'] = 1000*m['frames']/m['ms']
+    checks = dict(figureRecall=all(m['recall'] >= .90 for m in per_clip.values() if m['figures']),
+                  jointAccuracy=all(m['pck10'] >= .90 for m in per_clip.values() if m['joints']),
+                  emptyControl=total['falseFrames'] == 0,
+                  renderAtPlaybackRate=all(m['renderedFps'] >= 12 for m in per_clip.values()))
+    return dict(fraction=scales.pop(), verify_moderate=verification.pop(), clips=per_clip, total=total, checks=checks,
+                passedSampleChecks=all(checks.values()), precision=None,
+                limitations=['Partial figure labels', 'Familiar clips', 'Decode and encode excluded'])
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('folder', type=Path)
+    folder = parser.parse_args().folder
+    result = audit(map(json.loads, (folder / 'frames.jsonl').read_text().splitlines()))
+    (folder / 'readiness.json').write_text(json.dumps(result, indent=2, allow_nan=False)+'\n')
+    print(result['total'], result['checks'])
+    raise SystemExit(0 if result['passedSampleChecks'] else 1)

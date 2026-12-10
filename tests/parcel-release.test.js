@@ -17,3 +17,20 @@ test('Invalid scores, duplicate frames and impossible matches are rejected',()=>
   const a=frame('a',1,1);
   for(const row of [[],[a,a],[frame('a',1,NaN)],[frame('b',1,.8,.7)]])assert.throws(()=>assess(row));
 });
+test('Empty controls cannot inflate the positive-frame count gate',()=>{
+  const controls=Array.from({length:20},(_,i)=>frame('control'+i,0));
+  const metrics=assess([frame('a',2,.9),...controls]);
+  assert.ok(metrics.exactCount>.9);
+  assert.equal(metrics.positiveExactCount,0);
+  assert.equal(checks(metrics).exactCount,false);
+});
+test('Detector proposals on control clips are counted even without masks',()=>{
+  const {negativeFrames}=require('./belts/parcel-release.cjs');
+  const row={image:'empty@0.5',expected:0,predicted:2,boxes:[[1,2,3,4],[5,6,7,8]]};
+  const m=assess([frame('a',1,.9),...negativeFrames([row])]);
+  assert.equal(m.falseFrames,1);
+  assert.equal(m.falsePositives,2);
+  assert.equal(m.precision,1/3);
+  assert.throws(()=>negativeFrames([{...row,expected:1}]));
+  assert.throws(()=>negativeFrames([{...row,predicted:0}]));
+});

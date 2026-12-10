@@ -1,10 +1,20 @@
 // Recompute mask and counting metrics from frame data. A familiar benchmark
 // can reject a candidate, but cannot establish performance on unseen video.
 const fs=require('node:fs'),assert=require('node:assert/strict');
+// Negative clips use detector boxes. Every proposal on them is an error,
+// including one whose mask would be empty.
+function negativeFrames(rows){
+  assert.ok(Array.isArray(rows)&&rows.length);
+  return rows.map(({image,expected,predicted,boxes})=>{
+    assert.equal(expected,0);
+    assert.ok(Array.isArray(boxes)&&predicted===boxes.length);
+    return {image,expected,mask:boxes.map(()=>0)};
+  });
+}
 function assess(frames){
   assert.ok(Array.isArray(frames)&&frames.length);
   const names=new Set();
-  let labels=0,predictions=0,matches=0,exact=0,empty=0,error=0,negative=0,falseFrames=0;
+  let exactPositive=0,labels=0,predictions=0,matches=0,exact=0,empty=0,error=0,negative=0,falseFrames=0;
   for(const {image,expected,mask} of frames){
     assert.ok(typeof image==='string'&&image.length&&!names.has(image));
     names.add(image);
@@ -14,6 +24,7 @@ function assess(frames){
     assert.ok(hits<=expected);
     labels+=expected;predictions+=mask.length;matches+=hits;
     error+=Math.abs(expected-mask.length);
+    exactPositive+=Number(expected>0&&mask.length===expected);
     exact+=Number(mask.length===expected);
     empty+=Number(expected>0&&!mask.length);
     negative+=Number(!expected);
@@ -21,16 +32,20 @@ function assess(frames){
   }
   return {frames:frames.length,labels,predictions,matches,falsePositives:predictions-matches,
     missed:labels-matches,precision:predictions?matches/predictions:0,recall:labels?matches/labels:0,
-    exactCount:exact/frames.length,meanAbsoluteError:error/frames.length,empty,negative,falseFrames};
+    exactCount:exact/frames.length,
+    positiveExactCount:frames.length>negative?exactPositive/(frames.length-negative):0,
+    meanAbsoluteError:error/frames.length,empty,negative,falseFrames};
 }
 function checks(m){
-  return {precision:m.precision>=.95,recall:m.recall>=.90,exactCount:m.exactCount>=.90,
+  return {precision:m.precision>=.95,recall:m.recall>=.90,exactCount:m.exactCount>=.90&&m.positiveExactCount>=.90,
     emptyBelts:m.negative>0&&m.falseFrames===0};
 }
-module.exports={assess,checks};
+module.exports={assess,checks,negativeFrames};
 if(require.main===module){
-  const [input,output]=process.argv.slice(2);
-  const metrics=assess(JSON.parse(fs.readFileSync(input)).frames);
+  const [input,output,controls]=process.argv.slice(2);
+  const frames=JSON.parse(fs.readFileSync(input)).frames;
+  if(controls)frames.push(...negativeFrames(JSON.parse(fs.readFileSync(controls)).frames));
+  const metrics=assess(frames);
   const gates=checks(metrics);
   const report={metrics,gates,passedSampleChecks:Object.values(gates).every(Boolean)};
   if(output)fs.writeFileSync(output,JSON.stringify(report,null,2)+'\n');

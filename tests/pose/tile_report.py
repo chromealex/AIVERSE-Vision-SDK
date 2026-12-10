@@ -3,6 +3,7 @@ from pathlib import Path
 import json
 from collections import Counter
 import argparse
+from readiness import audit
 import subprocess
 import numpy as np
 
@@ -32,6 +33,8 @@ def verify(mp4,rows,width,height):
 
 def generate(out):
     records=list(map(json.loads,(out/'frames.jsonl').read_text().splitlines()))
+    report = audit(records)
+    (out/'readiness.json').write_text(json.dumps(report, indent=2, allow_nan=False)+'\n')
     data={}
     for key in ['dock-1','dock-2','shop','new','empty']:
         rows=[r for r in records if r['key']==key]
@@ -43,7 +46,7 @@ def generate(out):
         pairs=[r for r in rows if 'reference' in r or 'tiles' in r]
         for r in pairs:
             assert (out/f"{key}-{r['i']}.jpg").stat().st_size>10000
-        data[key]=dict(decoded=n,before_hist=dict(Counter(r['before'] for r in rows)),
+        data[key]=dict(verify_moderate=report["verify_moderate"],audit=report["clips"][key],fraction=report["fraction"],decoded=n,before_hist=dict(Counter(r['before'] for r in rows)),
             after_hist=dict(Counter(r['after'] for r in rows)),duplicates_removed=total('duplicates_removed'),
             manual=total('reference'),before=total('baseline_matches'),after=total('tile_matches'),
             points=points('tiles','reference'),hits_before=points('baseline','correct'),hits_after=points('tiles','correct'),

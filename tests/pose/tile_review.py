@@ -10,10 +10,10 @@ sys.path.append(str(src))
 from evaluate import read_checked, associate
 from metrics import score, summarize
 from overlay import render
-def initialize():
+def initialize(verify_moderate=False):
     global infer,estimate,supported,refs,joints
     read_checked(root)
-    infer,estimate,supported=load(root/'Runtime',include_tiles=True)
+    infer,estimate,supported=load(root/'Runtime',include_tiles=True,verify_moderate=verify_moderate)
     refs=json.loads((src/'video/pose-reference.json').read_text())
     joints=json.loads((src/'reference.json').read_text())
 def origins(length,side):
@@ -49,7 +49,7 @@ def expanded(im,base,fraction=.40):
 def counts(poses,boxes):
     assigned=associate([{'box':b} for b in boxes],poses)
     return sum(bool(p) for p in assigned)
-def run(key,out,log):
+def run(key,out,log,fraction=.40,verify_moderate=False):
     w,h=(854,480) if key=='new' else ((1280,720) if key.startswith('dock') else (720,1280))
     p=subprocess.Popen(['ffmpeg','-nostdin','-loglevel','error','-i',str(root/'Runtime'/(key+'.mp4')),'-f','rawvideo','-pix_fmt','rgb24','-'],stdout=subprocess.PIPE)
     encoder=subprocess.Popen(['ffmpeg','-nostdin','-loglevel','error','-f','rawvideo','-s',f'{w}x{h}','-pix_fmt','rgb24','-r','12','-i','-','-c:v','libx264','-preset','veryfast','-crf','15','-pix_fmt','yuv420p','-movflags','+faststart','-y',str(out/(key+'.mp4'))],stdin=subprocess.PIPE)
@@ -63,9 +63,9 @@ def run(key,out,log):
         t=time.perf_counter()
         _,base=infer(im)
         u=time.perf_counter()
-        tiled,dupes=expanded(im,base)
+        tiled,dupes=expanded(im,base,fraction)
         v=time.perf_counter()
-        report={'key':key,'i':i,'raw_ms':round(1000*(u-t),2),'total_ms':round(1000*(v-t),2),'duplicates_removed':dupes,'before':len(base),'after':len(tiled)}
+        report={'fraction':fraction,'verify_moderate':verify_moderate,'key':key,'i':i,'raw_ms':round(1000*(u-t),2),'total_ms':round(1000*(v-t),2),'duplicates_removed':dupes,'before':len(base),'after':len(tiled)}
         if manual is not None:
             report.update(reference=len(manual),baseline_matches=counts(base,manual),tile_matches=counts(tiled,manual))
         if rows:
@@ -102,13 +102,16 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser()
     parser.add_argument("--assets",type=Path,default=root)
     parser.add_argument("--out",type=Path,default=root/"Tile-Checked")
+    parser.add_argument('--fraction',type=float,choices=(.25,.40),default=.40)
+    parser.add_argument('--verify-moderate',action='store_true',
+                        help='Also verify medium confidence poses with the second model')
     args=parser.parse_args()
     root=args.assets.resolve()
     out=args.out.resolve()
     if src==out or src in out.parents:parser.error('Use a folder outside the source tree')
-    initialize()
+    initialize(args.verify_moderate)
     out.mkdir(exist_ok=True,parents=True)
     with (out/"frames.jsonl").open("w") as log:
         for key in ["dock-1","dock-2","new","empty","shop"]:
-            run(key,out,log)
+            run(key,out,log,args.fraction,args.verify_moderate)
             print("Finished",key,flush=True)

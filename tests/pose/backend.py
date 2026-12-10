@@ -4,7 +4,7 @@ import numpy as np
 from PIL import Image
 import onnxruntime as rt
 
-def load(runtime, *, include_tiles=False):
+def load(runtime, *, include_tiles=False, verify_moderate=False):
     opts = rt.SessionOptions()
     opts.intra_op_num_threads = 4
     sess = rt.InferenceSession(zipfile.ZipFile(runtime / 'rtmo.zip').read('end2end.onnx'), sess_options=opts, providers=['CPUExecutionProvider'])
@@ -43,8 +43,10 @@ def load(runtime, *, include_tiles=False):
     mean = np.array([123.675, 116.28, 103.53], dtype='float32')
     std = np.array([58.395, 57.12, 57.375], dtype='float32')
 
+    skip_verification = .65 if verify_moderate else .55
+
     def supported(im, q):
-        if q[0] >= 0.55:
+        if q[0] >= skip_verification:
             return True
         xy = np.array(list(q[1].values()))
         (lo, hi) = (xy.min(axis=0), xy.max(axis=0))

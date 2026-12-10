@@ -144,9 +144,35 @@ node "$SDK/tests/belts/mask-audit.cjs" test boxes.json masks.json --cached
 
 For retraining, first decode train and val using dense-data.py into a folder named vision-dense. Generate vision511/neg.rgb using cluster-controls.cjs in train mode. Run extract.py on vision-dense/train.rgb, vision-dense/val.rgb and vision511/neg.rgb in that order. Then run `python3 "$MODEL/train.py" "$ARCHIVE" . vision511-neg.f16` in the scratch directory. The resulting head.pt stays there. The inference script always uses its adjacent bundled head. Training may vary by hardware.
 
+## Clean installation and sample checks
+
+Use a fresh Python 3.10 virtual environment and install both sets of requirements from the repository root. The pose video renderer was exercised on macOS arm64 with the system Arial fonts. The recordings, pretrained backbone and pose model archives remain external.
+
+```sh
+python3.10 -m venv /tmp/vision-check
+PY=/tmp/vision-check/bin/python
+"$PY" -m pip install -r tests/pose/requirements.txt -r tests/belts/parcel_model/requirements.txt
+"$PY" -m pip check
+"$PY" -B -m unittest discover -s tests/pose
+"$PY" -B -m unittest discover -s tests/belts/parcel_model
+npm ci
+npm run build
+npm test
+```
+
+For the five fixed pose clips, see [the sample criteria and commands](tests/pose/README.txt). Each clip with figure labels must reach 90% recall. Each clip with joint labels must reach 90% at the 10% height tolerance. The empty control must remain clear and every clip must sustain 12 rendered frames/s before encoding. These proposed minimums can reject a build. Shipping also requires exhaustive labels on unseen recordings, at least 95% figure precision, a check of extra joints and sustained end-to-end playback on target hardware. The current sparse annotations leave precision unknown.
+
 ## Recognition readiness checks
 
-Run `node tests/belts/parcel-release.cjs mask-audit.json readiness.json` on an audit with one row per labelled frame. Include empty belt frames for negative coverage. The command recomputes one-to-one matches at IoU ≥ 0.50 from the audit scores, reports missed instances and incorrect counts separately, and exits nonzero when a sample check fails. The proposed targets are at least 95% precision, 90% recall, exact counts on 90% of frames, and zero detections on sampled empty belts. A missing negative sample fails the check. The Package-Seg benchmark alone contains no empty belts.
+Run `node tests/belts/parcel-release.cjs mask-audit.json readiness.json` on an audit with one row per labelled frame. Include empty belt frames for negative coverage. The command recomputes one-to-one matches at IoU ≥ 0.50 from the audit scores, reports missed instances and incorrect counts separately, and exits nonzero when a sample check fails. The proposed targets are at least 95% precision, 90% recall, exact counts on 90% of frames, and zero detections on sampled empty belts. A missing negative sample fails the check. The Package-Seg benchmark alone contains no empty belts. The exact-count gate applies both overall and to positive frames alone. To include the four existing negative clips with the offline model, set SDK, MODEL and WORK as above and VIDEOS to the local directory containing Extra. Use a fresh controls directory and the same backbone and options as for the positive set.
+
+```sh
+node "$SDK/tests/belts/cluster-controls.cjs" "$VIDEOS" negative "$WORK/controls"
+python3 "$MODEL/audit_dual.py" "$WORK/controls" "$WORK/controls.json" --backbone "$WORK/dino.safetensors"
+node "$SDK/tests/belts/parcel-release.cjs" "$WORK/dual-masks.json" "$WORK/readiness.json" "$WORK/controls.json"
+```
+
+The negative pass samples one frame per second. Every proposed box on these clips counts as a false positive, even if its mask is empty. The same source recordings were sampled during training. In the 0.5.19 development run all 174 controls were clear and 19 of 292 positive frames had exact counts. Pooling them gives 41.42% exact counts, compared with 6.51% on positive frames alone.
 
 These targets are engineering defaults for the preview. Require separate evaluation on unseen recordings from multiple locations, per-camera results and measured end-to-end playback on the target hardware before shipping. The current model fails the sample checks. A successful sample report alone does not establish release readiness.
 
