@@ -31,7 +31,7 @@ def compare(raw, steady, verify):
             raise ValueError('Expected original and stabilized video in that order')
         # All recognition counts and joint scores must still match.
         def measured(r):
-            return {k:v for k,v in r.items() if not k.endswith('_ms') and k!='steady_overlay'}
+            return {k:v for k,v in r.items() if not k.endswith('_ms') and k not in ('steady_overlay','badges')}
         if measured(a) != measured(b):
             raise ValueError(f"Different inference at {a['key']} frame {a['i']}")
     for key in LENGTHS:
@@ -42,7 +42,7 @@ def compare(raw, steady, verify):
                     annotated=sum(r.get('reference',0) for r in rows))
         for variant,folder in [('original',raw),('steady',steady)]:
             badges=[]
-            verify(folder/f'{key}.mp4', rows, w, h, slots=badges)
+            verify(folder/f'{key}.mp4', [r for r in (before if variant=='original' else after) if r['key']==key], w, h, slots=badges)
             result[variant]=movements(badges)
         report[key]=result
     return report

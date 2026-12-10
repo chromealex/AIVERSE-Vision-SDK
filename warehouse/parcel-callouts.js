@@ -127,41 +127,43 @@ function parcelOverlay(){
 function placeParcelLabels(items,W,H){
   const gap=12,height=46;
   const placed=[];
-  // Reserve existing slots before allocating space to newcomers. Slots
-  // live at the edge of the picture so moving parcels need only move the dot.
-  const pending=[];
+  // Follow the package locally. A short dead band absorbs box jitter.
   function fits(x,y,width){
     return !placed.some(l=>x<l.x+l.width+gap&&x+width+gap>l.x&&Math.abs(l.y-y)<height+gap);
   }
-  // A returning label may remember a slot now occupied by a visible one.
-  const priority=b=>b.display?.continuous?0:1;
-  for(const item of [...items].sort((a,b)=>priority(a)-priority(b))){
-    const slot=item.display?.slot;
-    if(slot&&slot.width===item.width&&fits(slot.x,slot.y,item.width))placed.push({...slot,item});
-    else pending.push(item);
-  }
-  for(const item of pending.sort((a,b)=>a.cx-b.cx)){
+  const priority=b=>b.display?.continuous?0:b.display?.slot?1:2;
+  for(const item of [...items].sort((a,b)=>priority(a)-priority(b)||a.cx-b.cx)){
+    const {width,cx}=item,cy=item.y+item.h/2,old=item.display?.slot;
     let best=null,score=Infinity;
+    function offer(left,top,below,penalty){
+      const x=Math.max(10,Math.min(W-width-10,left)),y=Math.round(top);
+      if(y<10||y+height>H-(item.display?52:10)||!fits(x,y,width))return;
+      const overlaps=items.some(b=>x<b.x+b.w+4&&x+width+4>b.x&&y<b.y+b.h+4&&y+height+4>b.y);
+      let cost=Math.hypot(x+width/2-cx,y+height/2-cy)+penalty+Number(overlaps)*2000;
+      if(old)cost+=Math.min(120,Math.hypot(old.x-x,old.y-y));
+      if(cost<score){score=cost;best={x,y,width,below,item}}
+    }
+    if(old){
+      const dx=cx-old.cx,dy=cy-old.cy;
+      if(Math.hypot(dx,dy)<120){
+        offer(old.x+(Math.abs(dx)<5?0:dx),old.y+(Math.abs(dy)<5?0:dy),old.below,-45);
+      }
+    }
     for(const below of [false,true]){
       for(let row=0;row<Math.ceil(H/(height+gap));row++){
-        const y=item.display?(below?H-108-row*58:20+row*58):
-          below?item.y+item.h+62+row*58:item.y-108-row*58;
-        if(y<10||y+height>H-10)continue;
-        const aim=item.cx-item.width/2;
-        const options=[aim,...placed.flatMap(l=>[l.x-gap-item.width,l.x+l.width+gap])];
-        for(const target of options){
-          const x=Math.max(10,Math.min(W-item.width-10,target));
-          if(!fits(x,y,item.width))continue;
-          const overlaps=items.some(b=>x<b.x+b.w+4&&x+item.width+4>b.x&&y<b.y+b.h+4&&y+height+4>b.y);
-          const cost=Math.abs(x-aim)+row*78+Number(below)*45+Number(overlaps)*2000;
-          if(cost<score){score=cost;best={x,y,width:item.width,below,item}}
+        const y=below?item.y+item.h+30+row*58:item.y-height-30-row*58;
+        const aim=cx-width/2;
+        for(const target of [aim,aim-width*.55,aim+width*.55,...placed.flatMap(l=>[l.x-gap-width,l.x+l.width+gap])]){
+          offer(target,y,below,below?15:0);
         }
       }
     }
     if(best){
       if(item.display){
-        const {x,y,width,below}=best;
-        item.display.slot={x,y,width,below};
+        const {x,y,below}=best;
+        item.display.slot={x,y,width,below,
+          cx:old&&x===old.x&&Math.abs(cx-old.cx)<5?old.cx:cx,
+          cy:old&&y===old.y&&Math.abs(cy-old.cy)<5?old.cy:cy};
       }
       placed.push(best);
     }

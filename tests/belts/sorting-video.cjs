@@ -53,7 +53,7 @@ async function render(input,output){
     ctx.fillStyle='#061728ed';ctx.fillRect(0,676,960,44);
     ctx.font='600 17px system-ui';ctx.fillStyle='#77e8d2';ctx.fillText('VISION SDK    /    СОРТИРОВКА',22,704);
     ctx.fillStyle='#eff6ff';ctx.fillText('В кадре  '+boxes.length+'     ·     Номера посылок',570,704);
-    const layout=stable.map(({id,x,y,w,h,display})=>[id,x+w/2,y+h/2,display.slot?.x,display.slot?.y]);
+    const layout=stable.map(({id,x,y,w,h,display})=>[id,x+w/2,y+h/2,display.slot?.x,display.slot?.y,display.slot?.width]);
     return [canvas.toDataURL('image/jpeg',.95).split(',')[1],layout];
    },{index,boxes});
    measurements.push(jpg[1]);
@@ -61,16 +61,21 @@ async function render(input,output){
   }
   encoder.stdin.end();
   assert.equal((await done)[0],0);
-  let pairs=0,jumps=0;
+  let pairs=0,jumps=0;const lengths=[],offsets=[];
   measurements.forEach((row,i)=>{
-   for(const [id,,,x,y] of row){
+   for(const [id,cx,cy,x,y,width] of row){
+    assert.ok(Number.isFinite(x)&&Number.isFinite(y));
+    lengths.push(Math.hypot(Math.max(0,Math.abs(cx-x-width/2)-width/2),Math.max(0,Math.abs(cy-y-23)-23)));
     const prev=measurements[i-1]?.find(p=>p[0]===id);
     if(!prev)continue;
     pairs++;
-    if(x!==prev[3]||y!==prev[4])jumps++;
+    const residual=Math.hypot(x-prev[3]-(cx-prev[1]),y-prev[4]-(cy-prev[2]));
+    offsets.push(residual);
+    if(residual>16)jumps++;
    }
   });
-  console.log({pairs,jumps});
+  const percentile=(v,p)=>Math.round(v.sort((a,b)=>a-b)[Math.floor(v.length*p)]);
+  console.log({pairs,offsetChangesOver16px:jumps,medianGapPx:percentile(lengths,.5),p95OffsetChangePx:percentile(offsets,.95)});
  }finally{
   if(encoder&&encoder.exitCode===null)encoder.kill();
   await browser.close();

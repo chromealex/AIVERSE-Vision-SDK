@@ -1,5 +1,6 @@
 from PIL import Image, ImageFont, ImageDraw
 import numpy as np
+import nearby
 from statistics import mean
 links=[(5,6),(5,7),(7,9),(6,8),(8,10),(5,11),(6,12),(11,12),(11,13),(13,15),(12,14),(14,16)]
 fonts=[ImageFont.truetype('/System/Library/Fonts/Supplemental/Arial Bold.ttf',20)]
@@ -14,7 +15,7 @@ def badge_slots(w, h, count):
  return [(round(12+step*k),y,width) for k in range(count)]
 
 
-def render(im,points,*,steady=False):
+def render(im,points,*,steady=False,layout=None):
  candidates=[(None,p,[(p[i],p[j]) for i,j in links if i in p and j in p]) for p in points]
  poses=candidates if steady else sorted(candidates,key=lambda q:center(q)[0])
  w,h=im.size
@@ -35,8 +36,11 @@ def render(im,points,*,steady=False):
  margin=12
  gap=10
  last=-width
- assert width>=100
- slots=badge_slots(w,h,n) if steady else []
+ assert width>=100 or steady
+ if steady and layout is None:layout=[]
+ if layout is not None:
+  nearby.place([q[1] for q in poses],w,h,layout)
+  width=nearby.WIDTH
  tags=[]
  for k,q in enumerate(poses):
   _,joints,edges=q
@@ -48,9 +52,10 @@ def render(im,points,*,steady=False):
   bx=min(w-margin-width-(n-1-k)*(width+gap),max(margin,last+width+gap,round(ref[0]-width/2)))
   last=bx
   by=(round(h*.205)+k*32) if w<h else h-70
-  if steady:
-   bx,by,width=slots[k]
   anchor=(max(bx+13,min(ref[0],bx+width-13)),by+37 if w<h else by)
+  if layout is not None:
+   _,_,bx,by=layout[k]
+   anchor=nearby.anchor(*ref,bx,by)
   for color,size in [((7,24,39,173),2.6),(c,1.15)]:line(ref,anchor,color,size)
   for color,size in [((7,24,39,195),3.7),(c,1.8)]:
    for a,b in edges:line(a,b,color,size)

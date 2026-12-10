@@ -44,3 +44,32 @@ class DisplayFilterTests(TestCase):
         self.assertEqual(stats['countChanges'],3)
         self.assertEqual(stats['jumpsOver8Px'],1)
         self.assertIsNone(movements([[],[]])['meanPx'])
+
+class NearbyCaptionTests(TestCase):
+    def test_separated_and_inside_picture(self):
+        from nearby import place, WIDTH, HEIGHT
+        previous=[]
+        for shift in range(0,40,2):
+            bodies=[{j:(x+shift,y+240) for j,(x,y) in pose(dx).items()}
+                    for dx in (0,65,112,610)]
+            result=place(bodies,720,1280,previous)
+            self.assertEqual(len(result),4)
+            for i,(x,y,a,b) in enumerate(result):
+                self.assertTrue(0<=a<=720-WIDTH and 0<=b<=1280-HEIGHT)
+                for _,_,u,v in result[:i]:
+                    self.assertTrue(abs(u-a)>=WIDTH or abs(v-b)>=HEIGHT)
+        self.assertEqual(place([],720,1280,previous),[])
+        self.assertEqual(previous,[])
+
+    def test_label_follows_motion_and_ignores_jitter(self):
+        from nearby import place, anchor
+        from math import dist
+        state=[]
+        def at(dx):
+            return place([{j:(x,y+300) for j,(x,y) in pose(dx).items()}],1280,720,state)[0]
+        start=at(300)
+        self.assertEqual(start[2:],at(301)[2:])
+        for dx in range(302,650,5):
+            x,y,a,b=at(dx)
+            self.assertLess(dist((x,y),anchor(x,y,a,b)),110)
+        self.assertGreater(a-start[2],300)

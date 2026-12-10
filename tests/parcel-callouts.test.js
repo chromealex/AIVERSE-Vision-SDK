@@ -91,3 +91,11 @@ test('A returning parcel cannot displace a continuously visible label',()=>{
   assert.deepEqual(after.get(2),before.get(2));
   assert.notDeepEqual(after.get(1),after.get(2));
 });
+test('A nearby label follows slow motion without drifting toward the screen edge',()=>{
+  const o=parcelOverlay();
+  for(let i=0;i<80;i++){
+    const [x,y]=slots(display(o,[parcel(1,180+3*i,300+i)],33*i)).get(1);
+    assert.ok(Math.abs((x+100)-(230+3*i))<15);
+    assert.ok(y+46<300+i&&300+i-y<100);
+  }
+});

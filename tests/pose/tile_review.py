@@ -120,6 +120,7 @@ def run(key,out,log,fraction=.40,verify_moderate=False,coreml=False,pool=None,st
 
             yield im, rows, manual, report, tiled
 
+    layout=[]
     measurement = Stability() if steady else None
     stream = display_window(frames()) if steady else ((f,None,None,None) for f in frames())
     for (im, rows, manual, report, tiled), prev, current, following in stream:
@@ -128,7 +129,8 @@ def run(key,out,log,fraction=.40,verify_moderate=False,coreml=False,pool=None,st
         overlay=im.copy()
         if steady:
             displayed = smooth(prev, current, following)
-            render(overlay, displayed, steady=True)
+            render(overlay, displayed, steady=True, layout=layout)
+            report["badges"]=[list(row) for row in layout]
         else:
             render(overlay,tiled)
         report['render_ms']=round((time.perf_counter()-t0)*1000,2)
@@ -169,7 +171,7 @@ if __name__=='__main__':
                         help='Recheck rejected tile poses on mirrored crops')
     parser.add_argument('--coreml',action='store_true',help='Use Core ML for static RTMO layers on Mac')
     parser.add_argument('--steady-overlay',action='store_true',
-                        help='Use fixed callout slots and a three-frame display filter')
+                        help='Place callouts near each pose with a three-frame display filter')
     args=parser.parse_args()
     root=args.assets.resolve()
     out=args.out.resolve()
