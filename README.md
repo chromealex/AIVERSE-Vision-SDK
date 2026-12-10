@@ -1,0 +1,34 @@
+# AIVERSE Vision SDK · Media Desk 0.1
+
+Open **index.html** in a recent desktop Chrome browser. The standalone preview requires no build, analytics service or account. It is not integrated into AIVERSE Studio yet.
+
+## Work with video
+
+1. Open a local video in each pane. Native controls work independently. **Play both** aligns the second file to the first file's position and playback rate. **Pause both** and **Rewind both** affect both local files.
+2. With sync enabled, the desk checks the playback clocks every 250 ms and seeks B when drift exceeds 150 ms. This is approximate playback alignment, not frame-accurate synchronization. Live inputs and network URLs do not support shared controls.
+3. **Webcam** requests video only. Use **Clear** to release the device. If a browser disallows camera access from a file, serve the repository on localhost using the command below.
+4. **Open URL** accepts a direct browser-playable HTTPS media resource or a localhost HTTP resource. A request goes to the supplied host. No proxy, RTSP conversion or separate adaptive streaming client is included. Only open trusted URLs. Browser codec support and operating system settings determine hardware acceleration.
+5. While a local video or webcam is playing, press **Record**, then **Stop recording** and **Save clip**. Save before closing the page. Video-only clips are kept in memory, with automatic stop at 60 seconds or approximately 100 MiB per clip. Browsers must support MediaRecorder and, for files, captureStream. Remote URL recording is disabled.
+
+## Diagnostics
+
+**Save diagnostics** downloads the latest snapshot as JSON without filenames or URLs. Resolution is the native video size. FPS is the change in total minus dropped frames per second over the last sampling interval. Dropped frames are cumulative browser counters. Buffer measures remaining playable seconds within the current buffered range. It does not measure transport latency. Missing metrics show a dash. Background tabs can throttle sampling.
+
+This preview concerns playback and media quality only. It does not analyze image content or predict motion.
+
+## Local server and checks
+
+Run these commands from the repository root. The optional server binds to loopback only.
+
+```sh
+python3 -m http.server 8090 --bind 127.0.0.1
+```
+
+Open http://127.0.0.1:8090/ in Chrome. To test, use Node.js 22, Chrome, Playwright and FFmpeg. The browser test uses a fake camera, synthetic color bars and an intercepted media URL. No real device or third-party media server is required.
+
+```sh
+node --test tests/metrics.test.js
+npm install --no-save --package-lock=false playwright
+ffmpeg -f lavfi -i testsrc2=size=480x270:rate=25 -t 9 -c:v libx264 -pix_fmt yuv420p demo.mp4
+node tests/browser.cjs demo.mp4
+```

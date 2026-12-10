@@ -1,0 +1,46 @@
+const {chromium} = require('playwright');
+const {pathToFileURL} = require('node:url');
+const path = require('node:path');
+const assert = require('node:assert/strict');
+(async()=>{
+  const browser = await chromium.launch({channel:'chrome',args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});
+  try {
+    const p = await browser.newPage({viewport:{width:1280,height:850}});
+    const errors = [];
+    p.on('pageerror',err=>errors.push(err.message));
+    p.setDefaultTimeout(6000);
+    await p.goto(pathToFileURL(path.resolve('index.html')).href);
+    for(const input of await p.locator('input[type=file]').all()) await input.setInputFiles(process.argv[2]);
+    await p.click('#play');
+    const btn = p.locator('.record').first();
+    await btn.click();
+    await p.waitForFunction(()=>document.querySelector('video').currentTime>2.2);
+    await btn.click();
+    const [download] = await Promise.all([p.waitForEvent('download'),p.locator('.saved a').first().click()]);
+    assert.ok(require('node:fs').statSync(await download.path()).size>0);
+    if(process.argv[3]) await download.saveAs(process.argv[3]+'.webm');
+    const [report] = await Promise.all([p.waitForEvent('download'),p.click('#report')]);
+    const json = JSON.parse(require('node:fs').readFileSync(await report.path(),'utf8'));
+    assert.equal(json.channels.length,2);
+    assert.ok(json.channels.every(c=>c.metrics.resolution && c.metrics.fps>0));
+    console.log(json.channels.map(c=>c.metrics));
+    await p.evaluate(()=>document.querySelectorAll('video')[1].currentTime=0);
+    await p.waitForFunction(()=>{const [a,b]=document.querySelectorAll('video');return Math.abs(a.currentTime-b.currentTime)<.2 && !b.seeking});
+    if(process.argv[3]) await p.screenshot({path:process.argv[3]+'.png'});
+    await p.click('#reset');
+    assert.ok(await p.evaluate(()=>[...document.querySelectorAll('video')].every(v=>v.paused && v.currentTime===0)));
+    await p.locator('.camera').first().click();
+    await p.waitForFunction(()=>document.querySelector('video').srcObject?.active && !document.querySelector('video').paused);
+    await p.locator('.clear').first().click();
+    assert.equal(await p.locator('video').first().evaluate(v=>v.srcObject),null);
+    await p.route('https://media.invalid/demo.mp4',route=>route.fulfill({path:process.argv[2],contentType:'video/mp4'}));
+    await p.locator('input[type=url]').first().fill('https://media.invalid/demo.mp4');
+    await p.locator('form button').first().click();
+    await p.waitForFunction(()=>document.querySelector('video').currentTime>.15);
+    assert.ok(await btn.isDisabled());
+    await p.setViewportSize({width:375,height:800});
+    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    assert.deepEqual(errors,[]);
+    console.log('PASS: playback, recording, JSON, sync, rewind, fake camera, mocked URL, mobile layout');
+  } finally {await browser.close()}
+})().catch(err=>{console.error(err);process.exitCode=1});

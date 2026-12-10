@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AIVERSE Vision SDK · Media desk</title><link rel="stylesheet" href="style.css">
+<script defer src="media.js"></script><script defer src="desk.js"></script></head>
+<body><main>
+<header><b>AIVERSE <span>/</span> VISION SDK</b><small>MEDIA DESK &nbsp; 0.1</small></header>
+<h1>Video playback</h1>
+<p>Compare two recordings or preview a local camera. Media stays in this browser.</p>
+<div id="players"></div>
+<section class="bar"><strong>File playback</strong><button id="play">Play both</button><button id="pause">Pause both</button><button id="reset">Rewind both</button><label><input id="linked" type="checkbox" checked> Keep files in sync</label><output id="drift"></output></section>
+<p id="message" role="status">Load two local videos to enable shared playback.</p>
+<footer><button id="report">Save diagnostics · JSON</button><span>Buffer is playable media ahead, not network latency.</span></footer>
+</main>
+<template id="channel"><article>
+<div class="row"><strong class="name"></strong><button class="clear">Clear</button></div>
+<div class="screen"><video controls muted playsinline></video><span class="empty">Choose a source below</span></div>
+<div class="row"><label class="file">Open file<input type="file" accept="video/*"></label><button class="camera">Webcam</button><button class="record" disabled>Record</button></div>
+<form><input type="url" required aria-label="Direct media URL" placeholder="https://… direct media URL"><button>Open URL</button></form>
+<p class="status" role="status">No source</p>
+<dl><div><dt>Resolution</dt><dd>—</dd></div><div><dt>FPS</dt><dd>—</dd></div><div><dt>Dropped</dt><dd>—</dd></div><div><dt>Buffer</dt><dd>—</dd></div></dl>
+<div class="saved"></div></article></template>
+</body></html>

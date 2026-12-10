@@ -1,0 +1,32 @@
+*{box-sizing:border-box}
+body{margin:0;background:#0e151d;color:#eef3f8;font:15px/1.45 system-ui,sans-serif}
+main{width:min(1200px,94%);margin:30px auto}
+header,footer,.row,.bar,form{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header,footer{justify-content:space-between}
+header{letter-spacing:2px;border-bottom:1px solid #33404d;padding:0 0 18px}
+header span,small,a,output{color:#70e1c4}
+h1{font-size:clamp(26px,4vw,40px);margin:22px 0 0;letter-spacing:-1px}
+p,dt,footer{color:#afbfce}p{margin:6px 0 18px}
+#players{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+article,.bar{background:#182431;padding:18px;border:1px solid #324152;border-radius:14px}
+button,input,.file{font:inherit;color:inherit}
+button,.file,input[type=url]{border-radius:8px;padding:8px 13px;background:#243446;border:1px solid #415267;cursor:pointer}
+button:hover,.file:hover,.file:focus-within{border-color:#70e1c4}
+button:disabled{opacity:.45;cursor:default}
+.file,#play{background:#7de3ca;color:#09221e;font-weight:600;position:relative}
+.file input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
+.clear,.record,output{margin-left:auto}
+.record.active{color:#ffb5a6;border-color:#ffb5a6}
+.screen{position:relative;background:#090e14;aspect-ratio:16/9;margin:14px 0;border-radius:8px;overflow:hidden}
+video{display:block;width:100%;height:100%;object-fit:contain}
+.empty{position:absolute;inset:0;display:grid;place-items:center;background:#090e14;color:#92a5ba;pointer-events:none}
+[hidden]{display:none}
+form{margin-top:12px}
+input[type=url]{flex:1;min-width:100px;background:#0d1722;cursor:text}
+.status{margin:12px 0;overflow-wrap:anywhere;min-height:22px}
+dl{display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr;margin:0;border-top:1px solid #314151;padding-top:12px;gap:6px}
+dt{font-size:13px}dd{margin:4px 0 0;font:500 15px monospace}
+.bar{margin:18px 0 10px}.bar strong{margin-right:12px}
+.saved a{display:block;margin-top:8px}
+footer{font-size:13px;margin:20px 0}
+@media(max-width:800px){#players{grid-template-columns:1fr}article{padding:12px}button,.file{font-size:14px;padding:8px}dd{font-size:13px}}
