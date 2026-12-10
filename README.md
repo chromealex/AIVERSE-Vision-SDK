@@ -73,7 +73,15 @@ For local playback, pausing and tracing tests, download a clip from Wikimedia Co
 
 For forecast evaluation, import either `warehouse.csv` or `warehouse_staffed.csv` from the Simulation SDK examples. The history table compares the mean absolute error of completed two-minute forecasts against using the latest available count. Video playback and forecast evaluation use independent inputs.
 
-## Conveyor demo (0.5.14)
+## Conveyor demo (0.5.15)
+
+The parcel mask now expands at uncertain boundaries when nearby pixels support the same material and a contrasting edge is visible. The original positive predictions take priority where two instances compete. Detached fragments up to 24 pixels and below 5% of the largest component of the same parcel are removed. Dense mode cycles six mask colors by parcel number so adjacent boxes in the same part of the frame are easier to distinguish.
+
+On the 292 Package-Seg test images the mean IoU across 325 predictions changed from 0.5822 to 0.5843. Scores rose on 196 predictions and fell on 60. All 223 IoU ≥ 0.5 matches remained above threshold, with 102 unmatched predictions as before. On the separate validation set the mean rose from 0.6314 to 0.6333 but matches fell from 306 to 305. Parameter choices were reviewed against both sets. These are regression measurements on familiar data. There is no demonstrated gain in detection recall.
+
+Run the 0.5.14 mask audit below and use `node tests/belts/mask-compare.cjs previous.json current.json comparison.json` with the two audit reports to compare per-detection scores. This check fails if a previously matched prediction falls below IoU 0.5, the unmatched total increases, or the mean does not improve.
+
+### Instance masks (0.5.14)
 
 **Маски** enables a per-parcel segmentation head. **Выноски** and **Грани 3D** can be switched independently. The 2D and 3D strokes share an outline style. In standard mode a supported carton fit supplies the same silhouette in both views. The dense mode shows the learned masks, with optional fitted edges where a fold is visible. Depth remains an approximation. The aggregate count mode has no individual detections.
 

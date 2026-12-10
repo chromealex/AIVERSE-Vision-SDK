@@ -15,6 +15,7 @@ if(!Object.keys(clips).length){
 const states=['Слева','По центру','Справа'],colors=['#86caff','#ffd478','#65f3cd'];
 let local,callback;
 const belt=parcelNumbers();
+const maskColors=['#54ffd0','#ffb96a','#72caff','#ec9fff','#f8f794','#ffa6bc'];
 function resetNumbers(){
   belt.reset();
   el('Passes').textContent='Прошло: 0';
@@ -124,7 +125,7 @@ function paint(){
       const state=Math.min(2,Math.floor(3*(box.x+box.w/2)/w));
       const corners=!contrast&&(masks||el('Volume').checked)?cartonFaces(pixels,w,h,box,4,masks,i+1):null;
       const faces=corners?.map(([x,y])=>[ox+x*dw/w,oy+y*dh/h]);
-      return {faces,segment:clusterMode()&&!!contours[i],volume:el('Volume').checked,contour:contours[i],id:box.id,done:box.done,text:states[state],color:colors[state],
+      return {faces,segment:clusterMode()&&!!contours[i],volume:el('Volume').checked,contour:contours[i],id:box.id,done:box.done,text:states[state],color:clusterMode()&&masks?maskColors[((box.id??(i+1))-1)%maskColors.length]:colors[state],
         x:ox+box.x*dw/w,y:oy+box.y*dh/h,w:box.w*dw/w,h:box.h*dh/h};
     }),el('Overlay').checked);
   }

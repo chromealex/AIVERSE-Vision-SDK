@@ -27,3 +27,23 @@ test('A flat silhouette alone does not establish a carton lid',()=>{
   const owners=parcelMasks(rgb,w,h,boxes,3);
   assert.equal(cartonFaces(flat,w,h,boxes[0],3,owners,1),null);
 });
+const fs=require('node:fs'),path=require('node:path');
+const clean=new Function(fs.readFileSync(path.join(__dirname,'../warehouse/parcel-masks.js'),'utf8')+';return cleanParcelFragments;')();
+test('Mask cleanup removes satellite pixels without deleting a small neighbour',()=>{
+  const owners=new Uint16Array(100);
+  for(let i=0;i<8;i++)owners.fill(1,10*i,10*i+6);
+  owners[79]=1;owners[80]=2;owners[81]=2;
+  clean(owners,10,2);
+  assert.equal(owners[79],0);
+  assert.equal(owners[80],2);
+  assert.equal(owners[81],2);
+  assert.equal(owners.filter(id=>id===1).length,48);
+});
+test('Opposite sides of the raster are disconnected',()=>{
+  const owners=new Uint16Array(100);
+  for(let i=0;i<8;i++)owners.fill(1,10*i,10*i+5);
+  owners[9]=1;
+  clean(owners,10,1);
+  assert.equal(owners[9],0);
+  assert.equal(owners[10],1);
+});
