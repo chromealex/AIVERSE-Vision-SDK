@@ -1,4 +1,4 @@
-"""Render a fixed anonymized excerpt of the CAVIAR corridor evaluation."""
+"""Render a fixed anonymized excerpt of the CAVIAR shopping centre evaluation."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -12,27 +12,32 @@ from mall_review import SHA, detect, model, samples
 from overlay import render
 
 
-def excerpt(source, pool, larger):
+def excerpt(source, pool, larger, supplement=None, storefront=False):
     # Consecutive samples at 12.5 fps, including a context frame at each end.
     previous = []
     pending = None
-    for i, image in samples(source, 1675, range(200, 300, 2)):
+    start, length = (1040,1650) if storefront else (200,1675)
+    for i, image in samples(source, length, range(start, start+100, 2)):
         current, weak = detect(image, pool, larger)
         if pending is not None:
             index, frame, poses, proposals = pending
-            if 200 <= index < 300:
+            if start <= index < start+100:
                 checked = model.confirm_nearby(poses, proposals, previous, current)
-                yield frame, checked
+                yield frame, checked if supplement is None else supplement.supplement(frame, checked)
             previous = poses
         pending = i, image, current, weak
 
 
-def export(assets, folder, output, larger=False):
-    source = folder/'ShopAssistant1cor.mpg'
+def export(assets, folder, output, larger=False, detector=None, storefront=False):
+    source = folder/('ThreePastShop1front.mpg' if storefront else 'ShopAssistant1cor.mpg')
     if hashlib.sha256(source.read_bytes()).hexdigest() != SHA[source.name]:
-        raise ValueError('Unexpected corridor recording')
+        raise ValueError('Unexpected CAVIAR recording')
     model.root = assets
     model.initialize(True, True, True, True, True)
+    supplement = None
+    if detector is not None:
+        from retail_pose import RetailPose
+        supplement = RetailPose(assets,detector,coreml=True)
     command = ['ffmpeg','-nostdin','-v','error','-n','-f','rawvideo','-s','1152x864',
                '-pix_fmt','rgb24','-r','25/2','-i','-','-c:v','libx264','-crf','16',
                '-pix_fmt','yuv420p','-movflags','+faststart','-metadata',
@@ -41,7 +46,7 @@ def export(assets, folder, output, larger=False):
     layout = []
     counts = []
     with ThreadPoolExecutor(max_workers=7) as pool, subprocess.Popen(command, stdin=subprocess.PIPE) as encoder:
-        stream = excerpt(source, pool, larger)
+        stream = excerpt(source, pool, larger, supplement, storefront)
         for (frame, _), prev, current, following in display_window(stream):
             # Inference sees the original. Suppress facial detail in the entire exported frame.
             background = frame.filter(ImageFilter.GaussianBlur(4)).resize((1152,864), Image.Resampling.BICUBIC)
@@ -49,7 +54,7 @@ def export(assets, folder, output, larger=False):
             counts.append(render(background, poses, steady=True, layout=layout, captions=captions))
             encoder.stdin.write(background.tobytes())
     if encoder.returncode or len(counts) != 50:
-        raise ValueError('Incomplete corridor video')
+        raise ValueError('Incomplete CAVIAR video')
     return counts
 
 
@@ -59,5 +64,7 @@ if __name__ == '__main__':
     parser.add_argument('folder', type=Path)
     parser.add_argument('output', type=Path)
     parser.add_argument('--larger', action='store_true')
+    parser.add_argument('--retail-detector', type=Path)
+    parser.add_argument('--storefront', action='store_true', help='Render the distant shop window scene')
     args = parser.parse_args()
-    print(export(args.assets, args.folder, args.output, args.larger))
+    print(export(args.assets, args.folder, args.output, args.larger, args.retail_detector, args.storefront))

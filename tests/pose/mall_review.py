@@ -107,7 +107,7 @@ def detect(image, pool, larger=False):
     return poses, weak
 
 
-def run_clip(folder, name, xml, length, pool, larger=False):
+def run_clip(folder, name, xml, length, pool, larger=False, supplement=None):
     refs = references(folder/(xml+'.xml'), name, length)
     frames = {}
     duration = 0
@@ -115,29 +115,39 @@ def run_clip(folder, name, xml, length, pool, larger=False):
     for index, image in samples(folder/(name+'.mpg'), length, refs):
         start = time.perf_counter()
         context.append(detect(image, pool, larger))
+        if len(context) == 2:
+            middle = image
         if len(context) == 3:
             before, (current, weak), after = context
             confirmed = model.confirm_nearby(current, weak, before[0], after[0])
+            if supplement is not None:
+                combined = supplement.supplement(middle, confirmed)
         duration += time.perf_counter()-start
         if len(context) == 3:
             i = index-2
             frames[i] = dict(raw=measure(refs[i], current), confirmed=measure(refs[i], confirmed))
+            if supplement is not None:
+                frames[i]['combined'] = measure(refs[i], combined)
             context.clear()
     if context or frames.keys() != refs.keys():
         raise ValueError('Incomplete context')
     totals = {mode: {key:sum(f[mode][key] for f in frames.values()) for key in frames[12][mode]}
-              for mode in ('raw','confirmed')}
+              for mode in frames[12]}
     return dict(larger=larger, frames=frames, totals=totals, inferenceSeconds=duration, processed=3*len(frames))
 
 
-def run(assets, folder, larger=False):
+def run(assets, folder, larger=False, detector=None):
     for name, digest in SHA.items():
         if hashlib.sha256((folder/name).read_bytes()).hexdigest() != digest:
             raise ValueError('Unexpected CAVIAR file '+name)
     model.root = assets
     model.initialize(True, True, True, True, True)
+    supplement = None
+    if detector is not None:
+        from retail_pose import RetailPose
+        supplement = RetailPose(assets,detector,coreml=True)
     with ThreadPoolExecutor(max_workers=7) as pool:
-        return {name:run_clip(folder,name,xml,length,pool,larger) for name,xml,length in CLIPS}
+        return {name:run_clip(folder,name,xml,length,pool,larger,supplement) for name,xml,length in CLIPS}
 
 
 if __name__ == '__main__':
@@ -146,8 +156,9 @@ if __name__ == '__main__':
     parser.add_argument('folder', type=Path)
     parser.add_argument('output', type=Path)
     parser.add_argument('--larger', action='store_true', help='Test larger fragments and pose spans on low-resolution footage')
+    parser.add_argument('--retail-detector', type=Path, help='Also measure a second full-frame pose pass')
     args = parser.parse_args()
-    result = run(args.assets, args.folder, args.larger)
+    result = run(args.assets, args.folder, args.larger, args.retail_detector)
     args.output.write_text(json.dumps(result, indent=2, allow_nan=False)+'\n')
     for key, clip in result.items():
         print(key, clip['totals'], round(clip['inferenceSeconds'], 2))
