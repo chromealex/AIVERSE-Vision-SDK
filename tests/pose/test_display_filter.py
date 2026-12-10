@@ -73,3 +73,26 @@ class NearbyCaptionTests(TestCase):
             x,y,a,b=at(dx)
             self.assertLess(dist((x,y),anchor(x,y,a,b)),110)
         self.assertGreater(a-start[2],300)
+
+    def test_limit_diagonal_caption_steps(self):
+        from nearby import place
+        from math import dist
+        state=[]
+        for offset in (0, 12, 0, 12, 0):
+            old = state.copy()
+            point = {j:(x,y+300+offset) for j,(x,y) in pose(300+offset).items()}
+            current = place([point],1280,720,state)[0]
+            if old:
+                self.assertLessEqual(dist(old[0][2:],current[2:]),8)
+
+    def test_local_motion_does_not_hide_slot_changes_or_bridge_gaps(self):
+        from overlay_audit import local_motion
+        stats = local_motion([[(50,100,10,20)], [(55,100,20,20)],
+                              [(155,100,120,20)], [], [(155,100,130,20)]])
+        self.assertEqual(stats['localPairs'],1)
+        self.assertEqual(stats['localJumps'],1)
+        self.assertEqual(stats['distantPairs'],1)
+        self.assertEqual(stats['distantJumps'],1)
+        self.assertEqual(stats['labels'],4)
+        self.assertEqual(stats['meanLeaderPx'],43)
+        self.assertIsNone(local_motion([[],[]])['maxLeaderPx'])

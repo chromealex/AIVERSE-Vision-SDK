@@ -17,6 +17,21 @@ def movements(badges):
                 countChanges=sum(len(a)!=len(b) for a,b in zip(badges,badges[1:])))
 
 
+def local_motion(layouts):
+    """Separate nearby slot motion from large changes of the same screen index."""
+    from nearby import anchor
+    lengths = [dist((x,y), anchor(x,y,u,v)) for layout in layouts for x,y,u,v in layout]
+    pairs = [(dist(a[:2],b[:2]), dist(a[2:],b[2:]))
+             for prev, curr in zip(layouts, layouts[1:]) for a,b in zip(prev,curr)]
+    local = [shift for step,shift in pairs if step < 56]
+    return dict(localPairs=len(local), localJumps=sum(s > 8 for s in local),
+                distantPairs=len(pairs)-len(local),
+                distantJumps=sum(step >= 56 and s > 8 for step,s in pairs),
+                labels=len(lengths),
+                meanLeaderPx=round(mean(lengths),2) if lengths else None,
+                maxLeaderPx=round(max(lengths),2) if lengths else None)
+
+
 def compare(raw, steady, verify):
     def read(folder):
         rows = list(map(json.loads, (folder/'frames.jsonl').read_text().splitlines()))
@@ -44,5 +59,7 @@ def compare(raw, steady, verify):
             badges=[]
             verify(folder/f'{key}.mp4', [r for r in (before if variant=='original' else after) if r['key']==key], w, h, slots=badges)
             result[variant]=movements(badges)
+        if all('badges' in r for r in rows):
+            result['local'] = local_motion([r['badges'] for r in rows])
         report[key]=result
     return report

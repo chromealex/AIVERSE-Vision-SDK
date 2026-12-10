@@ -53,7 +53,15 @@ def place(points, w, h, previous):
             # Offer short moves before switching sides when new bodies enter.
             for sx, sy in ((0,0), (0,-8), (0,8), (-8,0), (8,0), (0,-16), (0,16), (-16,0), (16,0)):
                 consider(a+sx, b+sy, 0)
-            consider(a + (dx if abs(dx)>3 else 0), b + (dy if abs(dy)>3 else 0), -30)
+            # Dampen small reversals and bound diagonal motion as a vector.
+            # When the leader gets too long, let the label catch up.
+            dx = dx if abs(dx)>3 else 0
+            dy = dy if abs(dy)>3 else 0
+            distance = hypot(dx, dy)
+            ax, ay = anchor(x, y, a, b)
+            limit = max(7, hypot(x-ax, y-ay)-100)
+            scale = min(1, limit/distance) if distance else 0
+            consider(a + scale*dx, b + scale*dy, -30)
         for row in range(4):
             for shift in (0, -WIDTH*.4, WIDTH*.4, -WIDTH, WIDTH):
                 consider(x-WIDTH/2+shift, top-HEIGHT-25-row*46, 0)

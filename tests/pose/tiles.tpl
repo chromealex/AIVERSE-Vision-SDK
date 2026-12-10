@@ -32,6 +32,9 @@ for(const [k,[label,info]] of Object.entries(labels))btn($('nav'),label,()=>{
   const {original:a,steady:b,joints:j}=stability;
   $('#badgeMotion').textContent=(a.pairs?'Смещения подписи более чем на 8 пикселей — '+a.jumpsOver8Px+' → '+b.jumpsOver8Px+' из '+a.pairs+' сравнений.':'Нет соседних кадров с общей позицией подписи.')+
    ' Число поз менялось '+b.countChanges+' раз.';
+  const m=stability.local;
+  if(m && m.localPairs) $('#badgeMotion').textContent+=' При смещении центра фигуры под тем же номером менее чем на 56 пикс. скачков было '+m.localJumps+' из '+m.localPairs+'.';
+  if(m && m.labels) $('#badgeMotion').textContent+=' Средняя длина линии выноски — '+m.meanLeaderPx+' пикс., максимальная — '+m.maxLeaderPx+' пикс.';
   $('#jointMotion').textContent=j.samples?'Среднее отклонение сустава от середины соседних кадров — '+j.rawDeviationPx.toFixed(2)+' → '+j.displayedDeviationPx.toFixed(2)+' пикс. Учитывается и движение. Сравнение по номеру подписи, без установления личности.':'Нет трёх последовательных кадров для оценки сглаживания суставов.';
  }
  $('#counts').textContent=(k==='empty'?'Ошибочные кадры':'Кадры с позами')+' · '+visible(item.before_hist)+' → '+visible(item.after_hist)+' из '+item.decoded;
