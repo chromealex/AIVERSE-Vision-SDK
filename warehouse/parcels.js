@@ -167,12 +167,35 @@ function packagingProfile(data,w,h,c,b){
   }
   return features;
 }
+// A flat shadow can form a small connected component with no enclosing
+// edges. Keep clipped objects and any pair of opposing contrast boundaries.
+function openShadow(data,w,h,c,b){
+  const {x,y,w:dx,h:dy}=b;
+  if(x<2||y<2||x+dx+2>w||y+dy+2>h)return false;
+  function luma(u,v){
+    const p=(v*w+u)*c;
+    return (data[p]+2*data[p+1]+data[p+2])/4;
+  }
+  function edge(vertical,outer){
+    const span=vertical?dy:dx,mid=vertical?x+(dx>>1):y+(dy>>1);
+    let different=0,total=0;
+    for(let i=span>>2;i<span-(span>>2);i++){
+      const delta=vertical?luma(outer,y+i)-luma(mid,y+i):luma(x+i,outer)-luma(x+i,mid);
+      different+=Math.abs(delta)>=12;
+      total++;
+    }
+    return different>=total*.4;
+  }
+  return !(edge(true,x-2)&&edge(true,x+dx+1)||edge(false,y-2)&&edge(false,y+dy+1));
+}
 // Regularized logistic weights for the three 22-feature regions above.
 // Features per region: luminance and chroma moments, channel differences,
 // colour fractions and local contrast. Preserve uncertain or textured scenes.
 function nonParcelMaterial(data,w,h,c,b){
   const v=packagingProfile(data,w,h,c,b);
-  if(v[62]>.075||v[47]<9||v[63]>.95)return false;
+  const uncertain=v[62]>.075||v[47]<9||v[63]>.95;
+  const flatDark=v[6]>.75&&v[18]<.01;
+  if(uncertain&&!flatDark)return false;
   const weights=[
     0.00359061,0.0475588,0.0126377,0.0103091,-0.00580729,0.0141878,-1.48728,-2.36167,2.10323,-0.440726,-1.38851,
     -1.97942,-1.03312,1.20429,-1.4738,-1.64412,-1.56859,-0.0948256,-12.6806,-2.66176,0.639324,-6.20768,
@@ -183,7 +206,7 @@ function nonParcelMaterial(data,w,h,c,b){
   ];
   let score=-13.76639;
   for(let i=0;i<v.length;i++)score+=weights[i]*v[i];
-  return score < -1.25;
+  return uncertain?score < -4&&openShadow(data,w,h,c,b):score < -1.25;
 }
 
 // Pack tree nodes into one table. Negative offsets encode leaf scores.

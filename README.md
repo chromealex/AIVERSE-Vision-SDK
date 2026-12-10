@@ -27,7 +27,7 @@ Import timestamped detections for any category as JSON. Draw outlines on photos,
 
 ## Independent Studio panel · preview
 
-[Download Vision SDK 0.7.5](https://github.com/chromealex/AIVERSE-Vision-SDK/releases/download/v0.7.5/Vision-SDK-0.7.5.zip). Extract the ZIP into the StudioPlugins user directory. Open Plugin Manager, click Reload installed, then Open Vision SDK. Requires the generic aiverse-panel-1 loader. Training is separate. The 3D demo is independent of the video. Older Studio builds without the panel loader cannot open this package. The UI is in Russian. WebGL and gzip support are required. The first 3D load can take more than 30 seconds.
+[Download Vision SDK 0.7.6](https://github.com/chromealex/AIVERSE-Vision-SDK/releases/download/v0.7.6/Vision-SDK-0.7.6.zip). Extract the ZIP into the StudioPlugins user directory. Open Plugin Manager, click Reload installed, then Open Vision SDK. Requires the generic aiverse-panel-1 loader. Training is separate. The 3D demo is independent of the video. Older Studio builds without the panel loader cannot open this package. The UI is in Russian. WebGL and gzip support are required. The first 3D load can take more than 30 seconds.
 
 - macOS and Linux · `~/.aiverse/StudioPlugins/vision-sdk/panel.json`
 - Windows · `%LOCALAPPDATA%/AIVERSE/StudioPlugins/vision-sdk/panel.json`
@@ -44,7 +44,13 @@ Keep `panel.html` beside the manifest. Verify the SHA-256 from the release befor
 | Example · Warehouse layout | Trace shelves and aisles on a paused overhead frame. Heights are illustrative. |
 | Example · 3D warehouse | Inspect a sample warehouse with selectable cameras, lighting and roof. The 3D scene is independent of the video. |
 
-Build from this checkout with `python3 -B scripts/studio_package.py`. The media desk, camera and example pages, and the logo are the inputs. No Studio checkout is required. Run `node tests/studio-package-browser.cjs packages/Vision-SDK-0.7.5.zip path/to/conveyor.mp4` with Playwright and Chrome for a smoke test.
+Build from this checkout with `python3 -B scripts/studio_package.py`. The media desk, camera and example pages, and the logo are the inputs. No Studio checkout is required. Run `node tests/studio-package-browser.cjs packages/Vision-SDK-0.7.6.zip path/to/conveyor.mp4` with Playwright and Chrome for a smoke test.
+
+### Conveyor shadow filtering in 0.7.6
+
+On the local conveyor path, a dark low-texture patch with a strongly negative material score now needs contrast across opposite sides when the global material check is uncertain. Clipped candidates bypass this extra check. Dark parcels with very little contrast against the belt can still be missed or split.
+
+Run `node tests/belts/shadow-control.cjs VIDEO_ROOT` with FFmpeg and the original `Extra/Krispy_Kreme.ogv` from the [belt sources](tests/belts/SOURCES.txt). The check covers every one-second sample plus six synthetic dark rectangles on gray backgrounds. Run `node --test tests/parcel-shadows.test.js` for two adjacent rectangles in RGB and RGBA. Synthetic controls do not establish performance on real black packages.
 
 ### Offline pose diagnostics in 0.7.5
 
