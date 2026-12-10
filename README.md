@@ -27,7 +27,7 @@ Import timestamped detections for any category as JSON. Draw outlines on photos,
 
 ## Independent Studio panel · preview
 
-[Download Vision SDK 0.7.7](https://github.com/chromealex/AIVERSE-Vision-SDK/releases/download/v0.7.7/Vision-SDK-0.7.7.zip). Extract the ZIP into the StudioPlugins user directory. Open Plugin Manager, click Reload installed, then Open Vision SDK. Requires the generic aiverse-panel-1 loader. Training is separate. The 3D demo is independent of the video. Older Studio builds without the panel loader cannot open this package. The UI is in Russian. WebGL and gzip support are required. The first 3D load can take more than 30 seconds.
+[Download Vision SDK 0.7.8](https://github.com/chromealex/AIVERSE-Vision-SDK/releases/download/v0.7.8/Vision-SDK-0.7.8.zip). Extract the ZIP into the StudioPlugins user directory. Open Plugin Manager, click Reload installed, then Open Vision SDK. Requires the generic aiverse-panel-1 loader. Training is separate. The 3D demo is independent of the video. Older Studio builds without the panel loader cannot open this package. The UI is in Russian. WebGL and gzip support are required. The first 3D load can take more than 30 seconds.
 
 - macOS and Linux · `~/.aiverse/StudioPlugins/vision-sdk/panel.json`
 - Windows · `%LOCALAPPDATA%/AIVERSE/StudioPlugins/vision-sdk/panel.json`
@@ -44,7 +44,13 @@ Keep `panel.html` beside the manifest. Verify the SHA-256 from the release befor
 | Example · Warehouse layout | Trace shelves and aisles on a paused overhead frame. Heights are illustrative. |
 | Example · 3D warehouse | Inspect a sample warehouse with selectable cameras, lighting and roof. The 3D scene is independent of the video. |
 
-Build from this checkout with `python3 -B scripts/studio_package.py`. The media desk, camera and example pages, and the logo are the inputs. No Studio checkout is required. Run `node tests/studio-package-browser.cjs packages/Vision-SDK-0.7.7.zip path/to/conveyor.mp4` with Playwright and Chrome for a smoke test.
+Build from this checkout with `python3 -B scripts/studio_package.py`. The media desk, camera and example pages, and the logo are the inputs. No Studio checkout is required. Run `node tests/studio-package-browser.cjs packages/Vision-SDK-0.7.8.zip path/to/conveyor.mp4` with Playwright and Chrome for a smoke test.
+
+### Conveyor overlap handling in 0.7.8
+
+The local counter keeps two broad carton labels through a short shared silhouette even if their last separate observations differ by up to 60 ms. A joined outline cannot trigger a crossing. Labels expire 450 ms after the last joined observation or 900 ms after the older separate observation, whichever comes first. Ordinary gaps still expire after 450 ms. Blank frames without a shared outline can still lead to missed passes.
+
+Run `node --test tests/parcel-overlap.test.js` for intermittent visibility, expiry and replay. Use `node tests/parcel-passes-browser.cjs /path/to/cartons.mp4 1` for live playback. Results depend on the frames the browser delivers.
 
 ### Touching printed packages in 0.7.7
 

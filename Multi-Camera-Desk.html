@@ -391,7 +391,7 @@ function parcelNumbers(){
     if(ms===last)return recent;
     if(last!==null&&ms<last)reset();
     last=ms;
-    active=active.filter(p=>ms-p.ms<=450);
+    active=active.filter(p=>ms-p.ms<=450||ms<=p.until);
     // Retire a stale merged proposal as soon as separate flat faces
     // replace it. Otherwise a single bad frame can count the parent again.
     active=active.filter(({box:a})=>{
@@ -429,12 +429,17 @@ function parcelNumbers(){
       // Minimum broad face is 330 cells of 4 x 4 pixels in largeCartons.
       const covers=a=>Math.abs(a.x+a.w/2-box.x-box.w/2)<=box.w*.56&&
         Math.abs(a.y+a.h/2-box.y-box.h/2)<=box.h*.56;
-      if(p.box&&p.box.w*p.box.h>=5280&&covers(p.box)&&active.some(q=>q!==p&&q.ms===p.ms&&!used.has(q)&&
+      const hidden=p.box&&p.box.w*p.box.h>=5280&&covers(p.box)&&active.find(q=>q!==p&&Math.abs(q.ms-p.ms)<=60&&!used.has(q)&&
           q.box&&q.box.w*q.box.h>=5280&&covers(q.box)&&box.w*box.h>1.5*p.box.w*p.box.h&&
           (Math.abs(q.box.x-p.box.x+(q.box.w-p.box.w)/2)>.4*(q.box.w+p.box.w)||
-           Math.abs(q.box.y-p.box.y+(q.box.h-p.box.h)/2)>.4*(q.box.h+p.box.h))))
+           Math.abs(q.box.y-p.box.y+(q.box.h-p.box.h)/2)>.4*(q.box.h+p.box.h)));
+      if(hidden){
+        // Refresh both labels only on a shared silhouette. Cap at two gaps
+        // from the older separate observation even if the join persists.
+        p.until=hidden.until=Math.min(ms+450,Math.min(p.ms,hidden.ms)+900);
         return {...box,id:p.id,done:p.done};
-      p.ms=ms;p.box=box;
+      }
+      p.ms=ms;p.box=box;p.until=undefined;
       const length=vertical?box.w:box.h;
       const offset=(vertical?box.x:box.y)+length/2-line;
       // Limit the dead band for wide, thin parcels while retaining a two-pixel jitter floor.
