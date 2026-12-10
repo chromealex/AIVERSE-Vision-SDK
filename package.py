@@ -17,7 +17,7 @@ def build():
     page = page.replace('<div id="demo">',read('warehouse/space.html')+'<div id="demo">')
     page=page.replace('<div id="demo">','<div id="demo"><details><summary>Parcel counter · Подсчёт посылок</summary>'+read('warehouse/parcel-panel.html')+'</details>')
     parcel='\n'.join(read('warehouse/'+name+'.js') for name in
-                     ['parcels','cluster-weights','cluster-boxes','mask-weights','parcel-masks','parcel-count','dense-count','count-calibration','parcel-numbers','parcel-callouts','parcel-panel'])
+                     ['parcels','cluster-weights','cluster-boxes','mask-weights','parcel-masks','parcel-count','dense-count','count-calibration','parcel-numbers','parcel-callouts','parcel-analysis','parcel-panel'])
     # Lossless signed varints leave room for the second model in Studio.
     tree_line=next(line for line in parcel.splitlines() if line.startswith('const parcelTrees='))
     packed=bytearray()
@@ -43,7 +43,9 @@ def build():
     # Keep the isolated Studio panel within its 1 MiB package limit.
     parcel=subprocess.check_output([str(root/'node_modules/.bin/esbuild'),'--minify','--charset=utf8',
                                     '--legal-comments=none'],input=parcel,cwd=root,text=True)
-    view += '\n'+read('warehouse/space.js')+'\n'+parcel
+    view=subprocess.check_output([str(root/'node_modules/.bin/esbuild'),'--minify','--charset=utf8',
+                                  '--legal-comments=none'],input=view+'\n'+read('warehouse/space.js'),cwd=root,text=True)
+    view=view.replace('</script',r'<\/script')+'\n'+parcel
     js=subprocess.check_output([str(root/'node_modules/.bin/esbuild'),'warehouse/viewer.mjs','--bundle','--minify','--format=iife','--legal-comments=none'],cwd=root,text=True)
     for name in ('diff','nor_gl','rough'):
         data = (root/'warehouse/textures'/f'{name}.webp').read_bytes()

@@ -13,7 +13,9 @@ if(!Object.keys(clips).length){
   camera.replaceChildren(new Option('Открыть файл',''),new Option('Тест контраста','contrast'));
 }
 const states=['Слева','По центру','Справа'],colors=['#82caff','#ffd36b','#56efd0'];
-let local,callback;
+let local,callback,localFile,analysis,request=0;
+const offline=el('Offline');
+const active=()=>offline.checked&&!!analysis;
 const belt=parcelNumbers();
 function resetNumbers(){
   belt.reset();
@@ -25,12 +27,12 @@ el('Line').oninput=el('Axis').onchange=el('Reset').onclick=newRun;
 const actual=el('Actual'),save=el('Save'),records=new Map();
 let source='',frame=null,localId=0;
 const denseMode=()=>el('Dense').checked&&camera.value!=='contrast';
-const clusterMode=()=>el('Cluster').checked&&camera.value!=='contrast';
+const clusterMode=()=>(active()||el('Cluster').checked)&&camera.value!=='contrast';
 function summary(){
   let exact=0,error=0,under=0,over=0,lightError=0;
   let n=0,paired=0,baseError=0,calError=0;
   for(const row of records.values()){
-    if(row.dense!==denseMode()||row.cluster!==clusterMode())continue;
+    if(row.offline!==active()||row.dense!==denseMode()||row.cluster!==clusterMode())continue;
     n++;
     const diff=row.automatic-row.actual;
     if(row.cal?.value!=null){
@@ -45,10 +47,10 @@ function summary(){
 }
 function review(count,adjusted=count,cal=null){
   const valid=count!==undefined&&source&&video.paused&&!video.seeking&&video.readyState>=2;
-  const ms=Math.round(video.currentTime*1000),key=source+'@'+ms+'@'+denseMode()+'@'+clusterMode();
+  const ms=Math.round(video.currentTime*1000),key=source+'@'+ms+'@'+active()+'@'+denseMode()+'@'+clusterMode();
   actual.disabled=!valid;
   if(!valid||frame?.key!==key)actual.value=valid?(records.get(key)?.actual??''):'';
-  frame=valid?{key,source,ms,automatic:count,adjusted,dense:denseMode(),cluster:clusterMode(),cal}:null;
+  frame=valid?{key,source,ms,automatic:count,offline:active(),adjusted,dense:denseMode(),cluster:clusterMode(),cal}:null;
   el('Estimate').textContent=clusterMode()?'Маски посылок · проверьте границы соседних коробок.':denseMode()?(frame?(cal?.value!=null?'Сверок для поправки · '+cal.n:'Калибровка · '+(cal?.n??0)+' из 6 более ранних кадров'):'') : !frame?'На паузе появится вторая оценка с поправкой на освещение.':
     'По рамкам '+count+' · С поправкой на свет '+adjusted+(count===adjusted?'':' · Оценки расходятся, проверьте вручную.');
   save.textContent=frame&&records.has(key)?'Обновить':'Сверить';
@@ -62,7 +64,7 @@ save.onclick=()=>{
 };
 el('Export').onclick=()=>{
   const rows=['source,time_ms,automatic,actual,difference,light_count,light_difference,mode,calibration_samples,calibrated,calibrated_difference,estimate_method'];
-  for(const r of records.values())rows.push([r.source,r.ms,r.automatic,r.actual,r.automatic-r.actual,r.dense||r.cluster?'':r.adjusted,r.dense||r.cluster?'':r.adjusted-r.actual,r.dense?'dense':r.cluster?'cluster':'boxes',r.cal?.n??'',r.cal?.value??'',r.cal?.value==null?'':r.cal.value-r.actual,r.cal?.value==null?'':r.cal.method||'regression'].join(','));
+  for(const r of records.values())rows.push([r.source,r.ms,r.automatic,r.actual,r.automatic-r.actual,r.dense||r.cluster?'':r.adjusted,r.dense||r.cluster?'':r.adjusted-r.actual,r.offline?'dino':r.dense?'dense':r.cluster?'cluster':'boxes',r.cal?.n??'',r.cal?.value??'',r.cal?.value==null?'':r.cal.value-r.actual,r.cal?.value==null?'':r.cal.method||'regression'].join(','));
   const a=document.createElement('a');
   a.href=URL.createObjectURL(new Blob([rows.join('\r\n')+'\r\n'],{type:'text/csv'}));
   a.download='parcel-counts.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);
@@ -82,7 +84,7 @@ function currentBoxCount(){
   return beltParcels(context.getImageData(0,0,w,h).data,w,h).length;
 }
 let fallbackCanvas;
-function paint(){
+function paint(mediaTime){
   const contrast=camera.value==='contrast';
   if(!contrast&&video.readyState<2)return;
   const dense=denseMode();
@@ -95,7 +97,7 @@ function paint(){
     el('Value').textContent=value+' / 255 · лента 90 / 255';
   }else sample.drawImage(video,0,0,w,h);
   const pixels=sample.getImageData(0,0,w,h).data;
-  const boxes=dense?[]:clusterMode()?clusterParcels(pixels,w,h):beltParcels(pixels,w,h);
+  const boxes=dense?[]:active()?analysis(typeof mediaTime==='number'?mediaTime:video.currentTime):clusterMode()?clusterParcels(pixels,w,h):beltParcels(pixels,w,h);
   const count=dense?denseParcelCount(pixels,w,h):boxes.length;
   const ratio=contrast?w/h:video.videoWidth/video.videoHeight;
   const dw=Math.min(screen.width,screen.height*ratio),dh=dw/ratio;
@@ -135,7 +137,7 @@ function paint(){
   review(count,!dense&&!clusterMode()&&video.paused&&!video.seeking?parcelLightCount(pixels,w,h,4,count):count,cal);
   seek.value=video.currentTime;el('Time').textContent=clock(video.currentTime)+' / '+clock(video.duration);
 }
-function tick(){paint();if(!video.paused)callback=video.requestVideoFrameCallback(tick)}
+function tick(_,info){paint(info?.mediaTime);if(!video.paused)callback=video.requestVideoFrameCallback(tick)}
 video.onplay=()=>{play.textContent='Пауза';tick()};
 video.onpause=()=>{video.cancelVideoFrameCallback(callback);play.textContent='Пуск';paint()};
 video.onseeked=paint;
@@ -156,6 +158,8 @@ function modeUI(){
   summary();
 }
 function load(file){
+  request++;localFile=file;analysis=null;offline.checked=false;
+  el('Import').hidden=!file;el('Use').hidden=true;
   modeUI();
   source="";review();video.pause();play.disabled=seek.disabled=true;seek.value=0;
   play.textContent='Пуск';el('Time').textContent='0:00';el('Count').textContent='В зоне —';
@@ -189,8 +193,24 @@ el('File').onchange=e=>{
   camera.value='';load(file);
 };
 play.onclick=()=>video.paused?video.play().catch(()=>{message.textContent='Воспроизведение недоступно'}):video.pause();
-for(const id of ['Dense','Cluster'])el(id).onchange=()=>{
-  if(el(id).checked)el(id==='Dense'?'Cluster':'Dense').checked=false;
+el('Analysis').onchange=async e=>{
+  const file=e.target.files[0],ticket=++request;
+  e.target.value='';
+  if(!file||!localFile)return;
+  try{
+    if(file.size>64*1024*1024)throw Error();
+    const [json,bytes]=await Promise.all([file.text(),localFile.arrayBuffer()]);
+    const hash=await crypto.subtle.digest('SHA-256',bytes);
+    if(ticket!==request)return;
+    analysis=parcelAnalysis(JSON.parse(json),Array.from(new Uint8Array(hash),x=>x.toString(16).padStart(2,'0')).join(''));
+    el('Use').hidden=false;offline.checked=true;offline.onchange();
+    message.textContent='Загружен анализ DINOv2';
+  }catch{
+    if(ticket===request)message.textContent='Проверьте файл анализа и соответствие видео';
+  }
+};
+for(const id of ['Dense','Cluster','Offline'])el(id).onchange=()=>{
+  if(el(id).checked)for(const other of ['Dense','Cluster','Offline'])if(id!==other)el(other).checked=false;
   modeUI();review();paint();
 };
 el('Overlay').onchange=el('Masks').onchange=paint;

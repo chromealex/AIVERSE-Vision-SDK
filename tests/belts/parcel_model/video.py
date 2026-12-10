@@ -1,0 +1,67 @@
+"""Generate offline full-frame parcel proposals for a local video in Studio."""
+import argparse
+import hashlib
+import json
+import subprocess
+import time
+from pathlib import Path
+
+from head import np, torch
+from dual import DualDetector
+
+
+def timeline(source):
+    args = ['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_frames',
+            '-show_entries', 'frame=best_effort_timestamp_time', '-of', 'json', str(source)]
+    frames = json.loads(subprocess.check_output(args))['frames']
+    times = [float(f['best_effort_timestamp_time']) for f in frames]
+    if not times:
+        raise ValueError('No video frames')
+    pts = [round((t - times[0]) * 1000000) for t in times]
+    if any(a >= b for a, b in zip(pts, pts[1:])):
+        raise ValueError('Video timestamps must increase')
+    return pts
+
+
+def analyze(source, backbone):
+    start = time.perf_counter()
+    pts = timeline(source)
+    digest = hashlib.sha256()
+    with source.open('rb') as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b''):
+            digest.update(chunk)
+    torch.set_num_threads(5)
+    device = 'mps' if torch.backends.mps.is_available() else 'cpu'
+    detector = DualDetector(backbone, device)
+    args = ['ffmpeg', '-v', 'error', '-nostdin', '-i', str(source), '-map', '0:v:0',
+            '-vf', 'scale=304:304', '-fps_mode', 'passthrough',
+            '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-']
+    frames = []
+    size = 304 * 304 * 3
+    with torch.inference_mode(), subprocess.Popen(args, stdout=subprocess.PIPE) as proc:
+        try:
+            while raw := proc.stdout.read(8 * size):
+                if len(raw) % size:
+                    raise ValueError('Incomplete RGB frame')
+                rgb = np.frombuffer(raw, np.uint8).reshape(-1, 304, 304, 3).copy()
+                batch = torch.from_numpy(rgb).permute(0, 3, 1, 2).contiguous().to(device)
+                frames.extend(detector(batch))
+            if proc.wait() or len(frames) != len(pts):
+                raise ValueError('Decoder and presentation timestamps disagree')
+        finally:
+            if proc.poll() is None:
+                proc.terminate()
+    print(device, len(frames), 'frames, elapsed seconds', round(time.perf_counter()-start, 2))
+    return dict(format='parcel-304-v1', sha256=digest.hexdigest(), us=pts, frames=frames)
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('video', type=Path)
+    parser.add_argument('--backbone', type=Path, default=Path('dino.safetensors'))
+    args = parser.parse_args()
+    source = args.video.resolve(strict=True)
+    output = source.with_suffix(source.suffix + '.parcels.json')
+    data = analyze(source, args.backbone)
+    output.write_text(json.dumps(data, separators=(',', ':')) + '\n')
+    print(output)

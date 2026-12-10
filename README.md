@@ -73,6 +73,33 @@ For local playback, pausing and tracing tests, download a clip from Wikimedia Co
 
 For forecast evaluation, import either `warehouse.csv` or `warehouse_staffed.csv` from the Simulation SDK examples. The history table compares the mean absolute error of completed two-minute forecasts against using the latest available count. Video playback and forecast evaluation use independent inputs.
 
+## Local parcel video analysis (0.5.18)
+
+The compact detector remains the default. The optional DINOv2 mode runs offline in two steps. The Python tool decodes each full frame and saves proposals with their presentation times. Studio verifies the SHA-256 of the selected local video, then computes instance masks, callouts and supported lid outlines during playback. The model weights stay outside the 1 MiB HTML panel.
+
+1. Use the Python environment and verified DINOv2 Small weights described below. Install FFmpeg and ffprobe. From the SDK root run `python3 tests/belts/parcel_model/video.py /path/to/clip.mp4 --backbone /path/to/dino.safetensors`.
+2. In the warehouse panel open **Открыть видео**, select that same local file, then use **Анализ JSON** to select the generated `clip.mp4.parcels.json`. The control appears only for local video. Check or clear **DINOv2 · эксперимент** to compare. Switching videos discards the analysis. Selecting a different counting mode also turns it off. Manual comparisons are tagged `dino` in the CSV.
+3. The tool replaces its generated JSON on rerun. Use short clips. Browser verification reads the video into memory and the JSON import limit is 64 MiB. A hash binds the results to the clip but does not authenticate the producer. Use locally generated results.
+
+The fine pass uses a 48 × 48 grid. It needs support from the original 32 × 32 pass before a frame can produce proposals. The fine head trained on Package-Seg train, negatives and 120 additional count_wugu images from the official validation split. The other 147 validation images selected the checkpoint. The two sources may share scenes. No official test images were used for gradients. Thresholds were reviewed on familiar data, including test errors. These are development results.
+
+| Sample | Prior offline model | Two scales |
+| --- | ---: | ---: |
+| 292 test images, polygon matches at IoU ≥ 0.50 | 826 | 867 |
+| Unmatched masks | 237 | 195 |
+| Recall on 2,389 polygons | 34.58% | 36.29% |
+| Exact box counts on 292 images | 23 | 17 |
+| 32 external conveyor frames, matched boxes out of 101 | 57 | 63 |
+| Unmatched boxes on those frames | 28 | 24 |
+
+The external comparison gained 11 matches and lost 5. On Package-Seg the **box** comparison gained 97 and lost 54. The 174 familiar negative samples remained empty. Preprocessing SLAM on the development Mac took 14.86 seconds for 482 frames including decoding. That figure excludes mask rendering in Studio. The model often misses piled cartons, and 306 SLAM frames had no proposals. This mode does not meet release targets.
+
+To reproduce the two-scale report using the decoded test folder from the single-scale instructions, run `python3 "$MODEL/audit_dual.py" test dual.json` then `node "$SDK/tests/belts/mask-audit.cjs" test dual.json dual-masks.json --cached`. To retrain the additional head, repeat the feature extraction below with `--fine` and run `python3 "$MODEL/train.py" "$ARCHIVE" . fine-vision511-neg.f16 --fine`. The generated checkpoint is large.pt. The two-scale audit uses the two checkpoints next to dual.py.
+
+## Pose evaluation on anonymized recordings
+
+See [the reproduction notes](tests/pose/README.txt) for the five fixed, locally supplied clips, model checksums, independent manual joint samples and replay commands. Dependencies and recordings are external. The joint audit counts each visible manual landmark once. At 10% of annotated figure height, 50 of 57 points matched. At 5%, 46 matched. Six annotated warehouse points were missed. The metric does not verify left/right identity or count extra poses. The benchmark is separate from the Studio parcel panel.
+
 ## Conveyor overlay (0.5.17)
 
 The 2D and 3D views use the same thin outline and the same three position colors. When a fitted lid is visible the leader ends at its projected center. A number is local to the current conveyor session. The embedded panel still runs the compact 0.5.16 detector.

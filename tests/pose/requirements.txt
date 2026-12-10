@@ -1,0 +1,5 @@
+numpy==2.2.6
+Pillow==11.2.1
+onnxruntime==1.21.1
+protobuf==5.29.4
+packaging==25.0

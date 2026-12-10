@@ -1,0 +1,25 @@
+"""Measure full-frame parcel proposals against a decoded test split."""
+import argparse
+import time
+from pathlib import Path
+from dual import DualDetector
+from head import np, torch
+from score import measure
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('folder', type=Path)
+    parser.add_argument('output', type=Path)
+    parser.add_argument('--backbone', type=Path, default=Path('dino.safetensors'))
+    args = parser.parse_args()
+    torch.set_num_threads(5)
+    device = 'mps' if torch.backends.mps.is_available() else 'cpu'
+    model = DualDetector(args.backbone, device)
+    raw = np.memmap(args.folder/'test.rgb', mode='c', dtype=np.uint8).reshape(-1,304,304,3)
+    boxes = []
+    start = time.perf_counter()
+    for i in range(0,len(raw),8):
+        batch = torch.from_numpy(raw[i:i+8]).permute(0,3,1,2).contiguous().to(device)
+        boxes.extend(model(batch))
+    print(device, len(boxes), 'frames in', round(time.perf_counter()-start,2), 'seconds')
+    measure(boxes, args.folder, .52, args.output, decoder=lambda row, _: row)

@@ -3,7 +3,8 @@ import hashlib
 import json,sys,time
 from pathlib import Path
 class Frozen:
-    def __init__(self,path,device):
+    def __init__(self,path,device,grid=32):
+        self.grid=grid
         expected='ae1e99fcefd534ed978cdeb8326f08030c96e28b7a81ffcbc98a857c84d14be1'
         if hashlib.sha256(Path(path).read_bytes()).hexdigest()!=expected:
             raise ValueError('Expected the documented DINOv2 Small checkpoint')
@@ -20,10 +21,10 @@ class Frozen:
             self.w[k]=torch.from_numpy(np.frombuffer(b[i:j],dtype='<f4').copy().reshape(r['shape'])).to(device)
         self.mean=torch.tensor([.485,.456,.406],device=device)[None,:,None,None]
         self.std=torch.tensor([.229,.224,.225],device=device)[None,:,None,None]
-        self.patch=F.interpolate(self.w['embeddings.position_embeddings'][:,1:].cpu().transpose(1,2).reshape(1,384,37,37).contiguous(),size=(32,32),mode='bicubic',align_corners=False).to(device)
+        self.patch=F.interpolate(self.w['embeddings.position_embeddings'][:,1:].cpu().transpose(1,2).reshape(1,384,37,37).contiguous(),size=(grid,grid),mode='bicubic',align_corners=False).to(device)
     def __call__(self,rgb):
         w=self.w
-        x=F.interpolate(rgb.float()/255,size=(448,448),mode='bilinear',align_corners=False)
+        x=F.interpolate(rgb.float()/255,size=(14*self.grid,14*self.grid),mode='bilinear',align_corners=False)
         x=F.conv2d((x-self.mean)/self.std,w['embeddings.patch_embeddings.projection.weight'],w['embeddings.patch_embeddings.projection.bias'],stride=14)
         n=x.shape[0]
         pos=w['embeddings.position_embeddings']
@@ -42,15 +43,17 @@ class Frozen:
             x=x+linear(att,'attention.output.dense')*w[base+'layer_scale1.lambda1']
             x=x+linear(F.gelu(linear(norm(x,'norm2'),'mlp.fc1')),'mlp.fc2')*w[base+'layer_scale2.lambda1']
             if i in (7,11):
-                features.append(F.layer_norm(x[:,1:],(384,),eps=1e-6).transpose(1,2).reshape(n,384,32,32))
+                features.append(F.layer_norm(x[:,1:],(384,),eps=1e-6).transpose(1,2).reshape(n,384,self.grid,self.grid))
         return torch.cat(features,1)
 if __name__=='__main__':
     device='mps' if torch.backends.mps.is_available() else 'cpu'
-    model=Frozen('dino.safetensors',device)
+    grid=48 if '--fine' in sys.argv else 32
+    if grid==48:sys.argv.remove('--fine')
+    model=Frozen('dino.safetensors',device,grid)
     for name in sys.argv[1:]:
         data=np.memmap(name,dtype=np.uint8,mode='r').reshape(-1,304,304,3)
-        dest=Path(name).parent.name+'-'+Path(name).stem+'.f16'
-        out=np.memmap(dest,dtype=np.float16,mode='w+',shape=(len(data),768,32,32))
+        dest=('fine-' if grid==48 else '')+Path(name).parent.name+'-'+Path(name).stem+'.f16'
+        out=np.memmap(dest,dtype=np.float16,mode='w+',shape=(len(data),768,grid,grid))
         start=time.time()
         for i in range(0,len(data),8):
             x=torch.from_numpy(data[i:i+8].copy()).permute(0,3,1,2).contiguous().to(device)

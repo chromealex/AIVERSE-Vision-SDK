@@ -16,6 +16,8 @@
 <h2>Посылки на конвейере</h2>
 <div class="bar"><select id="beltCamera" aria-label="Пример видео"><option value="SLAM">SLAM · маркировка</option><option value="SICK">SICK · измерение</option><option value="Fanuc">Fanuc · сортировка</option><option value="SLAM-2">SLAM · общий план</option><option value="Fanuc-2">Fanuc · вертикальное видео</option><option value="contrast">Тест контраста</option></select>
 <label class="load">Открыть видео<input hidden type="file" id="beltFile" accept="video/*"></label>
+<label class="load" id="beltImport" hidden>Анализ JSON<input hidden type="file" id="beltAnalysis" accept=".json"></label>
+<label id="beltUse" hidden><input type="checkbox" id="beltOffline" style="width:auto"> DINOv2 · эксперимент</label>
 <output style="margin-left:auto" id="beltCount">В зоне —</output></div>
 <div id="beltContrast" hidden><label class="bar">Яркость упаковки <input type="range" min="0" max="90" value="24" id="beltShade"><output id="beltValue"></output></label></div>
 <video id="beltVideo" muted playsinline hidden></video>

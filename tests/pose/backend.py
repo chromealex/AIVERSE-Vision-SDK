@@ -1,0 +1,84 @@
+"""Fixed benchmark backend, loaded after verifying external model files."""
+import zipfile
+import numpy as np
+from PIL import Image
+import onnxruntime as rt
+
+def load(runtime):
+    opts = rt.SessionOptions()
+    opts.intra_op_num_threads = 4
+    sess = rt.InferenceSession(zipfile.ZipFile(runtime / 'rtmo.zip').read('end2end.onnx'), sess_options=opts, providers=['CPUExecutionProvider'])
+    links = [(5, 6), (5, 7), (7, 9), (6, 8), (8, 10), (5, 11), (6, 12), (11, 12), (11, 13), (13, 15), (12, 14), (14, 16)]
+
+    def estimate(im, mirror=False):
+        if mirror:
+            im = im.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+        (w, h) = im.size
+        a = 640 / max(w, h)
+        resized = im.resize((round(w * a), round(h * a)), Image.Resampling.BILINEAR)
+        src = np.full((640, 640, 3), 114, dtype=np.float32)
+        src[:resized.height, :resized.width] = np.asarray(resized)[:, :, ::-1]
+        (boxes, kps) = sess.run(None, {'input': src.transpose(2, 0, 1)[None]})
+        poses = []
+        for (box, pts) in zip(boxes[0], kps[0]):
+            if box[4] < 0.3:
+                continue
+            p = {i: (round(x / a), round(y / a)) for (i, (x, y, score)) in enumerate(pts) if i >= 5 and score >= 0.55 and (0 <= x < w * a) and (0 <= y < h * a)}
+            edges = [(p[i], p[j]) for (i, j) in links if i in p and j in p]
+            if len(edges) >= 3 and len(p) >= 4:
+                if mirror:
+                    p = {i: (w - 1 - x, y) for (i, (x, y)) in p.items()}
+                    edges = [(p[i], p[j]) for (i, j) in links if i in p and j in p]
+                poses.append((float(box[4]), p, edges))
+        return poses
+
+    def center(q):
+        return np.array(list(q[1].values())).mean(axis=0)
+
+    def close(q, r):
+        height = max((y for (x, y) in q[1].values())) - min((y for (x, y) in q[1].values()))
+        return np.linalg.norm(center(q) - center(r)) < max(10, height * 0.28)
+    z = zipfile.ZipFile(runtime / 'rtm.zip')
+    verify = rt.InferenceSession(z.read(next((a for a in z.namelist() if a.endswith('end2end.onnx')))), sess_options=opts, providers=['CPUExecutionProvider'])
+    mean = np.array([123.675, 116.28, 103.53], dtype='float32')
+    std = np.array([58.395, 57.12, 57.375], dtype='float32')
+
+    def supported(im, q):
+        if q[0] >= 0.55:
+            return True
+        xy = np.array(list(q[1].values()))
+        (lo, hi) = (xy.min(axis=0), xy.max(axis=0))
+        span = max((hi[1] - lo[1]) * 1.55, (hi[0] - lo[0]) * 1.8)
+        (left, top) = (lo + hi) / 2 - [0.375 * span, 0.56 * span]
+        step = span / 256
+        src = im.transform((192, 256), Image.Transform.AFFINE, (step, 0, left, 0, step, top), Image.Resampling.BILINEAR)
+        x = ((np.asarray(src, dtype=np.float32) - mean) / std).transpose(2, 0, 1)[None]
+        (xx, yy) = verify.run(None, {verify.get_inputs()[0].name: x})
+        confirmed = 0
+        for (j, pt) in q[1].items():
+            for k in (j, j + 1 if j % 2 else j - 1):
+                if min(xx[0, k].max(), yy[0, k].max()) < 0.55:
+                    continue
+                candidate = np.array([left + np.argmax(xx[0, k]) * step * 0.5, top + np.argmax(yy[0, k]) * step * 0.5])
+                if np.linalg.norm(candidate - pt) < span * 0.1:
+                    confirmed += 1
+                    break
+        return confirmed >= 4
+
+    def select(raw, flipped):
+        out = []
+        for q in sorted(raw + flipped, key=lambda s: -s[0]):
+            other = flipped if any((z is q for z in raw)) else raw
+            if q[0] < 0.55 and (not any((close(q, z) for z in other))):
+                continue
+            if any((close(q, z) for z in out)):
+                continue
+            out.append(q)
+        return out
+
+    def infer(frame):
+        raw = estimate(frame)
+        initial = [q[1] for q in raw if q[0] >= 0.4]
+        checked = [q[1] for q in select(raw, estimate(frame, True)) if supported(frame, q)]
+        return (initial, checked)
+    return infer
