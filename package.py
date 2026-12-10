@@ -1,6 +1,6 @@
 """Produce one offline, script-only panel without external dependencies."""
 from pathlib import Path
-import json
+import json, subprocess
 root = Path(__file__).resolve().parent
 def read(name):
     return (root/name).read_text(encoding="utf-8")
@@ -16,6 +16,17 @@ def build():
     page = page.replace('<button id="switch">','<button id="space">3D layout</button><button id="switch">')
     page = page.replace('<div id="demo">',read('warehouse/space.html')+'<div id="demo">')
     view += '\n'+read('warehouse/space.js')
+    js=subprocess.check_output([str(root/'node_modules/.bin/esbuild'),'warehouse/viewer.mjs','--bundle','--minify','--format=iife','--legal-comments=none'],cwd=root,text=True)
+    js='\n'.join(line.rstrip(' \t') for line in js.split('\n'))
+    js=js.replace('</script',r'<\/script')
+    license_text=read('node_modules/three/LICENSE')
+    extra='<style>#showroom{aspect-ratio:1.6;width:100%;overflow:hidden;background:#142133}#physical nav{flex-wrap:wrap}main:has(#physical:not([hidden])){width:min(1480px,98%);margin:8px auto}#physical button{font-size:14px}#physical p{font-size:13px}</style>'
+    scene=read('warehouse/physical.html')
+    launcher='<button id="tour3">Warehouse 3D</button>'
+    runtime='<script>/*'+license_text+'*/\n'+js+'</script>'
+    page=page.replace('</head>',extra+'</head>').replace('<button id="space">',launcher+'<button id="space">').replace('</header>','</header>'+scene).replace('</body>',runtime+'</body>')
     return page.replace('/*forecast*/', read('warehouse/forecast.js')).replace('/*view*/',view)
 if __name__ == '__main__':
     (root/'warehouse.html').write_bytes(build().encode())
+    viewer = (root/'warehouse.html').read_text(encoding="utf-8")
+    (root/'Warehouse-3D.html').write_bytes(viewer.replace('</body>', '<script>if(document.getElementById("physical").hidden)document.getElementById("tour3").click()</script></body>').encode())

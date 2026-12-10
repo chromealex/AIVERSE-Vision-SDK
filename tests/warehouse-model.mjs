@@ -1,0 +1,11 @@
+import {readFileSync} from 'node:fs';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {Box3} from 'three';
+import assert from 'node:assert/strict';
+const bytes=readFileSync('AIVERSE-Warehouse.glb');
+const {scene}=await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),'');
+let triangles=0;
+scene.traverse(o=>{if(o.isMesh){assert.ok(o.geometry.attributes.color);triangles+=(o.geometry.index?.count ?? o.geometry.attributes.position.count)/3}});
+const box=new Box3().setFromObject(scene);
+assert.ok(triangles>70000 && box.max.x>20 && box.max.y>6 && box.min.z< -14);
+console.log('GLB reload OK',triangles,'triangles');
