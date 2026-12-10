@@ -1,0 +1,32 @@
+<details id="ds" lang="ru"><summary>Dataset Manager · Датасеты</summary>
+<style>
+#ds section{margin:12px 0;padding:16px;border:1px solid #344d63;border-radius:14px;background:#111f2e}
+#ds nav{gap:7px;margin:10px 0}#ds label,#ds button,#ds select{font:inherit;font-size:13px;border:1px solid #425672;border-radius:7px;padding:8px 11px;background:#1a3045;color:inherit;cursor:pointer}
+#ds #dsSave{background:#75e3d7;color:#102334;font-weight:bold}
+#ds [hidden]{display:none}#ds output{color:#75e3d7}#ds small{display:block;margin:8px 0}
+#ds canvas{display:block;width:100%;height:auto;cursor:crosshair;touch-action:manipulation}
+#ds progress{width:100%;accent-color:#75e3d7;height:6px}
+#dsGrid{display:grid;grid-template-columns: minmax(0,1fr) 220px;gap:14px}
+#dsList{max-height:430px;overflow:auto}#dsList button{width:100%;display:flex;align-items:center;text-align:left;gap:8px;margin-bottom:5px;overflow-wrap:anywhere}
+#dsList img{width:48px;height:40px;object-fit:contain;background:#08121b}
+#dsList [aria-current=true]{border-color:#75e3d7;background:#1b424c}
+@media(max-width:720px){#dsGrid{grid-template-columns:1fr}#dsList{max-height:155px}}
+</style>
+<section><div class="row"><strong>Разметка кадров</strong><output id="dsStats"></output></div>
+<progress id="dsProgress" value="0" max="1"></progress>
+<nav><label>+ Папка<input id="dsFolder" hidden type="file" webkitdirectory multiple></label>
+<label>+ Фото<input id="dsPhotos" hidden type="file" accept="image/jpeg,image/png,image/webp" multiple></label>
+<label>Открыть набор<input id="dsOpen" hidden type="file" accept=".json"></label>
+<button id="dsSave">Сохранить набор</button><button id="dsRestore" hidden>Вернуть фото</button></nav>
+<small>JPEG, PNG, WebP · до 32 МиБ изображений. Используйте обезличенные фото. Сохраните набор до закрытия панели. Файл содержит снимки и разметку.</small>
+<nav><input id="dsCategory" style="width:min(230px,100%);background:#0b1521;color:inherit;padding:9px;border:1px solid #425672;border-radius:7px" placeholder="Новая категория" aria-label="Название категории" maxlength="40"><button id="dsAdd">+ Категория</button><small id="dsLegend"></small></nav>
+<details><summary>Дообучение модели посылок</summary><small id="dsTraining"></small><small>Проверьте все контуры на каждом снимке ленты. Назначьте две разные серии для обучения и проверки. Сохраните набор и запустите review_parcels.py из Vision SDK. Пользовательские категории доступны для разметки.</small></details>
+<output id="dsStatus" role="status">Добавьте фотографии или откройте сохранённый набор.</output>
+<div id="dsGrid" hidden><div>
+<nav><select id="dsMode" aria-label="Разметка"><option value="parcel">Посылка</option><option value="person">Человек</option><option value="car">Автомобиль</option><option value="train">Поезд</option><option value="truck">Грузовик</option><option value="bus">Автобус</option><option value="forklift">Погрузчик</option><option value="robot">Промышленный робот</option><option value="conveyor">Конвейер</option></select>
+<select id="dsSplit" aria-label="Выборка"><option value="train">Обучение</option><option value="val">Проверка</option><option value="test">Тест</option></select></nav>
+<small id="dsHint"></small>
+<canvas id="dsCanvas" aria-label="Фото для разметки"></canvas>
+<nav><button id="dsDone">Завершить объект</button><button id="dsUndo">Отменить шаг</button><button id="dsEmpty">Подтвердить кадр</button><button id="dsRemove">Убрать фото</button></nav>
+</div><aside><nav><button id="dsPrev" aria-label="Назад">←</button><button id="dsNext" aria-label="Далее">→</button><button id="dsPending">К неразмеченному</button></nav><div id="dsList"></div></aside></div>
+</section></details>

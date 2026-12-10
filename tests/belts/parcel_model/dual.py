@@ -88,7 +88,7 @@ def retry_empty(batch, base, detect):
 
 
 class DualDetector:
-    def __init__(self, backbone, device, refine=True, neighbours=True, geometry=True, equipment=True, appearance=True, retry=False):
+    def __init__(self, backbone, device, refine=True, neighbours=True, geometry=True, equipment=True, appearance=True, retry=False, parcel_weights=None):
         self.equipment = EquipmentFilter() if equipment and geometry and neighbours and refine else None
         self.retry = retry
         self.geometry = geometry
@@ -98,7 +98,8 @@ class DualDetector:
         self.models = []
         for grid, name in [(32, 'head.pt'), (48, 'large.pt')]:
             model = parcel_head()
-            model.load_state_dict(torch.load(Path(__file__).with_name(name),
+            weights = parcel_weights if grid == 32 and parcel_weights else Path(__file__).with_name(name)
+            model.load_state_dict(torch.load(weights,
                                               weights_only=True, map_location='cpu'))
             self.models.append((Frozen(backbone, device, grid), model.eval().to(device)))
 

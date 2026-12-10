@@ -1,9 +1,34 @@
 """Produce one offline, script-only panel without external dependencies."""
 from pathlib import Path
-import base64, json, subprocess
+import base64, json, subprocess, heapq
+from collections import Counter
 root = Path(__file__).resolve().parent
 def read(name):
     return (root/name).read_text(encoding="utf-8")
+def prefix_pack(data):
+    """Huffman code the byte stream. Internal nodes follow the 256 byte leaves."""
+    queue = [(count, value) for value, count in Counter(data).items()]
+    heapq.heapify(queue)
+    nodes = []
+    paths = {}
+    while len(queue)>1:
+        a, left = heapq.heappop(queue)
+        b, right = heapq.heappop(queue)
+        heapq.heappush(queue, (a+b, 256+len(nodes)))
+        nodes.append((left,right))
+    def visit(i, code):
+        if i<256:
+            paths[i] = code
+        else:
+            for bit, child in enumerate(nodes[i-256]):
+                visit(child, code+str(bit))
+    visit(queue[0][1], '')
+    bits = ''.join(paths[v] for v in data)
+    bits += '0' * (-len(bits)%8)
+    return [v for pair in nodes for v in pair], base64.b64encode(
+        bytes(int(bits[i:i+8],2) for i in range(0,len(bits),8))).decode()
+
+
 def build():
     media = read('index.html').replace('<link rel="stylesheet" href="style.css">','<style>'+read('style.css')+'</style>')
     for name in ['media.js','desk.js']:
@@ -18,9 +43,9 @@ def build():
     page = read('warehouse/page.html').replace('</style>', read('warehouse/space.css')+'</style>')
     page = page.replace('<button id="switch">','<button id="space">3D layout</button><button id="switch">')
     page = page.replace('<div id="demo">',read('warehouse/space.html')+'<div id="demo">')
-    page=page.replace('<div id="demo">','<div id="demo"><details><summary>Parcel counter · Подсчёт посылок</summary>'+read('warehouse/parcel-panel.html')+'</details>')
+    page=page.replace('<div id="demo">','<div id="demo"><details><summary>Parcel counter · Подсчёт посылок</summary>'+read('warehouse/parcel-panel.html')+'</details>'+read('warehouse/datasets.html'))
     parcel='\n'.join(read('warehouse/'+name+'.js') for name in
-                     ['parcels','cluster-weights','cluster-boxes','mask-weights','parcel-masks','parcel-count','dense-count','count-calibration','parcel-numbers','parcel-callouts','parcel-analysis','parcel-panel'])
+                     ['parcels','cluster-weights','cluster-boxes','mask-weights','parcel-masks','parcel-count','dense-count','count-calibration','parcel-numbers','parcel-callouts','parcel-analysis','parcel-panel','datasets'])
     # Lossless signed varints leave room for the second model in Studio.
     tree_line=next(line for line in parcel.splitlines() if line.startswith('const parcelTrees='))
     packed=bytearray()
@@ -31,17 +56,27 @@ def build():
                 packed.append(128+(n&127))
                 n>>=7
             packed.append(n)
+    nodes, payload = prefix_pack(packed)
     decoder='''const parcelTrees=(()=>{
-      const bytes=atob('%s'),trees=[];
+      const encoded=atob('%s'),nodes=%s,trees=[],bytes=new Uint8Array(%d);
+      let bit=0;
+      for(let j=0;j<bytes.length;j++){
+        let n=255+nodes.length/2;
+        while(n>=256){
+          const side=(encoded.charCodeAt(bit>>3)>>(7-(bit&7)))&1;
+          n=nodes[(n-256)*2+side]; bit++;
+        }
+        bytes[j]=n;
+      }
       let i=0;
       function read(){
         let n=0,s=0,b;
-        do{b=bytes.charCodeAt(i++);n|=(b&127)<<s;s+=7}while(b&128);
+        do{b=bytes[i++];n|=(b&127)<<s;s+=7}while(b&128);
         return (n>>>1)^-(n&1);
       }
       while(i<bytes.length)trees.push(Array.from({length:read()},read));
       return trees;
-    })();'''%base64.b64encode(packed).decode()
+    })();'''%(payload,json.dumps(nodes),len(packed))
     parcel=parcel.replace(tree_line,decoder)
     # Keep the isolated Studio panel within its 1 MiB package limit.
     parcel=subprocess.check_output([str(root/'node_modules/.bin/esbuild'),'--minify','--charset=utf8',
@@ -64,7 +99,8 @@ def build():
     return page.replace('/*forecast*/', read('warehouse/forecast.js')).replace('/*view*/',view)
 if __name__ == '__main__':
     viewer = build()
-    tour = viewer.replace('</body>', '<script>if(document.getElementById("physical").hidden)document.getElementById("tour3").click()</script></body>')
+    body, end, rest = viewer.rpartition('</body>')
+    tour = body + '<script>if(document.getElementById("physical").hidden)document.getElementById("tour3").click()</script>' + end + rest
     panels = {'warehouse.html': viewer.encode(), 'Warehouse-3D.html': tour.encode()}
     for name, data in panels.items():
         if len(data) > 1024*1024:

@@ -2,6 +2,29 @@
 
 Open **warehouse.html** for the warehouse demo or **index.html** for the standalone Media Desk in desktop Chrome. The standalone preview requires no build, analytics service or account. The Studio integration branch packages the same warehouse panel for Plugin Manager.
 
+## Dataset Manager (0.6.0)
+
+Open **Dataset Manager · Датасеты** inside the Vision SDK warehouse panel. Add local JPEG, PNG or WebP files or a folder. The panel works in the Studio sandbox without a network connection. Use anonymized input. The saved JSON includes original image bytes with any metadata they contain. Save before closing the panel. There is no background upload or automatic save.
+
+Select a built-in class or enter your own name and click **+ Категория**. Trace one outline per object, finish it and repeat. Undo reopens the most recent outline. Confirm the frame only when all objects of interest have been marked. A confirmed empty conveyor frame is a negative example. Select **К неразмеченному** to find the next unconfirmed frame. The split applies to the whole source series. A folder uses its top-level name as the source, and each loose-file selection is a separate series. Keep frames from the same recording together. The manager cannot identify related recordings or re-encoded copies.
+
+**Сохранить набор** downloads a portable JSON file. **Открыть набор** appends to the current session, skipping duplicate image data URLs. Open in a fresh panel to restore a snapshot instead of merging. The limits are 500 images, approximately 32 MiB of image data, 16 MP per image, 48 MiB per JSON file and 100 additional categories. The schema name is `aiverse.review.1`. Each object has a class key and an array of normalized [x,y] polygon vertices. User labels use the `user/` prefix. Marking a person outlines the figure without assigning identity or producing joint labels.
+
+### Optional offline parcel adaptation
+
+Use the parcel model dependencies and the documented DINOv2 Small file below. This workflow adapts only the last layer of the coarse parcel box model. It skips unconfirmed, mixed-class and test images. Use confirmed parcel-only conveyor frames and empty conveyor negatives. Include separate train and validation series with parcels. Keep an independent test set for subsequent evaluation.
+
+```sh
+python3 -m pip install -r tests/belts/parcel_model/requirements.txt
+python3 tests/belts/parcel_model/review_parcels.py vision-review.json candidate.pt --backbone dino.safetensors
+# Only if the report says saved=true
+python3 tests/belts/parcel_model/video.py sample.mp4 --parcel-weights candidate.pt --backbone dino.safetensors
+```
+
+The trainer refuses to overwrite a checkpoint. To save one it requires lower validation loss, a positive match count and a gain in one-to-one box matches at IoU 0.50 or fewer false positives without worsening the other count. A saved candidate still requires independent checks. It is never activated automatically. A trial on three SLAM images and one SICK validation image reduced loss from 1.5185 to 1.4843 but both versions missed all three validation parcels. The candidate was rejected. Custom categories remain available for manual review only.
+
+Run `node tests/datasets-browser.cjs` after building the panel. Pass an optional reviewed JSON path to check the full import and export cycle in an isolated frame.
+
 ## Warehouse demo
 
 **Simulation SDK sample** loads the bundled synthetic series from `warehouse/aisle_load.csv`. **Import CSV** accepts up to 32 KiB of plain CSV with header `minute,A,B,C,D` and 8–60 data rows. Minutes start at zero and increase by one. Each aisle holds 0–10 occupied robot spaces. **Default series** restores the original example.

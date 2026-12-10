@@ -23,7 +23,7 @@ def timeline(source):
     return pts
 
 
-def analyze(source, backbone, refine=True, neighbours=True, geometry=True, equipment=True, appearance=True, retry=False):
+def analyze(source, backbone, refine=True, neighbours=True, geometry=True, equipment=True, appearance=True, retry=False, parcel_weights=None):
     start = time.perf_counter()
     pts = timeline(source)
     digest = hashlib.sha256()
@@ -32,7 +32,7 @@ def analyze(source, backbone, refine=True, neighbours=True, geometry=True, equip
             digest.update(chunk)
     torch.set_num_threads(5)
     device = 'mps' if torch.backends.mps.is_available() else 'cpu'
-    detector = DualDetector(backbone, device, refine=refine, neighbours=neighbours, geometry=geometry, equipment=equipment, appearance=appearance, retry=retry)
+    detector = DualDetector(backbone, device, refine=refine, neighbours=neighbours, geometry=geometry, equipment=equipment, appearance=appearance, retry=retry, parcel_weights=parcel_weights)
     args = ['ffmpeg', '-v', 'error', '-nostdin', '-i', str(source), '-map', '0:v:0',
             '-vf', 'scale=304:304', '-fps_mode', 'passthrough',
             '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-']
@@ -71,11 +71,12 @@ if __name__ == '__main__':
                         help='Disable recovery based on parcel appearance at both scales')
     parser.add_argument('--no-equipment', action='store_true',
                         help='Replay the previous model without sorting equipment rejection')
+    parser.add_argument('--parcel-weights', type=Path, help='Local candidate from review_parcels.py')
     args = parser.parse_args()
     source = args.video.resolve(strict=True)
     output = source.with_suffix(source.suffix + '.parcels.json')
     data = analyze(source, args.backbone, refine=not args.no_refine, neighbours=not args.no_neighbours,
                    geometry=not args.no_consensus, equipment=not args.no_equipment, appearance=not args.no_appearance,
-                   retry=args.retry_empty)
+                   retry=args.retry_empty, parcel_weights=args.parcel_weights)
     output.write_text(json.dumps(data, separators=(',', ':')) + '\n')
     print(output)
