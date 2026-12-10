@@ -4,6 +4,8 @@ import base64
 import hashlib
 import io
 import json
+import subprocess
+from itertools import islice
 from pathlib import Path
 
 from PIL import Image, ImageOps
@@ -14,7 +16,7 @@ from dual import DualDetector
 from neighbours import overlap
 
 
-def examples(doc):
+def examples(doc, *, outlines=False):
     if doc.get('format') != 'aiverse.review.1' or not 1 <= len(doc['photos']) <= 500:
         raise ValueError('Expected a Studio review dataset')
     seen, groups = set(), {}
@@ -53,10 +55,11 @@ def examples(doc):
             points = np.array(obj['points']) * 304
             lo, hi = points.min(0), points.max(0)
             boxes.append([*lo, *(hi-lo)])
-        yield split, np.array(rgb), target, boxes
+        row = split, np.array(rgb), target, boxes
+        yield (*row, objects) if outlines else row
 
 
-def compare_boxes(predictions, truth):
+def matched_boxes(predictions, truth):
     pairs = sorted(((overlap(a, b), i, j) for i,a in enumerate(predictions)
                     for j,b in enumerate(truth)), reverse=True)
     used, hit = set(), set()
@@ -64,20 +67,69 @@ def compare_boxes(predictions, truth):
         if iou >= .5 and i not in used and j not in hit:
             used.add(i)
             hit.add(j)
-    return len(hit), len(predictions)-len(hit)
+    return hit
 
 
-def evaluate(detector, rows):
-    matched = false = expected = 0
-    for split, image, _, truth in rows:
-        if split != 'val':
-            continue
-        x = torch.from_numpy(image).permute(2, 0, 1).unsqueeze(0).contiguous()
-        hits, extra = compare_boxes(detector(x)[0], truth)
-        matched += hits
-        false += extra
-        expected += len(truth)
-    return dict(matched=matched, false=false, missed=expected-matched)
+def compare_boxes(predictions, truth):
+    hits = matched_boxes(predictions, truth)
+    return len(hits), len(predictions)-len(hits)
+
+
+def predictions(detector, rows):
+    return [detector(torch.from_numpy(image).permute(2, 0, 1).unsqueeze(0).contiguous())[0]
+            for _, image, *_ in rows]
+
+
+def compare_instances(expected, baseline, candidate):
+    before, after = dict(matched=0, false=0, missed=0), dict(matched=0, false=0, missed=0)
+    lost, extra = [], []
+    for index, (n, old, new) in enumerate(zip(expected, baseline, candidate, strict=True)):
+        for summary, (hits, count) in ((before, old), (after, new)):
+            summary['matched'] += len(hits)
+            summary['missed'] += n - len(hits)
+            summary['false'] += count - len(hits)
+        if old[0] - new[0]:
+            lost.append(index)
+        if new[1] - len(new[0]) > old[1] - len(old[0]):
+            extra.append(index)
+    return dict(before=before, after=after, lostFrames=lost, extraFalseFrames=extra)
+
+
+def assess(validation, baseline, candidate):
+    # The helper uses Studio's actual masks on the exact same RGB pixels.
+    helper = Path(__file__).resolve().parents[1] / 'review-masks.cjs'
+    mask_rows = []
+    rows = zip(validation, baseline, candidate, strict=True)
+    while chunk := list(islice(rows, 24)):
+        batch = []
+        for (_, image, _, _, objects), old, new in chunk:
+            batch.append(dict(rgb=base64.b64encode(image.tobytes()).decode(),
+                              polygons=[[v*304 for xy in o['points'] for v in xy] for o in objects],
+                              boxes=[old, new]))
+        try:
+            result = subprocess.run(['node', str(helper)], input=json.dumps(batch), text=True,
+                                    capture_output=True, check=True)
+        except FileNotFoundError as exc:
+            raise RuntimeError('Install Node.js to validate Studio parcel masks') from exc
+        except subprocess.CalledProcessError as exc:
+            raise RuntimeError('Studio mask validation failed: ' + exc.stderr[:1000]) from exc
+        mask_rows.extend(json.loads(result.stdout))
+    expected = [len(row[3]) for row in validation]
+    def scores(boxes, variant):
+        masks, rects = [], []
+        for row, proposed, found in zip(validation, boxes, mask_rows, strict=True):
+            rects.append((matched_boxes(proposed, row[3]), len(proposed)))
+            masks.append((set(found[variant]), len(proposed)))
+        return rects, masks
+    a, b = scores(baseline, 0), scores(candidate, 1)
+    return tuple(compare_instances(expected, x, y) for x,y in zip(a,b,strict=True))
+
+
+def accepts(boxes, masks):
+    for report in (boxes, masks):
+        if report['lostFrames'] or report['extraFalseFrames']:
+            return False
+    return all(improved(r['before'], r['after']) for r in (boxes, masks))
 
 
 def improved(before, after):
@@ -91,8 +143,8 @@ def train(dataset, backbone, initial, output, epochs):
         raise ValueError('Use a new checkpoint path, at most 48 MiB of data and 1–30 epochs')
     torch.manual_seed(535)
     torch.set_num_threads(4)
-    rows = list(examples(json.loads(dataset.read_bytes())))
-    if not all(any(split == key and y[0].any() for split, _, y, _ in rows) for key in ('train', 'val')):
+    rows = list(examples(json.loads(dataset.read_bytes()), outlines=True))
+    if not all(any(split == key and y[0].any() for split, _, y, _, _ in rows) for key in ('train', 'val')):
         raise ValueError('Confirm parcel examples from separate training and validation sources')
     encoder = Frozen(backbone, 'cpu')
     model = parcel_head().eval()
@@ -102,7 +154,7 @@ def train(dataset, backbone, initial, output, epochs):
     model[-1].requires_grad_(True)
     batches = {'train': [], 'val': []}
     with torch.no_grad():
-        for split, image, target, _ in rows:
+        for split, image, target, _, _ in rows:
             x = torch.from_numpy(image).permute(2, 0, 1).unsqueeze(0).contiguous()
             batches[split].append((model[:-1](encoder(x).half().float()), torch.from_numpy(target)[None]))
     def loss(split):
@@ -123,11 +175,12 @@ def train(dataset, backbone, initial, output, epochs):
     if not np.isfinite([baseline, best]).all():
         raise ValueError('Non-finite training result')
     detector = DualDetector(backbone, 'cpu', parcel_weights=initial)
-    before = evaluate(detector, rows)
+    validation = [r for r in rows if r[0] == 'val']
+    baseline_boxes = predictions(detector, validation)
     detector.models[0][1].load_state_dict(state)
-    after = evaluate(detector, rows)
-    report = dict(before=before, after=after, train=len(batches['train']), val=len(batches['val']),
-                  baselineLoss=baseline, candidateLoss=best, saved=best < baseline and improved(before, after))
+    boxes, masks = assess(validation, baseline_boxes, predictions(detector, validation))
+    report = dict(**boxes, masks=masks, train=len(batches['train']), val=len(validation),
+                  baselineLoss=baseline, candidateLoss=best, saved=best < baseline and accepts(boxes, masks))
     if report['saved']:
         with output.open('xb') as f:
             torch.save(state, f)

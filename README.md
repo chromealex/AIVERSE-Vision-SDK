@@ -12,7 +12,7 @@ Select a built-in class or enter your own name and click **+ Категория*
 
 ### Optional offline parcel adaptation
 
-Use the parcel model dependencies and the documented DINOv2 Small file below. This workflow adapts only the last layer of the coarse parcel box model. It skips unconfirmed, mixed-class and test images. Use confirmed parcel-only conveyor frames and empty conveyor negatives. Include separate train and validation series with parcels. Keep an independent test set for subsequent evaluation.
+Use Node.js 22, the parcel model dependencies and the documented DINOv2 Small file below. This workflow adapts only the last layer of the coarse parcel box model. It skips unconfirmed, mixed-class and test images. Use confirmed parcel-only conveyor frames and empty conveyor negatives. Include separate train and validation series with parcels. Keep an independent test set for subsequent evaluation.
 
 ```sh
 python3 -m pip install -r tests/belts/parcel_model/requirements.txt
@@ -21,7 +21,9 @@ python3 tests/belts/parcel_model/review_parcels.py vision-review.json candidate.
 python3 tests/belts/parcel_model/video.py sample.mp4 --parcel-weights candidate.pt --backbone dino.safetensors
 ```
 
-The trainer refuses to overwrite a checkpoint. To save one it requires lower validation loss, a positive match count and a gain in one-to-one box matches at IoU 0.50 or fewer false positives without worsening the other count. A saved candidate still requires independent checks. It is never activated automatically. A trial on three SLAM images and one SICK validation image reduced loss from 1.5185 to 1.4843 but both versions missed all three validation parcels. The candidate was rejected. Custom categories remain available for manual review only.
+The trainer refuses to overwrite a checkpoint. Saving requires lower validation loss and improvements for both boxes and masks. Each must gain at least one match or remove a false positive, retain every previous match and add no false positives by count on any photo. Matches are one-to-one at IoU ≥ 0.50. Masks are computed by the Studio implementation at 304 × 304. A polygon with no pixels at this resolution stops validation. The report lists zero-based validation photo indices in `lostFrames` and `extraFalseFrames`. Top-level counts describe boxes and `masks` describes contours.
+
+In a trial using 24 Package-Seg training photos and 24 separate validation photos (253 parcels), box matches fell from 87 to 86 and mask matches from 86 to 85. False masks rose from 9 to 10. The trainer rejected the candidate. Keep demo videos separate from training. Any saved candidate still requires independent checks and is never activated automatically. Custom categories remain available for manual review only.
 
 Run `node tests/datasets-browser.cjs` after building the panel. Pass an optional reviewed JSON path to check the full import and export cycle in an isolated frame.
 
