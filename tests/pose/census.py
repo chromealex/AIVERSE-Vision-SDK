@@ -75,10 +75,10 @@ def review(image, row, poses, path):
     output.save(path, quality=94)
 
 
-def run(root, coreml, previews=None, mirror_check=False):
+def run(root, coreml, previews=None, mirror_check=False, batch_tiles=False):
     import tile_review as model
     model.root = root
-    model.initialize(verify_moderate=True, coreml=coreml)
+    model.initialize(verify_moderate=True, coreml=coreml, batch_tiles=batch_tiles)
     rows = json.loads((HERE / 'census.json').read_text())
     if previews:
         previews.mkdir(parents=True, exist_ok=True)
@@ -92,7 +92,7 @@ def run(root, coreml, previews=None, mirror_check=False):
         frames[name] = classify(row['people'], row['uncertain'], poses)
         if previews:
             review(image, row, poses, previews / (name + '.jpg'))
-    return dict(mirror_check=mirror_check, provider='coreml' if coreml else 'cpu', frames=frames,
+    return dict(batch_tiles=batch_tiles, mirror_check=mirror_check, provider='coreml' if coreml else 'cpu', frames=frames,
                 groups={group: aggregate([v for k, v in frames.items() if k.startswith(group)])
                         for group in ('shop', 'dock')}, total=aggregate(list(frames.values())))
 
@@ -103,8 +103,11 @@ if __name__ == '__main__':
     parser.add_argument('output', type=Path)
     parser.add_argument('--coreml', action='store_true')
     parser.add_argument('--mirror-check', action='store_true')
+    parser.add_argument('--batch-tiles', action='store_true')
     parser.add_argument('--previews', type=Path)
     args = parser.parse_args()
-    result = run(args.root, args.coreml, args.previews, args.mirror_check)
+    if args.batch_tiles and not args.coreml:
+        parser.error('--batch-tiles requires --coreml')
+    result = run(args.root, args.coreml, args.previews, args.mirror_check, args.batch_tiles)
     args.output.write_text(json.dumps(result, indent=2, allow_nan=False)+'\n')
     print(result['groups'])

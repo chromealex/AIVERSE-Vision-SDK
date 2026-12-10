@@ -13,10 +13,12 @@ from evaluate import read_checked, associate
 from metrics import score, summarize, joint_matches
 from overlay import render
 from display_filter import Stability, display_window, smooth
-def initialize(verify_moderate=False,coreml=False):
-    global infer,estimate,supported,refs,joints
+batch_estimate=None
+def initialize(verify_moderate=False,coreml=False,batch_tiles=False):
+    global infer,estimate,supported,refs,joints,batch_estimate
     read_checked(root)
-    infer,estimate,supported=load(root/'Runtime',include_tiles=True,verify_moderate=verify_moderate,coreml=coreml)
+    infer,estimate,supported,*extra=load(root/'Runtime',include_tiles=True,verify_moderate=verify_moderate,coreml=coreml,batch_tiles=batch_tiles)
+    batch_estimate=extra[0] if extra else None
     refs=json.loads((src/'video/pose-reference.json').read_text())
     joints=json.loads((src/'reference.json').read_text())
 def origins(length,side):
@@ -67,12 +69,14 @@ def expanded(im,base,fraction=.40,pool=None,mirror_check=False,parallel_tiles=Fa
     retry=[]
     parts=list(candidate_tiles(im,side))
     # Keep tile order fixed so equal-confidence duplicates resolve identically.
-    if parallel_tiles:
+    if batch_estimate is not None:
+        results=batch_estimate([part for _,_,part in parts],pool)
+    elif parallel_tiles:
         results=pool.map(estimate,(part for _,_,part in parts))
     else:
         prepared=pool.map(prepare,(part for _,_,part in parts)) if pool else (None for _ in parts)
         results=(estimate(part,prepared=tensor) for (_,_,part),tensor in zip(parts,prepared))
-    for (x,y,part),predictions in zip(parts,results):
+    for (x,y,part),predictions in zip(parts,results,strict=True):
         pending=[]
         for q in predictions:
             conf,p,_=q
@@ -115,7 +119,7 @@ def run(key,out,log,fraction=.40,verify_moderate=False,coreml=False,pool=None,st
             u=time.perf_counter()
             tiled,dupes=expanded(im,base,fraction,pool,mirror_check,parallel_tiles)
             v=time.perf_counter()
-            report={'parallel_tiles':parallel_tiles,'mirror_check':mirror_check,'provider':'coreml' if coreml else 'cpu','fraction':fraction,'verify_moderate':verify_moderate,'key':key,'i':i,'raw_ms':round(1000*(u-t),2),'total_ms':round(1000*(v-t),2),'duplicates_removed':dupes,'before':len(base),'after':len(tiled)}
+            report={'batch_tiles':batch_estimate is not None,'parallel_tiles':parallel_tiles,'mirror_check':mirror_check,'provider':'coreml' if coreml else 'cpu','fraction':fraction,'verify_moderate':verify_moderate,'key':key,'i':i,'raw_ms':round(1000*(u-t),2),'total_ms':round(1000*(v-t),2),'duplicates_removed':dupes,'before':len(base),'after':len(tiled)}
             if manual is not None:
                 report.update(reference=len(manual),baseline_matches=counts(base,manual),tile_matches=counts(tiled,manual))
             if rows:
@@ -178,14 +182,18 @@ if __name__=='__main__':
                         help='Place callouts near each pose with a three-frame display filter')
     parser.add_argument('--parallel-tiles',action='store_true',
                         help='Run independent tile estimates concurrently with Core ML')
+    parser.add_argument('--batch-tiles',action='store_true',
+                        help='Process five tiles together on Core ML')
     args=parser.parse_args()
+    if args.batch_tiles and (not args.coreml or args.parallel_tiles):
+        parser.error('--batch-tiles requires --coreml and excludes --parallel-tiles')
     if args.parallel_tiles and not args.coreml:
         parser.error('--parallel-tiles requires --coreml')
     root=args.assets.resolve()
     out=args.out.resolve()
     if src==out or src in out.parents:parser.error('Use a folder outside the source tree')
     started=time.perf_counter()
-    initialize(args.verify_moderate,args.coreml)
+    initialize(args.verify_moderate,args.coreml,args.batch_tiles)
     ready=time.perf_counter()
     elapsed={}
     overlays={}

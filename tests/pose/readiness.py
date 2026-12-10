@@ -43,6 +43,7 @@ def audit(rows):
     verification = set()
     mirror_modes = set()
     parallel_modes = set()
+    batch_modes = set()
     providers = set()
     per_clip = {}
     group_sizes = {}
@@ -59,6 +60,10 @@ def audit(rows):
         if type(parallel) is not bool or (parallel and provider != 'coreml'):
             raise ValueError('Invalid parallel tile mode')
         parallel_modes.add(parallel)
+        batch = row.get('batch_tiles', False)
+        if type(batch) is not bool or (batch and (parallel or provider != 'coreml')):
+            raise ValueError('Invalid tile batch mode')
+        batch_modes.add(batch)
         scales.add(row.get('fraction', .40))
         mode = row.get('verify_moderate', False)
         if type(mode) is not bool:
@@ -117,6 +122,8 @@ def audit(rows):
                 metrics[field] += value
     if len(mirror_modes) != 1:
         raise ValueError('Mixed or missing mirror modes')
+    if len(batch_modes) != 1:
+        raise ValueError('Mixed tile batch modes')
     if len(parallel_modes) != 1:
         raise ValueError('Mixed or missing parallel tile modes')
     if len(providers) != 1:
@@ -137,12 +144,12 @@ def audit(rows):
                   jointAccuracy=all(m['pck10'] >= .90 for m in per_clip.values() if m['joints']),
                   emptyControl=total['falseFrames'] == 0,
                   renderAtPlaybackRate=all(m['renderedFps'] >= 12 for m in per_clip.values()))
-    return dict(parallel_tiles=parallel_modes.pop(), mirror_check=mirror_modes.pop(), groupSizes=group_sizes, provider=providers.pop(), fraction=scales.pop(), verify_moderate=verification.pop(), clips=per_clip, total=total, checks=checks,
+    return dict(batch_tiles=batch_modes.pop(), parallel_tiles=parallel_modes.pop(), mirror_check=mirror_modes.pop(), groupSizes=group_sizes, provider=providers.pop(), fraction=scales.pop(), verify_moderate=verification.pop(), clips=per_clip, total=total, checks=checks,
                 passedSampleChecks=all(checks.values()), precision=None,
                 limitations=['Partial figure labels', 'Familiar clips', 'Decode and encode excluded'])
 
 
-def audit_folder(folder):
+def audit_folder(folder, *, write=True):
     records = list(map(json.loads, (folder / 'frames.jsonl').read_text().splitlines()))
     report = audit(records)
     path = folder / 'timing.json'
@@ -164,7 +171,8 @@ def audit_folder(folder):
         report['wallSeconds'] = wall
         report['startupSeconds'] = startup
         report['limitations'][-1] = 'Export includes decoding, rendering, encoding and review images'
-    (folder / 'readiness.json').write_text(json.dumps(report, indent=2, allow_nan=False)+'\n')
+    if write:
+        (folder / 'readiness.json').write_text(json.dumps(report, indent=2, allow_nan=False)+'\n')
     return records, report
 
 

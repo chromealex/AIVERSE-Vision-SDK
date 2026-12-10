@@ -4,21 +4,47 @@ import numpy as np
 from PIL import Image
 import onnxruntime as rt
 
-def prepare(image, mirror=False):
+def prepare(image, mirror=False, *, out=None):
     """Resize into the model's planar BGR layout without a second float copy."""
     if mirror:
         image = image.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
     factor = 640 / max(image.size)
     size = tuple(round(d * factor) for d in image.size)
     resized = image.resize(size, Image.Resampling.BILINEAR)
-    src = np.empty((1, 3, 640, 640), dtype=np.float32)
+    src = np.empty((1, 3, 640, 640), dtype=np.float32) if out is None else out
     if size != (640, 640):
         src.fill(114)
     src[0, :, :size[1], :size[0]] = np.asarray(resized).transpose(2, 0, 1)[::-1]
     return src
 
 
-def load(runtime, *, include_tiles=False, verify_moderate=False, coreml=False):
+def tile_batches(parts, pool, session, decode, single, buffers):
+    """Keep order and use the single-image session for any incomplete group."""
+    size = buffers.shape[1]
+    def fill(pair):
+        image, dest = pair
+        prepare(image, out=dest)
+    def submit(group, index):
+        data = buffers[index % 2]
+        work = [(image, data[i:i+1]) for i, image in enumerate(group)]
+        return data, (pool.map(fill, work) if pool else map(fill, work))
+    count = len(parts) // size * size
+    pending = submit(parts[:size], 0) if count else None
+    for start in range(0, count, size):
+        data, work = pending
+        list(work)
+        stop = start + size
+        pending = submit(parts[stop:stop+size], stop // size) if stop < count else None
+        boxes, joints = session.run(None, {'input': data})
+        for im, b, j in zip(parts[start:stop], boxes, joints, strict=True):
+            yield decode(im, False, b, j)
+    for image in parts[count:]:
+        yield single(image)
+
+
+def load(runtime, *, include_tiles=False, verify_moderate=False, coreml=False, batch_tiles=False):
+    if batch_tiles and not (coreml and include_tiles):
+        raise ValueError("Batched tiles require Core ML and tile evaluation")
     opts = rt.SessionOptions()
     opts.intra_op_num_threads = 4
     primary = opts
@@ -36,20 +62,36 @@ def load(runtime, *, include_tiles=False, verify_moderate=False, coreml=False):
             'RequireStaticInputShapes': '1',
         }))
     with zipfile.ZipFile(runtime / 'rtmo.zip') as archive:
-        sess = rt.InferenceSession(archive.read('end2end.onnx'),
-                                   sess_options=primary, providers=providers)
-    if coreml and 'CoreMLExecutionProvider' not in sess.get_providers():
-        raise RuntimeError('Core ML initialization fell back to CPU')
+        model = archive.read('end2end.onnx')
+    def session(options):
+        result = rt.InferenceSession(model, sess_options=options, providers=providers)
+        if coreml and 'CoreMLExecutionProvider' not in result.get_providers():
+            raise RuntimeError('Core ML initialization fell back to CPU')
+        return result
+
+    sess = session(primary)
+    if batch_tiles:
+        batch_options = rt.SessionOptions()
+        batch_options.intra_op_num_threads = 2
+        batch_options.add_free_dimension_override_by_name('batch', 5)
+        batched = session(batch_options)
+        # One offline stream. Prepare the next batch while Core ML reads the other.
+        buffers = np.empty((2, 5, 3, 640, 640), dtype=np.float32)
+        def many(parts, pool):
+            return tile_batches(parts, pool, batched, decode, estimate, buffers)
     links = [(5, 6), (5, 7), (7, 9), (6, 8), (8, 10), (5, 11), (6, 12), (11, 12), (11, 13), (13, 15), (12, 14), (14, 16)]
 
     def estimate(im, mirror=False, prepared=None):
-        w, h = im.size
-        a = 640 / max(w, h)
         if prepared is None:
             prepared = prepare(im, mirror)
         (boxes, kps) = sess.run(None, {'input': prepared})
+        return decode(im, mirror, boxes[0], kps[0])
+
+    def decode(im, mirror, boxes, kps):
+        w, h = im.size
+        a = 640 / max(w, h)
         poses = []
-        for (box, pts) in zip(boxes[0], kps[0]):
+        for (box, pts) in zip(boxes, kps, strict=True):
             if box[4] < 0.3:
                 continue
             p = {i: (round(x / a), round(y / a)) for (i, (x, y, score)) in enumerate(pts) if i >= 5 and score >= 0.55 and (0 <= x < w * a) and (0 <= y < h * a)}
@@ -112,4 +154,6 @@ def load(runtime, *, include_tiles=False, verify_moderate=False, coreml=False):
         initial = [q[1] for q in raw if q[0] >= 0.4]
         checked = [q[1] for q in select(raw, estimate(frame, True)) if supported(frame, q)]
         return (initial, checked)
+    if batch_tiles:
+        return infer, estimate, supported, many
     return (infer, estimate, supported) if include_tiles else infer

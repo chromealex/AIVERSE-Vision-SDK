@@ -45,7 +45,7 @@ for(const [k,[label,info]] of Object.entries(labels))btn($('nav'),label,()=>{
  $('#misses').textContent=k==='empty'?'Ложных поз за весь ролик — '+m.falseOnEmpty:'Пропущено фигур — '+m.missed+'. Поз без пары на кадрах с рамками — '+m.unverified+'.';
  $('#points').textContent=item.points?'Суставы в допуске — '+item.hits_before+' → '+item.hits_after+' из '+item.points+'.':'';
  const device=item.provider==='coreml'?'Core ML + CPU':'CPU';
- $('#export').textContent=device+(m.exportFps?' · Обработка с записью видео и кадров для проверки — '+m.exportFps.toFixed(2)+' кадра/с.':'');
+ $('#export').textContent=device+(item.batch_tiles?' · По 5 фрагментов за вызов':'')+(m.exportFps?' · Обработка с записью видео и кадров для проверки — '+m.exportFps.toFixed(2)+' кадра/с.':'');
  $('#speed').textContent=(item.mirror_check?'Повторная проверка на зеркальных фрагментах. ':'')+(item.verify_moderate?'Дополнительная проверка включена. ':'')+'Сторона фрагмента — '+Math.round(item.fraction*100)+'% длинной стороны кадра. Расчёт — '+item.base_fps+' → '+item.experiment_fps+' кадра/с. С отрисовкой — '+item.including_render_fps+' кадра/с.';
  const cost=item.audit.latency;
  $('#timing').textContent='В среднем на кадр — '+cost.meanFullMs.toFixed(1)+' мс на общий план, '+cost.meanTilesMs.toFixed(1)+' мс на фрагменты и '+cost.meanRenderMs.toFixed(1)+' мс на отрисовку. В бюджет 12 кадров/с уложились '+cost.withinBudget+' из '+item.decoded+' кадров. У 95% кадров время обработки не превысило '+cost.p95Ms.toFixed(1)+' мс. Без чтения, записи и ожидания следующего кадра.';
