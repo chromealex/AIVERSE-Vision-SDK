@@ -20,14 +20,15 @@
 <div id="beltContrast" hidden><label class="bar">Яркость упаковки <input type="range" min="0" max="90" value="24" id="beltShade"><output id="beltValue"></output></label></div>
 <video id="beltVideo" muted playsinline hidden></video>
 <canvas id="beltScreen" width="1350" height="760" aria-label="Кадр с рамками посылок"></canvas>
-<div class="bar" id="beltPlayback"><button id="beltPlay" disabled>Пуск</button><input id="beltSeek" type="range" min="0" max="1" value="0" step=".01" disabled aria-label="Позиция видео"><output id="beltTime">0:00</output><select id="beltSpeed" aria-label="Скорость"><option value=".25">¼×</option><option value=".5">½×</option><option selected value="1">1×</option></select><label><input id="beltOverlay" type="checkbox" checked style="width:auto"> Рамки</label></div>
+<div class="bar" id="beltPlayback"><button id="beltPlay" disabled>Пуск</button><input id="beltSeek" type="range" min="0" max="1" value="0" step=".01" disabled aria-label="Позиция видео"><output id="beltTime">0:00</output><select id="beltSpeed" aria-label="Скорость"><option value=".25">¼×</option><option value=".5">½×</option><option selected value="1">1×</option></select><label><input type="checkbox" id="beltDense" style="width:auto"> Плотная укладка</label><label><input id="beltOverlay" type="checkbox" checked style="width:auto"> Рамки</label></div>
+<p id="beltDenseNote" hidden>Экспериментальная оценка по всему кадру без рамок. На пустой ленте и при редких посылках возможен завышенный результат. Диапазон 0–24.</p>
 <div id="beltReview"><p id="beltEstimate" role="status"></p><div class="bar">
 <label>Посылок вручную <input id="beltActual" type="number" min="0" max="9999" step="1" disabled></label>
 <button id="beltSave" disabled>Сверить</button>
 <button id="beltExport" disabled>Скачать CSV</button></div>
-<p id="beltSummary" role="status"></p><p>Сводка по всем роликам до закрытия страницы. Локальные файлы получают номера без имён и путей.</p></div>
+<p id="beltSummary" role="status"></p><p>Сводка по текущему режиму для всех роликов до закрытия страницы. Локальные файлы получают номера без имён и путей.</p></div>
 <p id="beltMessage" role="status">Откройте видео с посылками. Видео обрабатывается локально.</p>
-<p>Счётчик показывает оценку числа видимых посылок в текущем кадре. Цвет обозначает положение в кадре. Соседние упаковки могут сливаться, а блики — давать лишние рамки.</p>
+<p id="beltStandardNote">Счётчик показывает оценку числа видимых посылок в текущем кадре. Цвет обозначает положение в кадре. Соседние упаковки могут сливаться, а блики — давать лишние рамки.</p>
 <p id="beltCredit">Видео BRS2 · Marc Auledas Noguera · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> · <a id="beltSource" target="_blank" rel="noopener">Оригинал на Wikimedia Commons</a></p>
 <p hidden id="beltPrintedCredit">Первые 25 секунд · без звука · <a href="https://huggingface.co/datasets/puheliang/dual_arm_collaborative_express_parcel_sorting_20260525_all_merged" target="_blank" rel="noopener">puheliang · Dual Arm Collaborative Express Parcel Sorting</a> · <a href="https://www.apache.org/licenses/LICENSE-2.0" target="_blank" rel="noopener">Apache 2.0</a></p>
 </section>

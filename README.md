@@ -73,7 +73,38 @@ For local playback, pausing and tracing tests, download a clip from Wikimedia Co
 
 For forecast evaluation, import either `warehouse.csv` or `warehouse_staffed.csv` from the Simulation SDK examples. The history table compares the mean absolute error of completed two-minute forecasts against using the latest available count. Video playback and forecast evaluation use independent inputs.
 
-## Conveyor demo (0.5.3)
+## Conveyor demo (0.5.4)
+
+**Плотная укладка** selects an experimental whole-frame estimate for crowded parcel conveyors. The counter updates during playback. It returns a single number from 0 to 24 and does not produce individual boxes or identities. Turn it off for sparse loads and empty belts. The default box mode is unchanged. Review records use source, time and mode as their key. CSV includes both modes, with blank light columns for dense rows. The summary reflects only the selected mode.
+
+The model pools texture statistics on a 304 × 304 image and fits a ridge regression to counts from 1,638 training images. The 267 validation images were used for development. The train-only fit had validation MAE 4.16. We also evaluated a train + validation refit, which scored 3.30 MAE on the test split. We kept the train-only fit after comparing both results, so the 292 test images are a development benchmark. No test images or labels were used to fit weights. This is not a blind deployment estimate.
+
+| Package-Seg subset | Frames | Box MAE | Dense MAE | Dense exact | Within one |
+|---|---:|---:|---:|---:|---:|
+| All | 292 | 7.69 | 2.46 | 27 | 112 |
+| Close neighbors | 245 | 8.31 | 2.36 | 21 | 91 |
+| At least eight | 180 | 9.42 | 2.43 | 13 | 55 |
+| Two or three | 14 | 2.79 | 4.07 | 0 | 8 |
+
+Close neighbors means at least half the annotated rectangles have another rectangle within 3 pixels at 304 × 304. Rectangles can overlap even when parcels do not touch. These subsets overlap. The original box code is identical in 0.5.1 and 0.5.3. Constant four (the development median) scores 4.28 MAE overall. A hindsight constant eight (the test median) scores 2.33, beating this model. Counts remain unreliable for inventory. This test does not measure box quality.
+
+Derived weights use the [factorypackage 2024 dataset](https://universe.roboflow.com/factorypackage/factory_package), with revised annotations and recording splits by [Ultralytics](https://docs.ultralytics.com/datasets/segment/package-seg/), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Each annotation was reduced to one unit of the image total. No media is included in the repository.
+
+Reproduction with Python, NumPy, FFmpeg and Node (run outside the source tree for data storage):
+
+```sh
+D=/tmp/parcel-dense
+for split in train val; do
+  python3 tests/belts/dense-data.py /path/to/package-seg.zip "$D" "$split"
+  node tests/belts/dense-features.cjs "$D" "$split"
+done
+python3 tests/belts/dense-train.py "$D"  # prints the parcelWeights declaration
+python3 tests/belts/package-seg.py /path/to/package-seg.zip "$D"
+node tests/belts/package-seg.cjs "$D" warehouse/parcels.js "$D/base.json"
+node tests/belts/dense-test.cjs "$D" "$D/base.json" "$D/dense.json"
+```
+
+### Standard mode and lighting comparison (0.5.3)
 
 Pausing a video also shows an experimental lighting-adjusted parcel total. It does not replace the live count or visible boxes. The two estimates can disagree on dark belts, glare and crowded scenes. CSV columns light_count and light_difference record the second estimate and its signed error.
 
@@ -89,7 +120,7 @@ Across 72 annotated frames from nine videos (two sampling offsets, including 33 
 
 Some empty scenes worsened. In the darker review subset, empty frames with a false count increased from one to three out of 17. On Package-Seg, mean absolute count error changed from 7.69 to 7.59, with zero exact counts in either run. Do not rely on this estimate for crowded scenes.
 
-Pause a video, enter the visible parcel count (including zero) and choose **Сверить**. Repeating the same source and millisecond updates one record. The summary combines reviewed samples from all videos until reload. **Скачать CSV** saves the source ID, timestamp in milliseconds, automatic and manual counts and their signed difference (automatic minus manual). Each local file selection starts a new numbered source without exposing its filename. Export before closing the panel. This measures count error only and leaves the detector unchanged.
+Pause a video, enter the visible parcel count (including zero) and choose **Сверить**. Repeating the same mode, source and millisecond updates one record. The summary combines reviewed samples from all videos until reload. **Скачать CSV** saves the source ID, timestamp in milliseconds, automatic and manual counts and their signed difference (automatic minus manual). Each local file selection starts a new numbered source without exposing its filename. Export before closing the panel. This measures count error only and leaves the detector unchanged.
 
 Open **Parcel counter** in warehouse.html and load a local video. The sample selector in Parcel-Demo.html only switches clips. One offline model processes the entire image without a camera name, per-view coordinates or a preselected direction. Labels indicate the left, middle or right of the image. They do not establish progress through a sorting machine. The counter reports visible parcels in a single frame, independently of aisle forecasts.
 

@@ -54,3 +54,13 @@ test('Count review leaves RGBA intact and agrees with RGB',()=>{
  assert.equal(parcelLightCount(new Uint8Array(12).fill(200),2,2,3,2),2);
  assert.throws(()=>parcelLightCount(rgb,360,202,4,0));
 });
+const {denseParcelCount}=require('../warehouse/dense-count.js');
+test('Dense count is bounded and ignores alpha without changing the frame',()=>{
+ const pixels=frame([[55,55,50,45],[105,55,50,45],[155,55,50,45]]);
+ const original=pixels.slice(),count=denseParcelCount(pixels,360,202);
+ assert.ok(Number.isInteger(count)&&count>=0&&count<=24);
+ assert.equal(count,denseParcelCount(pixels.filter((_,k)=>k%4!==3),360,202,3));
+ assert.deepEqual(pixels,original);
+ assert.equal(denseParcelCount(frame([]),360,202),0);
+ assert.throws(()=>denseParcelCount(pixels,12,10));
+});
