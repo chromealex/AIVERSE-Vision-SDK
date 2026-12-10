@@ -1,12 +1,33 @@
 // Compare the same physical labels across two runs, including offsetting regressions.
 const fs=require('node:fs'),path=require('node:path');
 const {audit}=require('./mask-coverage.cjs');
+// Compare physical label pairs even when proposal order changes or one
+// formerly merged pair disappears as another is introduced on the same frame.
+function pairCounts(frame){
+  const counts=new Map();
+  for(const {labels} of frame.mixed){
+    for(let i=0;i<labels.length;i++)for(let j=i+1;j<labels.length;j++){
+      const key=labels[i][0]+','+labels[j][0];
+      counts.set(key,(counts.get(key)||0)+1);
+    }
+  }
+  return counts;
+}
 function compare(names,polygons,before,after) {
   const a=audit(names,polygons,before),b=audit(names,polygons,after);
   const changes=[],groups={};
+  let addedMixedPairs=0;
   let addedUnmatched=0,removedUnmatched=0,countImproved=0,countWorse=0;
   for(let i=0;i<names.length;i++) {
     const prev=before.frames[i],next=after.frames[i];
+    const previous=pairCounts(a.frames[i]),mixedPairs=[];
+    for(const [key,n] of pairCounts(b.frames[i])){
+      const added=n-(previous.get(key)||0);
+      if(added>0){
+        mixedPairs.push({labels:key.split(',').map(Number),added});
+        addedMixedPairs+=added;
+      }
+    }
     const gained=[],lost=[];
     for(const [j,label] of a.frames[i].labels.entries()) {
       const was=label.outcome==='matched',now=b.frames[i].labels[j].outcome==='matched';
@@ -24,11 +45,11 @@ function compare(names,polygons,before,after) {
     const countErrorDelta=Math.abs(next.runs.length-next.expected)-Math.abs(prev.runs.length-prev.expected);
     countImproved+=Number(countErrorDelta<0);
     countWorse+=Number(countErrorDelta>0);
-    if(gained.length||lost.length||unmatchedDelta||countErrorDelta)
-      changes.push({image:names[i],gained,lost,unmatchedDelta,countErrorDelta});
+    if(mixedPairs.length||gained.length||lost.length||unmatchedDelta||countErrorDelta)
+      changes.push({image:names[i],mixedPairs,gained,lost,unmatchedDelta,countErrorDelta});
   }
-  const noRegression=!(groups.all?.lost||addedUnmatched||countWorse);
-  return {before:a.totals,after:b.totals,groups,addedUnmatched,removedUnmatched,countImproved,countWorse,noRegression,changes};
+  const noRegression=!(addedMixedPairs||groups.all?.lost||addedUnmatched||countWorse);
+  return {before:a.totals,after:b.totals,groups,addedMixedPairs,addedUnmatched,removedUnmatched,countImproved,countWorse,noRegression,changes};
 }
 module.exports={compare};
 if(require.main===module) {

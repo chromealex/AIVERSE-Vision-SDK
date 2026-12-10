@@ -37,7 +37,26 @@ function decode(runs) {
   return {owner,masks};
 }
 
-function inspect(polygons,frame) {
+// Ambiguous reference pixels cannot establish that two parcels were merged.
+function mixedMasks(refs,masks,scores) {
+  const unique=new Int32Array(W*W);
+  refs.forEach((pixels,j)=>{
+    for(const k of pixels)unique[k]=unique[k]===0?j+1:-1;
+  });
+  const result=[];
+  masks.forEach((pixels,index)=>{
+    const counts=new Map();
+    for(const k of pixels){
+      const label=unique[k]-1;
+      if(label>=0)counts.set(label,(counts.get(label)||0)+1);
+    }
+    const labels=[...counts].filter(([,n])=>5*n>=pixels.size).sort(([a],[b])=>a-b);
+    if(labels.length>=2)result.push({index,area:pixels.size,matched:scores[index]>=.5,labels});
+  });
+  return result;
+}
+
+function inspect(polygons,frame,mixed) {
   assert.equal(frame.expected,polygons.length);
   const boxes=polygons.map(bounds), refs=polygons.map(raster);
   const {owner,masks}=decode(frame.runs);
@@ -45,6 +64,7 @@ function inspect(polygons,frame) {
   const scores=evaluate(refs,masks,hits);
   assert.deepEqual(scores,frame.mask,'Mask scores disagree with the reference polygons');
   assert.deepEqual(hits,frame.detected,'Outdated per-instance matches');
+  if(mixed)mixed.push(...mixedMasks(refs,masks,scores));
   const counts=refs.map(pixels => {
     const row=new Map();
     for (const p of pixels) if (owner[p]) row.set(owner[p],(row.get(owner[p])||0)+1);
@@ -74,7 +94,8 @@ function audit(names,polygons,report) {
   let predicted=0;
   const frames=report.frames.map((frame,i)=>{
     assert.equal(frame.image,names[i]);
-    const labels=inspect(polygons[i],frame);
+    const mixed=[];
+    const labels=inspect(polygons[i],frame,mixed);
     predicted+=frame.runs.length;
     for (const {size,near,outcome} of labels) {
       const spacing=near?'near':'isolated';
@@ -83,7 +104,7 @@ function audit(names,polygons,report) {
         g.expected++; g[outcome]++;
       }
     }
-    return {image:frame.image,labels};
+    return {image:frame.image,labels,mixed};
   });
   const matched=groups.all?.matched??0;
   const totals={expected:groups.all?.expected??0,predicted,matched,unmatched:predicted-matched};

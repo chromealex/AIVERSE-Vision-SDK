@@ -36,3 +36,29 @@ test('Pure gains pass and stale per-label results fail validation',()=>{
   next.frames[1].detected[0]=false;
   assert.throws(()=>compare(names,refs,prev,next),/Outdated/);
 });
+test('A mixed mask fails despite keeping its match, counts and label identity',()=>{
+  const base=report([0],[30]),next=report([0],[30]);
+  const frame=next.frames[0];
+  frame.runs[0]=[...run(0),6,5,310,2];
+  frame.mask[0]=25/32;
+  const r=compare(names,refs,base,next);
+  assert.deepEqual(r.before,r.after);
+  assert.equal(r.noRegression,false);
+  assert.equal(r.addedMixedPairs,1);
+  assert.deepEqual(r.changes[0].mixedPairs,[{labels:[0,1],added:1}]);
+  assert.equal(compare(names,refs,next,next).noRegression,true);
+  assert.equal(compare(names,refs,next,base).noRegression,true);
+});
+test('Only exclusive reference pixels count toward the inclusive 20 percent threshold',()=>{
+  function sample(width) {
+    return {frames:[{image:'a',expected:2,runs:[[0,width]],mask:[8/width],detected:[true,false]}],
+      summary:{mask:{expected:2,predicted:1,matched:1,unmatched:0}}};
+  }
+  const first=[0,0,8,0,8,1,0,1];
+  for(const left of [6,8]){
+    const labels=[[first,[left,0,10,0,10,1,left,1]]];
+    const r=compare(['a'],labels,sample(9),sample(10));
+    assert.equal(r.addedMixedPairs,1);
+  }
+  assert.equal(compare(['a'],[[first,[6,0,9,0,9,1,6,1]]],sample(8),sample(10)).addedMixedPairs,0);
+});
