@@ -12,7 +12,7 @@ section{padding:13px 15px}p,footer,section span{color:#adc3d6;line-height:1.55}f
 strong{color:#65ecd1}em{color:#ffd172;font-style:normal}a{color:#95d3ff}#pos{min-width:55px;text-align:center}
 @media(max-width:750px){main{grid-template-columns:1fr}body{padding:18px}nav{gap:7px}}
 </style>
-<small>AIVERSE　/　VISION SDK　 /　FILE-001</small>
+<small>AIVERSE　/　VISION SDK　 /　CLIP_NAME</small>
 <header><h1>Сортировка посылок</h1><div><strong>Совпало MATCHES</strong>　·　<em>Пропущено MISSES</em>　·　Лишних рамок EXTRA</div></header>
 <nav><button id="prev" aria-label="Назад">←</button><b id="pos"></b><button id="next" aria-label="Вперёд">→</button>
 <select id="filter"><option value="all">Все кадры</option><option value="miss">Есть пропуск</option><option value="extra">Лишняя рамка</option></select>
@@ -24,6 +24,7 @@ strong{color:#65ecd1}em{color:#ffd172;font-style:normal}a{color:#95d3ff}#pos{min
 <p>Проверены 12 кадров через равные интервалы. Каждая рамка учитывается один раз при IoU ≥ 0,50. Контуры и грани служат для просмотра. Ручной разметки масок нет. Номера действуют в пределах кадра.</p>
 <script>
 /*DRAW*/
+const [refWidth,refHeight]=/*RASTER*/;
 const data=/*DATA*/,el=id=>document.getElementById(id);
 let subset=data,n=0;
 const source=document.createElement('canvas');source.width=source.height=304;
@@ -37,7 +38,7 @@ function draw(){
  for(const c of [a,b])c.drawImage(source,0,0,912,684);
  r.gt.forEach(([x,y,w,h],j)=>{
   for(const [color,line] of [['#061522',5],[r.detected[j]?'#65ecd1':'#ffd172',2.8]]){
-   a.strokeStyle=color;a.lineWidth=line;a.strokeRect(x*912/360,y*684/270,w*912/360,h*684/270);
+   a.strokeStyle=color;a.lineWidth=line;a.strokeRect(x*912/refWidth,y*684/refHeight,w*912/refWidth,h*684/refHeight);
   }
  });
  const owner=new Uint16Array(304*304);

@@ -73,6 +73,33 @@ For local playback, pausing and tracing tests, download a clip from Wikimedia Co
 
 For forecast evaluation, import either `warehouse.csv` or `warehouse_staffed.csv` from the Simulation SDK examples. The history table compares the mean absolute error of completed two-minute forecasts against using the latest available count. Video playback and forecast evaluation use independent inputs.
 
+## Sorting equipment rejection in the offline preprocessor
+
+The default offline detector now checks already accepted boxes against 19 robot and 20 parcel feature examples. It pools nine samples inside each box from the existing fine feature map. Rejection requires cosine similarity of at least 0.75 to equipment and a margin of at least 0.17 over parcels. This is a per-frame appearance check without manually configured camera regions. The compact Studio panel still needs a newly generated video sidecar to use the result. Pass `--no-equipment` to audit_dual.py or video.py to replay the previous version. The older ablation switches also bypass this filter.
+
+| Box review at IoU ≥ 0.50 | Matches retained | Unmatched before → after | Exact counts before → after |
+| --- | ---: | ---: | ---: |
+| Grasp sequences | 41/42 | 3 → 0 | 8/12 → 11/12 |
+| Conveyor samples | 63/101 | 14 → 3 | 12/32 → 10/32 |
+| file-001.mp4 | 31/48 | 2 → 0 | 1/12 → 2/12 |
+| file-002.mp4 | 39/57 | 7 → 2 | 3/12 → 5/12 |
+
+No previously matched reference was lost. On four conveyor frames an extra box had offset an existing miss, while two other counts became exact. On the ten-second file-001 excerpt the filter removed 61 boxes in 57 of 300 frames. Inspection showed robot components. Preprocessing took 22.97 seconds on one Mac with Metal, excluding the separate annotated export. The 174 empty controls remained clear. The 292 Package-Seg box and mask reports were byte-identical to the previous run, including only 910/2,389 matched masks.
+
+The first eight frames in equipment-examples.json supply the bank. Four more check the examples. Each row lists equipment boxes followed by parcel boxes in 304-square xywh coordinates on held.mp4 frames 350 + 960 × i. The starting thresholds of 0.80 and 0.20 missed some equipment. The final settings were selected after inspecting development footage. The first three table rows overlap or informed development. The last row uses a different recording from the same setup with approximate boxes fixed before prediction. Occluded packages remain difficult, especially in piles. Similar-looking parcels on other rigs could be rejected. This evidence does not establish release readiness.
+
+To rebuild the bank in a fresh file and replay the extra recording, use the same paths and dependencies as below. The supplied bank is loaded from the model directory. Rebuilding in WORK does not replace it.
+
+```sh
+python3 "$MODEL/prepare_equipment.py" "$VIDEOS/Independent/held.mp4" "$WORK/dino.safetensors" "$WORK/equipment.pt"
+SOURCE=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["source"])' "$SDK/tests/belts/sorting-holdout.json")
+curl -fL "$SOURCE" -o "$WORK/file-002.mp4"
+python3 "$SDK/tests/belts/sorting-split.py" "$WORK/file-002.mp4" "$WORK/holdout" --holdout
+python3 "$MODEL/audit_dual.py" "$WORK/holdout" "$WORK/before.json" --backbone "$WORK/dino.safetensors" --no-equipment
+python3 "$MODEL/audit_dual.py" "$WORK/holdout" "$WORK/after.json" --backbone "$WORK/dino.safetensors"
+node "$SDK/tests/belts/sorting-review.cjs" "$WORK/holdout" "$WORK/after.json" "$WORK/holdout.html" --holdout
+```
+
 ## Additional parcel checks in the offline preprocessor
 
 In a frame with at least four accepted packages, two weaker detections can now support a neighbouring package when their corrected geometry agrees with both original boxes at IoU ≥ 0.80. At least one crop must have strong appearance evidence. Only previously trusted neighbours can seed a new detection. The extra box cannot exceed the largest accepted parcel area. The compact panel model is unchanged. For the comparison recipe below pass `--no-consensus` to the prior run to reproduce the original 0.5.20 preprocessor. Use fresh output paths for each run.
@@ -91,7 +118,7 @@ python3 "$SDK/tests/belts/grasp_audit.py" "$WORK/grasp-base.json"
 python3 "$SDK/tests/belts/grasp_audit.py" "$WORK/grasp-next.json" --baseline "$WORK/grasp-base.json"
 ```
 
-The audit recomputes one-to-one matches at box IoU ≥ 0.50. It fails on loss of any previously matched reference or an increase in unmatched boxes on any individual frame. A passing comparison permits existing errors. The first label in each frame marks the parcel being approached or held. It matched in all 12 frames. Overall, 41 of 42 visible parcel observations matched. The remaining parcel was partially hidden at the right edge of file-001.mp4 frame 1198. Three extra boxes outlined the robot on top.mp4 frames 1162 and 1180 and file-001.mp4 frame 1180. The comparison does not test mask quality or new cameras.
+The audit recomputes one-to-one matches at box IoU ≥ 0.50. It fails on loss of any previously matched reference or an increase in unmatched boxes on any individual frame. A passing comparison permits existing errors. The following baseline predates equipment rejection. The first label in each frame marks the parcel being approached or held. It matched in all 12 frames. Overall, 41 of 42 visible parcel observations matched. The remaining parcel was partially hidden at the right edge of file-001.mp4 frame 1198. Three extra boxes outlined the robot on top.mp4 frames 1162 and 1180 and file-001.mp4 frame 1180. The comparison does not test mask quality or new cameras.
 
 ### Reproduce the error analysis and video review
 
@@ -111,9 +138,9 @@ node "$SDK/tests/belts/external.cjs" "$VIDEOS/Independent" --export-304 "$WORK/c
 python3 "$MODEL/audit_dual.py" "$WORK/conveyor" "$WORK/conveyor.json" --backbone "$WORK/dino.safetensors"
 ```
 
-The reproducible export scales each sampled frame directly to 304×304 using FFmpeg. Both versions matched 63/101 foreground boxes with 14 unmatched and 12/32 exact counts. The older 65/101 report could not be reproduced bit for bit with this decode path. Sampled background cartons are outside the manual counting definition.
+The reproducible export scales each sampled frame directly to 304×304 using FFmpeg. Before equipment rejection, both versions matched 63/101 foreground boxes with 14 unmatched and 12/32 exact counts. The older 65/101 report could not be reproduced bit for bit with this decode path. Sampled background cartons are outside the manual counting definition.
 
-The additional [sorting recording](https://huggingface.co/datasets/puheliang/dual_arm_collaborative_express_parcel_sorting_20260525_all_merged/tree/f60bfb6f888988a319c54c65a9adf1b19ef2bfb1/videos/observation.images.top/chunk-000) uses the same camera setup. Twelve evenly spaced frames were annotated before inference. The 48 approximate visible boxes include partly obscured parcels. Both versions matched 31, missed 17 and produced two unmatched boxes. Only one count was exact. One false detection covers the gripper at frame 1180. The HTML shows masks and estimated faces for visual review. Only boxes have manual labels. Numbers reset each frame.
+The additional [sorting recording](https://huggingface.co/datasets/puheliang/dual_arm_collaborative_express_parcel_sorting_20260525_all_merged/tree/f60bfb6f888988a319c54c65a9adf1b19ef2bfb1/videos/observation.images.top/chunk-000) uses the same camera setup. Twelve evenly spaced frames were annotated before inference. The 48 approximate visible boxes include partly obscured parcels. Before equipment rejection, both versions matched 31, missed 17 and produced two unmatched boxes. Only one count was exact. One false detection covers the gripper at frame 1180. The HTML shows masks and estimated faces for visual review. Only boxes have manual labels. Numbers reset each frame.
 
 ```sh
 SOURCE=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["source"])' "$SDK/tests/belts/sorting-reference.json")

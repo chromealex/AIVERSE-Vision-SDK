@@ -1,6 +1,7 @@
 """Cross-check full-frame parcel proposals at two patch resolutions."""
 from pathlib import Path
 from extract import Frozen
+from equipment import EquipmentFilter
 from head import torch, parcel_head
 from score import candidates
 from refiner import ParcelRefiner
@@ -50,7 +51,8 @@ def select_refined(proposals, refined):
 
 
 class DualDetector:
-    def __init__(self, backbone, device, refine=True, neighbours=True, geometry=True):
+    def __init__(self, backbone, device, refine=True, neighbours=True, geometry=True, equipment=True):
+        self.equipment = EquipmentFilter() if equipment and geometry and neighbours and refine else None
         self.geometry = geometry
         self.neighbours = neighbours and refine
         self.refiner = ParcelRefiner(device) if refine else None
@@ -92,4 +94,8 @@ class DualDetector:
                     checked = self.refiner(features, rows)
                     for i, split, raw, verified in zip(active, splits, rows, checked):
                         result[i] = recover(result[i], split, raw, verified, geometry=self.geometry)
+            if self.equipment is not None:
+                filtered = self.equipment(features, [result[i] for i in active])
+                for i, row in zip(active, filtered, strict=True):
+                    result[i] = row
         return result

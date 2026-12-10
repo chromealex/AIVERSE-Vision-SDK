@@ -34,12 +34,13 @@ def sample(video, ref):
     return rgb, labels, ids
 
 
-def decode(video, output, second=None):
+def decode(video, output, second=None, holdout=False):
     if second is None:
-        ref = json.loads(Path(__file__).with_name('sorting-reference.json').read_text())
+        manifest = 'sorting-holdout.json' if holdout else 'sorting-reference.json'
+        ref = json.loads(Path(__file__).with_name(manifest).read_text())
         if list(map(int, ref['frames'])) != [(2*i+1)*ref['frameCount']//24 for i in range(12)]:
             raise ValueError('Unexpected frame sample')
-        inputs = [(video, dict(ref, file='file-001.mp4'))]
+        inputs = [(video, dict(ref, file=Path(ref['source']).name))]
     else:
         clips = json.loads(Path(__file__).with_name('grasp-reference.json').read_text())['clips']
         inputs = [(path, dict(clip, raster=[304, 304]))
@@ -61,7 +62,9 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('video', type=Path)
     parser.add_argument('output', type=Path)
-    parser.add_argument('--grasp-second', type=Path,
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--holdout', action='store_true', help='Use file-002.mp4')
+    mode.add_argument('--grasp-second', type=Path,
                         help='Use the grasp regression with top.mp4 as video and file-001.mp4 here')
     args = parser.parse_args()
-    decode(args.video, args.output, args.grasp_second)
+    decode(args.video, args.output, args.grasp_second, args.holdout)
