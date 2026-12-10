@@ -95,3 +95,15 @@ class ReadinessChecks(TestCase):
                          {'2':3, '3':9, '4':3})
         self.assertEqual(report['total']['groupComplete'], 15)
         self.assertFalse(report['checks']['emptyControl'])
+
+class MirrorModeChecks(TestCase):
+    def test_consistent_mode(self):
+        rows=sample()
+        self.assertFalse(audit(rows.values())['mirror_check'])
+        for row in rows.values():
+            row['mirror_check']=True
+        self.assertTrue(audit(rows.values())['mirror_check'])
+        for value in (False, 1, None):
+            rows['shop',1]['mirror_check']=value
+            with self.assertRaises(ValueError):
+                audit(rows.values())

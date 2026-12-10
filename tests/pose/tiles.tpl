@@ -43,7 +43,7 @@ for(const [k,[label,info]] of Object.entries(labels))btn($('nav'),label,()=>{
  $('#points').textContent=item.points?'Суставы в допуске — '+item.hits_before+' → '+item.hits_after+' из '+item.points+'.':'';
  const device=item.provider==='coreml'?'Core ML + CPU':'CPU';
  $('#export').textContent=device+(m.exportFps?' · Обработка с записью видео и кадров для проверки — '+m.exportFps.toFixed(2)+' кадра/с.':'');
- $('#speed').textContent=(item.verify_moderate?'Дополнительная проверка включена. ':'')+'Сторона фрагмента — '+Math.round(item.fraction*100)+'% длинной стороны кадра. Расчёт — '+item.base_fps+' → '+item.experiment_fps+' кадра/с. С отрисовкой — '+item.including_render_fps+' кадра/с.';
+ $('#speed').textContent=(item.mirror_check?'Повторная проверка на зеркальных фрагментах. ':'')+(item.verify_moderate?'Дополнительная проверка включена. ':'')+'Сторона фрагмента — '+Math.round(item.fraction*100)+'% длинной стороны кадра. Расчёт — '+item.base_fps+' → '+item.experiment_fps+' кадра/с. С отрисовкой — '+item.including_render_fps+' кадра/с.';
  const box=$('#frames');box.replaceChildren();
  for(const x of rows){
   btn(box,'Кадр '+x.i,()=>{

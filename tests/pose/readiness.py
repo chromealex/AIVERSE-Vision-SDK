@@ -24,6 +24,7 @@ def audit(rows):
     seen = set()
     scales = set()
     verification = set()
+    mirror_modes = set()
     providers = set()
     per_clip = {}
     group_sizes = {}
@@ -41,6 +42,10 @@ def audit(rows):
         if type(mode) is not bool:
             raise ValueError('Invalid verification mode')
         verification.add(mode)
+        mirror = row.get('mirror_check', False)
+        if type(mirror) is not bool:
+            raise ValueError('Invalid mirror mode')
+        mirror_modes.add(mirror)
         metrics = per_clip.setdefault(k, dict(frames=0, figures=0, matched=0, missed=0,
             unverified=0, falseOnEmpty=0, falseFrames=0, joints=0, hits=0, strict=0,
             missing=0, outside=0, ms=0, groupFrames=0, groupComplete=0,
@@ -88,6 +93,8 @@ def audit(rows):
             for field, value in zip(('joints','hits','strict','missing','outside'),
                                     (points[key],hits,strict,missing,outside)):
                 metrics[field] += value
+    if len(mirror_modes) != 1:
+        raise ValueError('Mixed or missing mirror modes')
     if len(providers) != 1:
         raise ValueError('Mixed or missing execution providers')
     if seen != expected or len(verification) != 1 or len(scales) != 1 or not scales <= {.25, .40}:
@@ -103,7 +110,7 @@ def audit(rows):
                   jointAccuracy=all(m['pck10'] >= .90 for m in per_clip.values() if m['joints']),
                   emptyControl=total['falseFrames'] == 0,
                   renderAtPlaybackRate=all(m['renderedFps'] >= 12 for m in per_clip.values()))
-    return dict(groupSizes=group_sizes, provider=providers.pop(), fraction=scales.pop(), verify_moderate=verification.pop(), clips=per_clip, total=total, checks=checks,
+    return dict(mirror_check=mirror_modes.pop(), groupSizes=group_sizes, provider=providers.pop(), fraction=scales.pop(), verify_moderate=verification.pop(), clips=per_clip, total=total, checks=checks,
                 passedSampleChecks=all(checks.values()), precision=None,
                 limitations=['Partial figure labels', 'Familiar clips', 'Decode and encode excluded'])
 

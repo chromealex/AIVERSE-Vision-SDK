@@ -75,7 +75,7 @@ def review(image, row, poses, path):
     output.save(path, quality=94)
 
 
-def run(root, coreml, previews=None):
+def run(root, coreml, previews=None, mirror_check=False):
     import tile_review as model
     model.root = root
     model.initialize(verify_moderate=True, coreml=coreml)
@@ -86,13 +86,13 @@ def run(root, coreml, previews=None):
     for row in rows:
         image = still(root, row)
         _, base = model.infer(image)
-        poses, _ = model.expanded(image, base, .25)
+        poses, _ = model.expanded(image, base, .25, mirror_check=mirror_check)
         name = row['clip'] + ('-frame-' + str(row['frame']) if 'frame' in row
                              else '-second-' + str(row['second']))
         frames[name] = classify(row['people'], row['uncertain'], poses)
         if previews:
             review(image, row, poses, previews / (name + '.jpg'))
-    return dict(provider='coreml' if coreml else 'cpu', frames=frames,
+    return dict(mirror_check=mirror_check, provider='coreml' if coreml else 'cpu', frames=frames,
                 groups={group: aggregate([v for k, v in frames.items() if k.startswith(group)])
                         for group in ('shop', 'dock')}, total=aggregate(list(frames.values())))
 
@@ -102,8 +102,9 @@ if __name__ == '__main__':
     parser.add_argument('root', type=Path)
     parser.add_argument('output', type=Path)
     parser.add_argument('--coreml', action='store_true')
+    parser.add_argument('--mirror-check', action='store_true')
     parser.add_argument('--previews', type=Path)
     args = parser.parse_args()
-    result = run(args.root, args.coreml, args.previews)
+    result = run(args.root, args.coreml, args.previews, args.mirror_check)
     args.output.write_text(json.dumps(result, indent=2, allow_nan=False)+'\n')
     print(result['groups'])

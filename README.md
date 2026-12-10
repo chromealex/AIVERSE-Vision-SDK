@@ -268,6 +268,12 @@ node "$SDK/tests/belts/mask-audit.cjs" test boxes.json masks.json --cached
 
 For retraining, first decode train and val using dense-data.py into a folder named vision-dense. Generate vision511/neg.rgb using cluster-controls.cjs in train mode. Run extract.py on vision-dense/train.rgb, vision-dense/val.rgb and vision511/neg.rgb in that order. Then run `python3 "$MODEL/train.py" "$ARCHIVE" . vision511-neg.f16` in the scratch directory. The resulting head.pt stays there. The inference script always uses its adjacent bundled head. Training may vary by hardware.
 
+## Mirror verification for anonymized pose samples
+
+The optional `--mirror-check` pass in [the offline replay guide](tests/pose/README.txt) rechecks rejected tile poses against their mirrored image. It preserves accepted skeletons and requires one-to-one agreement on at least five joints. On the familiar five clips the figure score rose from 22/45 to 26/45 and complete groups from 5/15 to 6/15. Joint accuracy stayed at 54/57. The second dock still scored 1/12. All 18 empty frames remained clear. On nine additional development stills the result was 18/27 with one uncertain prediction, no background poses and no duplicates. These stills informed the choice of settings.
+
+The stabilized Core ML run processed 5.48 fps with drawing and 4.91 fps including export. No badge moved over 8 pixels across 233 comparable slot pairs. Pose counts changed 30 times, and the second dock had no consecutive occupied slots. The sample checks still fail for recall, per-scene joint accuracy and speed.
+
 ## Optional Core ML pose replay on macOS
 
 Add `--coreml` to the verified `tile_review.py --fraction .25 --verify-moderate` run described in [the replay guide](tests/pose/README.txt). Use a fresh output directory. CPU remains the default. The verifier and unsupported operations run on CPU. Requesting Core ML requires an ONNX Runtime build with that provider.
