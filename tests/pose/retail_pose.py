@@ -92,11 +92,21 @@ class RetailPose:
                     output.append((confidence,points))
         return output
 
-    def supplement(self, image, original):
+    def grid_candidates(self, image):
+        """Scan the whole frame in overlapping tiles at twice the linear scale or more."""
+        from tile_review import candidate_tiles
+        width,height = image.size
+        side = min(width,height,max(1,round(max(image.size)*.25)))
+        for x,y,tile in candidate_tiles(image,side):
+            for confidence,pose in self.estimate(tile):
+                yield confidence,{j:(a+x,b+y) for j,(a,b) in pose.items()}
+
+    def supplement(self, image, original, *, grid=False):
         """Keep all accepted skeletons and avoid adding partial duplicates."""
         from tile_review import same, nested
         result = list(original)
-        for _, pose in sorted(self.estimate(image), key=lambda row: -row[0]):
+        candidates = self.grid_candidates(image) if grid else self.estimate(image)
+        for _, pose in sorted(candidates, key=lambda row: -row[0]):
             if not any(same(pose, q) or nested(pose, q) or nested(q, pose) for q in result):
                 result.append(pose)
         return result

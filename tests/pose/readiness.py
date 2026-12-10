@@ -45,6 +45,7 @@ def audit(rows):
     parallel_modes = set()
     small_modes = set()
     confirmation_modes = set()
+    grid_modes = set()
     fast_modes = set()
     batch_modes = set()
     providers = set()
@@ -86,13 +87,18 @@ def audit(rows):
         mirror_modes.add(mirror)
         metrics = per_clip.setdefault(k, dict(frames=0, figures=0, matched=0, missed=0,
             unverified=0, falseOnEmpty=0, falseFrames=0, joints=0, hits=0, strict=0,
-            missing=0, outside=0, ms=0, groupFrames=0, groupComplete=0,
+            priorMatched=0, missing=0, outside=0, ms=0, groupFrames=0, groupComplete=0,
             groupPartial=0, groupNone=0))
         metrics['frames'] += 1
         n = count(row['after'])
         confirmation_modes.add('confirmed' in row)
         if 'confirmed' in row and (not small or count(row['confirmed']) > n):
             raise ValueError('Invalid adjacent confirmation count')
+        grid_modes.add('grid_added' in row)
+        added = count(row.get('grid_added',0))
+        if 'grid_added' in row and ('confirmed' not in row or added + row['confirmed'] > n):
+            raise ValueError('Invalid grid supplement count')
+        metrics['gridAdded'] = metrics.get('gridAdded',0) + added
         metrics['confirmed'] = metrics.get('confirmed', 0) + row.get('confirmed', 0)
         for field in ('total_ms', 'render_ms'):
             t = row[field]
@@ -102,10 +108,17 @@ def audit(rows):
         manual = boxes[k].get(str(i))
         if (manual is not None) != ('reference' in row):
             raise ValueError(f'Wrong figure annotation coverage for {key}')
+        if ('prior_matches' in row) != (manual is not None and 'grid_added' in row):
+            raise ValueError('Invalid prior figure coverage')
         if manual is not None:
             hits = count(row['tile_matches'])
             if count(row['reference']) != len(manual) or hits > min(n, len(manual)):
                 raise ValueError(f'Invalid figure counts for {key}')
+            if 'prior_matches' in row:
+                prior = count(row['prior_matches'])
+                if prior > min(n-added,len(manual)) or hits > prior + added:
+                    raise ValueError('Invalid prior figure matches')
+                metrics['priorMatched'] += prior
             metrics['figures'] += len(manual)
             metrics['matched'] += hits
             metrics['missed'] += len(manual) - hits
@@ -137,6 +150,8 @@ def audit(rows):
                 metrics[field] += value
     if len(mirror_modes) != 1:
         raise ValueError('Mixed or missing mirror modes')
+    if len(grid_modes) != 1:
+        raise ValueError('Mixed grid supplement modes')
     if len(confirmation_modes) != 1:
         raise ValueError('Mixed adjacent confirmation modes')
     if len(small_modes) != 1:
@@ -165,7 +180,7 @@ def audit(rows):
                   jointAccuracy=all(m['pck10'] >= .90 for m in per_clip.values() if m['joints']),
                   emptyControl=total['falseFrames'] == 0,
                   renderAtPlaybackRate=all(m['renderedFps'] >= 12 for m in per_clip.values()))
-    return dict(confirm_nearby=confirmation_modes.pop(), fast_batches=fast_modes.pop(), small_poses=small_modes.pop(), batch_tiles=batch_modes.pop(), parallel_tiles=parallel_modes.pop(), mirror_check=mirror_modes.pop(), groupSizes=group_sizes, provider=providers.pop(), fraction=scales.pop(), verify_moderate=verification.pop(), clips=per_clip, total=total, checks=checks,
+    return dict(retail_grid=grid_modes.pop(), confirm_nearby=confirmation_modes.pop(), fast_batches=fast_modes.pop(), small_poses=small_modes.pop(), batch_tiles=batch_modes.pop(), parallel_tiles=parallel_modes.pop(), mirror_check=mirror_modes.pop(), groupSizes=group_sizes, provider=providers.pop(), fraction=scales.pop(), verify_moderate=verification.pop(), clips=per_clip, total=total, checks=checks,
                 passedSampleChecks=all(checks.values()), precision=None,
                 limitations=['Partial figure labels', 'Familiar clips', 'Decode and encode excluded'])
 

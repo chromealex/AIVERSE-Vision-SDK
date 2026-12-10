@@ -175,7 +175,7 @@ def confirm_nearby(current, candidates, previous, following):
     return result
 
 
-def confirmed_frames(stream):
+def confirmed_frames(stream, supplement=None):
     """One frame of lookahead within a single clip, without feedback."""
     previous = []
     pending = None
@@ -184,8 +184,14 @@ def confirmed_frames(stream):
             image, rows, manual, report, candidates, original = pending
             start = time.perf_counter()
             result = confirm_nearby(original, candidates, previous, frame[-1] if frame else [])
+            if supplement is not None:
+                before = result
+                result = supplement.supplement(image, before, grid=True)
+                report['grid_added'] = len(result)-len(before)
+                if manual is not None:
+                    report['prior_matches'] = counts(before, manual)
             report['total_ms'] = round(report['total_ms'] + 1000*(time.perf_counter()-start), 2)
-            report['confirmed'] = len(result) - len(original)
+            report['confirmed'] = len(result) - len(original) - report.get('grid_added', 0)
             report['after'] = len(result)
             if manual is not None:
                 report['tile_matches'] = counts(result, manual)
@@ -218,7 +224,7 @@ def export_frames(stream, write, overlap):
             pending.result()
 
 
-def run(key,out,log,fraction=.40,verify_moderate=False,coreml=False,pool=None,steady=False,mirror_check=False,parallel_tiles=False,small_poses=False,fast_batches=False,confirm=False,overlap_export=False):
+def run(key,out,log,fraction=.40,verify_moderate=False,coreml=False,pool=None,steady=False,mirror_check=False,parallel_tiles=False,small_poses=False,fast_batches=False,confirm=False,overlap_export=False,supplement=None):
     w,h=(854,480) if key=='new' else ((1280,720) if key.startswith('dock') else (720,1280))
     p=subprocess.Popen(['ffmpeg','-nostdin','-loglevel','error','-i',str(root/'Runtime'/(key+'.mp4')),'-f','rawvideo','-pix_fmt','rgb24','-'],stdout=subprocess.PIPE)
     encoder=subprocess.Popen(['ffmpeg','-nostdin','-loglevel','error','-f','rawvideo','-s',f'{w}x{h}','-pix_fmt','rgb24','-r','12','-i','-','-c:v','libx264','-preset','veryfast','-crf','15','-pix_fmt','yuv420p','-movflags','+faststart','-y',str(out/(key+'.mp4'))],stdin=subprocess.PIPE)
@@ -259,7 +265,7 @@ def run(key,out,log,fraction=.40,verify_moderate=False,coreml=False,pool=None,st
     captions = Captions()
     layout=[]
     measurement = Stability() if steady else None
-    raw_frames = confirmed_frames(frames()) if confirm else frames()
+    raw_frames = confirmed_frames(frames(), supplement) if confirm else frames()
     stream = display_window(raw_frames) if steady else ((f,None,None,None) for f in raw_frames)
     def write(frame):
         (im, rows, manual, report, tiled), prev, current, following = frame
@@ -333,7 +339,10 @@ if __name__=='__main__':
                         help='Render and encode one frame while evaluating the next')
     parser.add_argument('--confirm-nearby',action='store_true',
                         help='Confirm weak current poses using adjacent frames of this clip')
+    parser.add_argument('--retail-detector',type=Path,help='Optional overlapping full-image tiles on the five fixed evaluation clips')
     args=parser.parse_args()
+    if args.retail_detector and not args.confirm_nearby:
+        parser.error('--retail-detector requires --confirm-nearby')
     if args.confirm_nearby and not args.small_poses:
         parser.error('--confirm-nearby requires --small-poses')
     if args.fast_batches and not args.batch_tiles:
@@ -347,6 +356,10 @@ if __name__=='__main__':
     if src==out or src in out.parents:parser.error('Use a folder outside the source tree')
     started=time.perf_counter()
     initialize(args.verify_moderate,args.coreml,args.batch_tiles,args.small_poses,args.fast_batches)
+    supplement=None
+    if args.retail_detector:
+        from retail_pose import RetailPose
+        supplement=RetailPose(root,args.retail_detector,args.coreml)
     ready=time.perf_counter()
     elapsed={}
     overlays={}
@@ -355,7 +368,7 @@ if __name__=='__main__':
     with pool_context as pool, (out/"frames.jsonl").open("w") as log:
         for key in ["dock-1","dock-2","new","empty","shop"]:
             tick=time.perf_counter()
-            overlays[key]=run(key,out,log,args.fraction,args.verify_moderate,args.coreml,pool,args.steady_overlay,args.mirror_check,args.parallel_tiles,args.small_poses,args.fast_batches,args.confirm_nearby,args.overlap_export)
+            overlays[key]=run(key,out,log,args.fraction,args.verify_moderate,args.coreml,pool,args.steady_overlay,args.mirror_check,args.parallel_tiles,args.small_poses,args.fast_batches,args.confirm_nearby,args.overlap_export,supplement)
             elapsed[key]=time.perf_counter()-tick
             print("Finished",key,flush=True)
     timing=dict(overlap_export=args.overlap_export,startup=ready-started, clips=elapsed, wall=time.perf_counter()-started)
