@@ -53,3 +53,7 @@ Run npm ci, npm run build and npm run model to regenerate the offline HTML and t
 ### Lighting
 
 The WebGL viewer uses a directional shadow map, environment lighting, Three.js SAOPass with bilateral blur, and a separate mirrored camera for the polished floor. Both SAO and Floor reflections default to on. The viewer redraws on demand. These renderer effects are not baked into the portable GLB. The native AIVERSE renderer is unchanged.
+
+### Warehouse materials and daylight
+
+Floor detail brings the camera down to the concrete surface. World-space abrasion, fine cuts, wheel wear and aggregate vary the color, roughness and normal of the floor. The light source and the actual openings in the wall and door geometry determine daylight. Sun angle rotates the light and Close shutters turns the glazed openings opaque for comparison. No window pattern or fixed contact shadows are painted onto the floor. The GLB contains the detailed geometry and base materials. The procedural finishes, SAO, shadows and reflected camera run in the interactive viewer.

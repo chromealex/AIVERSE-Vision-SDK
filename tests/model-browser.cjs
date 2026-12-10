@@ -20,13 +20,13 @@ const assert=require('node:assert/strict');
   await f.locator('#tour3').click();
   await f.locator('#showroom canvas').waitFor();
   const views=new Set();
-  for(const id of ['home3','down3','close3']){
+  for(const id of ['home3','down3','floor3','close3']){
    await f.locator('#'+id).click();
    await f.locator('canvas').first().evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true)))));
    const size=await f.locator('#showroom canvas').evaluate(c=>c.toDataURL().length);
    assert.ok(size>20000);views.add(size);
   }
-  assert.equal(views.size,3);
+  assert.equal(views.size,4);
   const capture=()=>f.locator('#showroom canvas').evaluate(async c=>{
     await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())));
     return c.toDataURL().length;
@@ -41,6 +41,15 @@ const assert=require('node:assert/strict');
     await control.check();
     assert.equal(await capture(),base,name+' must restore the rendered view');
   }
+  await f.locator('#home3').click();
+  const open=await capture();
+  await f.locator('#shutters3').check();
+  assert.notEqual(await capture(),open);
+  await f.locator('#shutters3').uncheck();
+  assert.equal(await capture(),open);
+  await f.locator('#sun3').evaluate(n=>{n.value=23;n.dispatchEvent(new Event('input'))});
+  assert.notEqual(await capture(),open);
+  console.log('Solar bearing and closing the glazed openings changed the rendered view');
   console.log('SAO and planar reflections independently changed and restored the aisle view');
   await f.locator('#closeTour').click();
   await f.locator('#demo').waitFor();
