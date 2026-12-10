@@ -344,6 +344,26 @@ python3 "$SDK/tests/belts/grasp_audit.py" "$WORK/grasp-next.json" --baseline "$W
 
 The audit recomputes one-to-one matches at box IoU ≥ 0.50. It fails on loss of any previously matched reference or an increase in unmatched boxes on any individual frame. A passing comparison permits existing errors. The following baseline predates equipment rejection. The first label in each frame marks the parcel being approached or held. It matched in all 12 frames. Overall, 41 of 42 visible parcel observations matched. The remaining parcel was partially hidden at the right edge of file-001.mp4 frame 1198. Three extra boxes outlined the robot on top.mp4 frames 1162 and 1180 and file-001.mp4 frame 1180. The comparison does not test mask quality or new cameras.
 
+### Compact detector proposal audit
+
+Run `node tests/belts/parcel-proposals.cjs "$P"` after decoding Package-Seg with both `package-seg.py` and `mask-data.py`. Use the same directory and split for both commands. The audit uses the panel's four views, exclusive pixel ownership and one-to-one mask IoU ≥ 0.50. Only the production row measures automatic recognition.
+
+| Input to the mask model | Development (147 images) | Familiar test (292 images) |
+| --- | ---: | ---: |
+| Production detections | 154 / 1,538 | 227 / 2,389 |
+| Label-assisted choice among raw proposals | 775 / 1,538 | 1,136 / 2,389 |
+| Exact floating-point annotation bounds | 1,516 / 1,538 | 2,122 / 2,389 |
+
+The second run selects the highest positive box IoU per label from the captured proposals and reuses a shared proposal only once. The last run supplies unrounded bounds, unlike the rounded crops in `parcel-diagnostics.py`. Both runs intentionally use labels after detection. Neither is an accuracy estimate or a strict upper bound. Replacing the whole set of crops also changes pixel competition.
+
+Each label belongs to the first successful column below. Border means less than two pixels from an edge. Small interior parcels have a shorter side below 24 pixels.
+
+| Familiar test region | Production | Recovered by selection | Recovered only by exact bounds | Still missed |
+| --- | ---: | ---: | ---: | ---: |
+| border | 3 | 99 | 391 | 113 |
+| smallInterior | 36 | 207 | 359 | 37 |
+| otherInterior | 188 | 610 | 246 | 100 |
+
 ### Reproduce the error analysis and video review
 
 Use the decoded test split, backbone, SDK, MODEL, WORK and VIDEOS paths from the instructions below. The diagnostic reruns segmentation on manual boxes in a temporary directory. It only returns grouped counts and never sends reference boxes to the detector. It assigns boxes within two pixels of the 304×304 boundary to the border group first. Remaining boxes with a shorter side below 24 pixels are small. The other boxes form the third group.
