@@ -72,3 +72,20 @@ For local playback, pausing and tracing tests, download a clip from Wikimedia Co
 - [SLAM labeling machine, 480p](https://commons.wikimedia.org/wiki/File:SLAM_machine_in_BRS2_Amazon_fulfilment_centre_in_Swindon_01.webm)
 
 For forecast evaluation, import either `warehouse.csv` or `warehouse_staffed.csv` from the Simulation SDK examples. The history table compares the mean absolute error of completed two-minute forecasts against using the latest available count. Video playback and forecast evaluation use independent inputs.
+
+## Conveyor demo (0.4.1)
+
+Open **Parcel counter** in warehouse.html in current desktop Chrome. Select the matching BRS2 camera, then open a local clip. The names SLAM.webm, SICK.webm and Fanuc.webm select the corresponding profile automatically. Choose the profile before opening a file with a different name. The live overlay is computed from camera-specific belt regions and packaging colors on each displayed frame. Labels refer to the entry, work area and exit. They cannot establish a successful scan or a completed sort.
+
+The counter reports visible parcels in the calibrated portion of the current frame. It does not accumulate unique items or supply the aisle occupancy forecast. Changing viewpoints, glare, overlapping mailers, red work lights and narrow parcels can cause incorrect counts. Use the three sources above with their original framing.
+
+For an offline demonstration with the three clips embedded, place the original samples in a directory under the short names above. Create a smaller Fanuc playback copy and build the local demo with the following commands.
+
+```sh
+ffmpeg -i samples/Fanuc.webm -vf scale=960:540 -c:v libx264 -preset veryfast -crf 20 -an -movflags +faststart samples/Fanuc.mp4
+python3 parcel_demo.py samples samples/Fanuc.mp4
+node tests/parcels-browser.cjs samples
+node tests/check-belts.cjs samples
+```
+
+The Chrome test exercises playback, seeking, toggling overlays and local imports. The FFmpeg comparison processes 3,079 original frames. Manual counts matched on 11 of 12 calibration frames and 7 of 12 additional frames from the same clips. Across these 24 frames, the mean absolute count error was 0.375 parcels. Matching counts do not verify box placement. The sample is too small to estimate production accuracy.

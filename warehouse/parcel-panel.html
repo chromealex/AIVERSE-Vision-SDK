@@ -1,0 +1,23 @@
+<section id="parcelLab" lang="ru">
+<style>
+#parcelLab{background:#101b28;color:#ecf3fa;padding:clamp(10px,2vw,22px);border:1px solid #293d51;border-radius:16px;margin:15px auto;max-width:1120px;font:15px system-ui}
+#parcelLab *{box-sizing:border-box}#parcelLab .bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#parcelLab h2{margin:4px 0 12px;font-size:clamp(19px,3vw,28px)}#parcelLab small{color:#9eafbf}
+#parcelLab button,#parcelLab select,#parcelLab .load{font:inherit;background:#203246;border:1px solid #3b5064;color:#edf4fc;padding:8px 13px;border-radius:8px;cursor:pointer}
+#parcelLab button:disabled{opacity:.55}#parcelLab #beltPlay{background:#71e5cb;color:#0c2431;font-weight:650}
+#parcelLab canvas{display:block;width:100%;margin:14px 0;border-radius:10px;background:#08121b}
+#parcelLab input[type=range]{width:100px;flex:1;accent-color:#71e5cb}#parcelLab p{color:#afc2d5;margin:10px 0 0;font-size:13px}
+#parcelLab output{font-variant-numeric:tabular-nums}#parcelLab a{color:#8ad6ff}
+</style>
+<small>AIVERSE &nbsp; / &nbsp; VISION SDK &nbsp; · &nbsp; BRS2</small>
+<h2>Посылки на конвейере</h2>
+<div class="bar"><select id="beltCamera" aria-label="Камера"><option value="SLAM">SLAM · маркировка</option><option value="SICK">SICK · измерение</option><option value="Fanuc">Fanuc · сортировка</option></select>
+<label class="load">Открыть видео<input hidden type="file" id="beltFile" accept="video/*"></label>
+<output style="margin-left:auto" id="beltCount">В зоне —</output></div>
+<video id="beltVideo" muted playsinline hidden></video>
+<canvas id="beltScreen" width="1350" height="760" aria-label="Кадр с рамками посылок"></canvas>
+<div class="bar"><button id="beltPlay" disabled>Пуск</button><input id="beltSeek" type="range" min="0" max="1" value="0" step=".01" disabled aria-label="Позиция видео"><output id="beltTime">0:00</output><select id="beltSpeed" aria-label="Скорость"><option value=".25">¼×</option><option value=".5">½×</option><option selected value="1">1×</option></select><label><input id="beltOverlay" type="checkbox" checked style="width:auto"> Рамки</label></div>
+<p id="beltMessage" role="status">Выберите запись с соответствующей камеры. Видео обрабатывается локально.</p>
+<p>Счётчик показывает посылки в видимой части рабочей зоны на текущем кадре. Цвет обозначает участок ленты. Соседние упаковки могут сливаться, а блики — давать лишние рамки.</p>
+<p>Видео BRS2 · Marc Auledas Noguera · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> · <a id="beltSource" target="_blank" rel="noopener">Оригинал на Wikimedia Commons</a></p>
+</section>

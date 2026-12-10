@@ -15,7 +15,8 @@ def build():
     page = read('warehouse/page.html').replace('</style>', read('warehouse/space.css')+'</style>')
     page = page.replace('<button id="switch">','<button id="space">3D layout</button><button id="switch">')
     page = page.replace('<div id="demo">',read('warehouse/space.html')+'<div id="demo">')
-    view += '\n'+read('warehouse/space.js')
+    page=page.replace('<div id="demo">','<div id="demo"><details><summary>Parcel counter · Подсчёт посылок</summary>'+read('warehouse/parcel-panel.html')+'</details>')
+    view += '\n'+read('warehouse/space.js')+'\n'+read('warehouse/parcels.js')+'\n'+read('warehouse/parcel-panel.js')
     js=subprocess.check_output([str(root/'node_modules/.bin/esbuild'),'warehouse/viewer.mjs','--bundle','--minify','--format=iife','--legal-comments=none'],cwd=root,text=True)
     for name in ('diff','nor_gl','rough'):
         data = (root/'warehouse/textures'/f'{name}.webp').read_bytes()

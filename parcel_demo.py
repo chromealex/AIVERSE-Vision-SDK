@@ -1,0 +1,15 @@
+"""Bundle the three locally licensed sample videos for an offline review."""
+from pathlib import Path
+import base64, json, sys
+root=Path(__file__).resolve().parent
+def read(name): return (root/'warehouse'/name).read_text()
+def build(folder,fanuc):
+    media={}
+    for camera in ['SLAM','SICK','Fanuc']:
+        path=fanuc if camera=='Fanuc' else folder/(camera+'.webm')
+        media[camera]='data:video/'+path.suffix[1:]+';base64,'+base64.b64encode(path.read_bytes()).decode()
+    script=read('parcels.js')+'\n'+read('parcel-panel.js').replace('/*parcelMedia*/{}',json.dumps(media))
+    return '<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AIVERSE · Посылки на конвейере</title><body style="background:#07101b">'+read('parcel-panel.html')+'<script>'+script+'</script></body></html>'
+if __name__=='__main__':
+    folder=Path(sys.argv[1])
+    (folder/'Parcel-Demo.html').write_text(build(folder,Path(sys.argv[2])))
