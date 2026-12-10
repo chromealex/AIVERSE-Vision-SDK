@@ -34,11 +34,13 @@ def sample(video, ref):
     return rgb, labels, ids
 
 
-def decode(video, output, second=None, holdout=False):
+def decode(video, output, second=None, holdout=False, extra=False):
     if second is None:
-        manifest = 'sorting-holdout.json' if holdout else 'sorting-reference.json'
+        manifest = 'sorting-extra.json' if extra else 'sorting-holdout.json' if holdout else 'sorting-reference.json'
         ref = json.loads(Path(__file__).with_name(manifest).read_text())
-        if list(map(int, ref['frames'])) != [(2*i+1)*ref['frameCount']//24 for i in range(12)]:
+        expected = ([1800+3600*i for i in range(6)] if extra else
+                    [(2*i+1)*ref['frameCount']//24 for i in range(12)])
+        if list(map(int, ref['frames'])) != expected:
             raise ValueError('Unexpected frame sample')
         inputs = [(video, dict(ref, file=Path(ref['source']).name))]
     else:
@@ -63,8 +65,9 @@ if __name__ == '__main__':
     parser.add_argument('video', type=Path)
     parser.add_argument('output', type=Path)
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--extra', action='store_true', help='Six additional file-002 timestamps')
     mode.add_argument('--holdout', action='store_true', help='Use file-002.mp4')
     mode.add_argument('--grasp-second', type=Path,
                         help='Use the grasp regression with top.mp4 as video and file-001.mp4 here')
     args = parser.parse_args()
-    decode(args.video, args.output, args.grasp_second, args.holdout)
+    decode(args.video, args.output, args.grasp_second, args.holdout, args.extra)

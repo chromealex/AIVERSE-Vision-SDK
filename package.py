@@ -45,7 +45,7 @@ def build():
     page = page.replace('<div id="demo">',read('warehouse/space.html')+'<div id="demo">')
     page=page.replace('<div id="demo">','<div id="demo"><details><summary>Parcel counter · Подсчёт посылок</summary>'+read('warehouse/parcel-panel.html')+'</details>'+read('warehouse/datasets.html'))
     parcel='\n'.join(read('warehouse/'+name+'.js') for name in
-                     ['parcels','cluster-weights','cluster-boxes','dense-parcel-weights','dense-parcels','mask-weights','parcel-masks','parcel-count','dense-count','count-calibration','parcel-numbers','parcel-callouts','parcel-analysis','parcel-panel','datasets'])
+                     ['parcels','cluster-weights','cluster-boxes','dense-parcel-weights','parcel-quality-weights','parcel-quality','dense-parcels','mask-weights','parcel-masks','parcel-count','dense-count','count-calibration','parcel-numbers','parcel-callouts','parcel-analysis','parcel-panel','datasets'])
     # Lossless signed varints leave room for the second model in Studio.
     tree_line=next(line for line in parcel.splitlines() if line.startswith('const parcelTrees='))
     packed=bytearray()

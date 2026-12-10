@@ -1,0 +1,15 @@
+{
+  "source": "https://huggingface.co/datasets/puheliang/dual_arm_collaborative_express_parcel_sorting_20260525_all_merged/resolve/f60bfb6f888988a319c54c65a9adf1b19ef2bfb1/videos/observation.images.top/chunk-000/file-002.mp4",
+  "sha256": "3e7a8b9c21aa4eed52c9598ae0582db1fe5f8ebd0ffda94b8c627917df252293",
+  "raster": [304,304],
+  "frameCount": 28130,
+  "description": "Approximate visible bounds from six additional timestamps inspected before evaluating predictions. Include recognizable partial cartons. Counts and boxes only. Same video as sorting-holdout, so this is not an independent camera.",
+  "frames": {
+    "1800": [[28,65,39,33],[58,69,25,42],[28,94,34,25],[80,76,29,45],[27,119,37,31],[24,145,31,34]],
+    "5400": [[58,58,39,42],[74,87,27,19],[33,77,36,36],[19,106,38,42],[77,123,37,33],[17,150,21,34],[147,152,34,31]],
+    "9000": [[155,144,20,34]],
+    "12600": [[36,95,34,28],[129,138,35,30]],
+    "16200": [[32,79,34,26],[59,76,35,30],[151,143,28,30]],
+    "19800": [[37,73,36,23],[23,94,21,26],[55,87,31,41],[74,76,40,36],[294,135,10,26]]
+  }
+}

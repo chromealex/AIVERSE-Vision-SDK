@@ -3,7 +3,7 @@ const {chromium}=require('playwright');
 const {execFileSync}=require('node:child_process');
 const path=require('node:path');
 const assert=require('node:assert/strict');
-const zip=path.resolve(process.argv[2]||'packages/Vision-SDK-0.7.15.zip');
+const zip=path.resolve(process.argv[2]||'packages/Vision-SDK-0.7.16.zip');
 const html=execFileSync('python3',['-c',[
   'import sys,zipfile',
   'z=zipfile.ZipFile(sys.argv[1])',
@@ -53,7 +53,16 @@ const html=execFileSync('python3',['-c',[
     await wh.locator('#beltSingle').check();
     await wh.locator('#beltEstimate').filter({hasText:'Один проход'}).waitFor();
     assert.match(await wh.locator('#beltCount').innerText(),/В кадре: [0-9]+/);
+    const quality=wh.locator('#beltQuality');
+    assert.ok(await quality.isChecked());
+    await wh.locator('#beltActual').fill('3');
+    await wh.locator('#beltSave').click();
+    await quality.uncheck();
+    assert.equal(await wh.locator('#beltActual').inputValue(),'');
+    await quality.check();
+    assert.equal(await wh.locator('#beltActual').inputValue(),'3');
     await wh.locator('#beltCluster').check();
+    assert.equal(await quality.isVisible(),false);
     assert.equal(await wh.locator('#beltSingle').isChecked(),false);
     await wh.locator('#beltCluster').uncheck();
     console.log('single-pass model and mode switch verified');

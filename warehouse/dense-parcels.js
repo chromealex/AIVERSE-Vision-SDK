@@ -19,6 +19,24 @@ function denseParcelSelect(candidates,minimum){
 }
 function denseParcelBoxes(data,w,h,c=4){
   const candidates=denseParcelCandidates(data,w,h,c);
+  return denseParcelSelect(candidates,-.8).filter(b=>{
+    const rank=parcelQualityScore(parcelQualityFeatures(data,c,b,candidates));
+    // Strong local evidence can survive weak segmentation of printed surfaces.
+    if(rank>=6&&b.score>=.5)return true;
+    if(rank<=0)return false;
+    const {logits}=parcelMaskCrop(data,w,h,b,c);
+    let core=0;
+    for(const v of logits)if(v>2)core++;
+    // A small box has fewer distinct edge samples. Keep its original mask
+    // decision when the learned appearance check also supports the box.
+    const supported=b.score>=-.25&&core+45*b.score>=140&&rank>=(b.w*b.h<900?1:2);
+    return supported||core+10*rank+20*b.score>=170;
+  });
+}
+
+// Keep the 0.7.15 decision available for side-by-side review.
+function originalParcelBoxes(data,w,h,c=4){
+  const candidates=denseParcelCandidates(data,w,h,c);
   return denseParcelSelect(candidates,-.25).filter(b=>{
     // Combine the centre logit with the confident portion of its 24x24 mask.
     const {logits}=parcelMaskCrop(data,w,h,b,c);
