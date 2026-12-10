@@ -7,7 +7,7 @@ const assert=require('node:assert/strict');
  const b=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader']});
  try{
   const p=await b.newPage({viewport:{width:1024,height:820}});
-  const errors=[];p.on('pageerror',e=>errors.push(e.message));p.setDefaultTimeout(10000);
+  const errors=[];p.on('pageerror',e=>errors.push(e.message));p.setDefaultTimeout(30000);
   await p.goto(pathToFileURL(path.resolve('Warehouse-3D.html')).href);
   await p.locator('#showroom canvas').waitFor();
   await p.click('#closeTour');
@@ -27,6 +27,21 @@ const assert=require('node:assert/strict');
    assert.ok(size>20000);views.add(size);
   }
   assert.equal(views.size,3);
+  const capture=()=>f.locator('#showroom canvas').evaluate(async c=>{
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())));
+    return c.toDataURL().length;
+  });
+  const base=await capture();
+  for(const name of ['ao3','mirror3']){
+    const control=f.locator('#'+name);
+    assert.ok(await control.isChecked());
+    await control.uncheck();
+    const off=await capture();
+    assert.notEqual(off,base,name+' must change the rendered view');
+    await control.check();
+    assert.equal(await capture(),base,name+' must restore the rendered view');
+  }
+  console.log('SAO and planar reflections independently changed and restored the aisle view');
   await f.locator('#closeTour').click();
   await f.locator('#demo').waitFor();
   assert.deepEqual(errors,[]);

@@ -49,3 +49,7 @@ node tests/warehouse-browser.cjs demo.mp4
 Open Warehouse-3D.html directly in a WebGL 2 browser. In the Plugin Manager panel use Warehouse 3D. Orbit, zoom, pan or switch between the reference, overhead and aisle cameras. Back to data returns to the occupancy dashboard. The four rack rows and seven robots are a hand-authored interpretation of the warehouse concept, not a reconstruction or a live feed. Robot placement is illustrative. The manual floor tracing tool and synthetic occupancy counts stay independent.
 
 Run npm ci, npm run build and npm run model to regenerate the offline HTML and the GLB with baked geometry and vertex colors. Run node tests/warehouse-model.mjs to reload the exported mesh. With Playwright and Chrome installed, node tests/model-browser.cjs checks the standalone viewer and the sandboxed panel.
+
+### Lighting
+
+The WebGL viewer uses a directional shadow map, environment lighting, Three.js SAOPass with bilateral blur, and a separate mirrored camera for the polished floor. Both SAO and Floor reflections default to on. The viewer redraws on demand. These renderer effects are not baked into the portable GLB. The native AIVERSE renderer is unchanged.
