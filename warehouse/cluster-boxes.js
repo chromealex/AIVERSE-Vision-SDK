@@ -84,10 +84,13 @@ function multiScaleParcels(...views){
       for(const k of ['x','y','w','h'])box[k]+=weight*b[k];
     }
     used.add(a);
-    if(score<.8)continue;
+    // A clipped parcel can lose detector confidence. Require independent
+    // views and keep the mask check below for every rescued edge box.
+    if(score<.8&&(total===1||score<-.45))continue;
     for(const k of ['x','y','w','h'])box[k]=Math.round(box[k]/total);
     box.w=Math.min(box.w,304-box.x);
     box.h=Math.min(box.h,304-box.y);
+    if(score<.8&&Math.min(box.x,box.y,304-box.x-box.w,304-box.y-box.h)>2)continue;
     combined.push({...box,score});
   }
   const boxes=[];

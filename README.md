@@ -27,7 +27,7 @@ Import timestamped detections for any category as JSON. Draw outlines on photos,
 
 ## Independent Studio panel · preview
 
-[Download Vision SDK 0.7.8](https://github.com/chromealex/AIVERSE-Vision-SDK/releases/download/v0.7.8/Vision-SDK-0.7.8.zip). Extract the ZIP into the StudioPlugins user directory. Open Plugin Manager, click Reload installed, then Open Vision SDK. Requires the generic aiverse-panel-1 loader. Training is separate. The 3D demo is independent of the video. Older Studio builds without the panel loader cannot open this package. The UI is in Russian. WebGL and gzip support are required. The first 3D load can take more than 30 seconds.
+[Download Vision SDK 0.7.9](https://github.com/chromealex/AIVERSE-Vision-SDK/releases/download/v0.7.9/Vision-SDK-0.7.9.zip). Extract the ZIP into the StudioPlugins user directory. Open Plugin Manager, click Reload installed, then Open Vision SDK. Requires the generic aiverse-panel-1 loader. Training is separate. The 3D demo is independent of the video. Older Studio builds without the panel loader cannot open this package. The UI is in Russian. WebGL and gzip support are required. The first 3D load can take more than 30 seconds.
 
 - macOS and Linux · `~/.aiverse/StudioPlugins/vision-sdk/panel.json`
 - Windows · `%LOCALAPPDATA%/AIVERSE/StudioPlugins/vision-sdk/panel.json`
@@ -44,7 +44,13 @@ Keep `panel.html` beside the manifest. Verify the SHA-256 from the release befor
 | Example · Warehouse layout | Trace shelves and aisles on a paused overhead frame. Heights are illustrative. |
 | Example · 3D warehouse | Inspect a sample warehouse with selectable cameras, lighting and roof. The 3D scene is independent of the video. |
 
-Build from this checkout with `python3 -B scripts/studio_package.py`. The media desk, camera and example pages, and the logo are the inputs. No Studio checkout is required. Run `node tests/studio-package-browser.cjs packages/Vision-SDK-0.7.8.zip path/to/conveyor.mp4` with Playwright and Chrome for a smoke test.
+Build from this checkout with `python3 -B scripts/studio_package.py`. The media desk, camera and example pages, and the logo are the inputs. No Studio checkout is required. Run `node tests/studio-package-browser.cjs packages/Vision-SDK-0.7.9.zip path/to/conveyor.mp4` with Playwright and Chrome for a smoke test.
+
+### Clipped packages in 0.7.9
+
+In the compact 304 × 304 cluster detector, a box within two pixels of an edge can now survive a low score if two or more views agree and the instance mask has a confident core. The additional proposals are ranked behind existing detections. No new model pass is required. Run `node --test tests/parcel-edge.test.js` to check the four edges, weak evidence and duplicate suppression.
+
+The paired Package-Seg mask audit at IoU ≥ 0.50 gained two matches on 147 development images and one on 292 familiar test images, with no lost labels or new unmatched masks. The resulting 228 matches out of 2,389 test parcels still leave most dense parcels undetected. The proposal audit below reports the 0.7.8 baseline.
 
 ### Conveyor overlap handling in 0.7.8
 

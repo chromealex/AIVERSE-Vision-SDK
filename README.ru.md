@@ -5,7 +5,7 @@
 
 [en](README.md) · [ru](README.ru.md) · [de](README.de.md) · [fr](README.fr.md) · [es](README.es.md) · [pt-BR](README.pt-BR.md) · [ja](README.ja.md) · [ko](README.ko.md) · [zh-CN](README.zh-CN.md)
 
-# Vision SDK 0.7.8 · Preview
+# Vision SDK 0.7.9 · Preview
 
 **В пакете · детектор посылок, отдельные маски и оценка количества**
 
@@ -17,7 +17,7 @@ Vision SDK — инструменты компьютерного зрения д
 
 Импортируйте детекции любых категорий из JSON с отметками времени. Обводите объекты на фото, создавайте категории и экспортируйте разметку. Встроенный детектор распознаёт посылки. Для автомобилей в примере использована внешняя модель.
 
-[Vision-SDK-0.7.8.zip](https://github.com/chromealex/AIVERSE-Vision-SDK/releases/download/v0.7.8/Vision-SDK-0.7.8.zip)
+[Vision-SDK-0.7.9.zip](https://github.com/chromealex/AIVERSE-Vision-SDK/releases/download/v0.7.9/Vision-SDK-0.7.9.zip)
 
 Распакуйте ZIP в папку пользователя StudioPlugins. В Plugin Manager нажмите Reload installed, затем Open Vision SDK. Нужен общий загрузчик aiverse-panel-1. Обучение выполняется отдельно. 3D-сцена демонстрационная и не строится из видео.
 
