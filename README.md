@@ -110,3 +110,16 @@ Run `node tests/belts/external.cjs samples/Independent` with these local files.
 - Optional preview.mp4 is a muted 25-second excerpt of held.mp4 in the same folder. The offline demo builder includes it when present.
 
 The final eight samples start 210 seconds into held.mp4, separate from the development frames but from the same setup. One-to-one matching at IoU ≥ 0.5 found 17 matches among 22 predictions for 34 manually marked items, compared with zero predictions in 0.5.0. Two of eight frames had an exact count. On the carton development clip only 3 of 14 cartons matched. On the original 174 negative samples, frames with false positives increased from 31 to 38. These results are exploratory.
+
+### Package-Seg evaluation
+
+Use the [Ultralytics Package-Seg archive](https://docs.ultralytics.com/datasets/segment/package-seg/) with Python 3, FFmpeg and Node. Keep the archive, decoded images and reports outside the repository.
+
+```sh
+python3 tests/belts/package-seg.py /path/to/package-seg.zip /tmp/parcel-test
+node tests/belts/package-seg.cjs /tmp/parcel-test warehouse/parcels.js /tmp/parcel-report.json
+```
+
+The test converts the 292 square test images to 304 × 304 RGB and takes the bounding rectangle of each annotated polygon. It greedily pairs predictions with annotations by descending IoU, using each box at most once at IoU ≥ 0.5. The optional JSON report contains the counts for each image. Exact counts alone do not guarantee correct box placement.
+
+Version 0.5.1 matched 23 of 2,389 annotations with 143 predicted boxes (16.1% precision, 0.96% recall). No image had the exact count. The demo is unreliable on these scenes. This aggregate test does not establish performance on black parcels on gray belts. Two experimental filters for sparse fragments reduced matches to 5 and 4 and were discarded. Treat this split as a regression benchmark for future changes.
