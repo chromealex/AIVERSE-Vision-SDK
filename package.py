@@ -97,11 +97,22 @@ def build():
     runtime='<script>/*'+license_text+'*/\n'+js+'</script>'
     page=page.replace('</head>',extra+'</head>').replace('<button id="space">',launcher+'<button id="space">').replace('</header>','</header>'+scene).replace('</body>',runtime+'</body>')
     return page.replace('/*forecast*/', read('warehouse/forecast.js')).replace('/*view*/',view)
+def camera_panel():
+    page = read('multi-camera.html')
+    for name in ('parcels', 'parcel-numbers', 'multi-camera', 'multi-view'):
+        tag = f'<script src="warehouse/{name}.js"></script>'
+        if page.count(tag) != 1:
+            raise ValueError(f'Missing camera panel script: {name}')
+        code = read(f'warehouse/{name}.js').replace('</script', r'<\/script')
+        page = page.replace(tag, '<script>'+code+'</script>')
+    return page
+
+
 if __name__ == '__main__':
     viewer = build()
     body, end, rest = viewer.rpartition('</body>')
     tour = body + '<script>if(document.getElementById("physical").hidden)document.getElementById("tour3").click()</script>' + end + rest
-    panels = {'warehouse.html': viewer.encode(), 'Warehouse-3D.html': tour.encode()}
+    panels = {'warehouse.html': viewer.encode(), 'Warehouse-3D.html': tour.encode(), 'Multi-Camera-Desk.html': camera_panel().encode()}
     for name, data in panels.items():
         if len(data) > 1024*1024:
             raise ValueError(f'{name} exceeds the 1 MiB Studio panel limit')
