@@ -18,7 +18,7 @@ const offline=el('Offline');
 const active=()=>offline.checked&&!!analysis;
 const belt=parcelNumbers(),overlay=parcelOverlay();
 function resetNumbers(){
-  belt.reset();overlay.reset();
+  belt.reset();overlay.reset();analysis?.reset();
   el('Passes').textContent='Прошло: 0';
   el('Numbers').textContent='Видимые номера —';
 }
@@ -97,7 +97,10 @@ function paint(mediaTime){
     el('Value').textContent=value+' / 255 · лента 90 / 255';
   }else sample.drawImage(video,0,0,w,h);
   const pixels=sample.getImageData(0,0,w,h).data;
-  const boxes=dense?[]:active()?analysis(typeof mediaTime==='number'?mediaTime:video.currentTime):clusterMode()?clusterParcels(pixels,w,h):beltParcels(pixels,w,h);
+  const time=typeof mediaTime==='number'?mediaTime:video.currentTime;
+  const vertical=el('Axis').value==='x',line=+el('Line').value/100*(vertical?w:h);
+  const number=(row,t)=>belt.frame(row,t,vertical,line);
+  const boxes=dense?[]:active()?analysis(time,video.seeking?null:number):clusterMode()?clusterParcels(pixels,w,h):beltParcels(pixels,w,h);
   const count=dense?denseParcelCount(pixels,w,h):boxes.length;
   const ratio=contrast?w/h:video.videoWidth/video.videoHeight;
   const dw=Math.min(screen.width,screen.height*ratio),dh=dw/ratio;
@@ -105,10 +108,10 @@ function paint(mediaTime){
   ctx.fillStyle='#08121b';ctx.fillRect(0,0,screen.width,screen.height);
   ctx.drawImage(contrast?small:video,ox,oy,dw,dh);
   let numbered=boxes;
-  const ms=Math.round(video.currentTime*1000);
+  const ms=Math.round(time*1000);
   if(!contrast&&!dense&&!video.seeking){
-    const vertical=el('Axis').value==='x',ratio=+el('Line').value/100;
-    numbered=belt.frame(boxes,ms,vertical,ratio*(vertical?w:h));
+    if(!active())numbered=number(boxes,ms);
+    const ratio=+el('Line').value/100;
     el('Passes').textContent='Прошло: '+belt.total;
     el('Numbers').textContent='Видимые номера '+(numbered.map(b=>'№'+b.id+(b.done?' ✓':'')).join(' · ')||'—');
     if(el('Overlay').checked){

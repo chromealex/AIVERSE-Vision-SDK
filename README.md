@@ -351,6 +351,19 @@ The compact detector remains the default. The optional DINOv2 mode runs offline 
 2. In the warehouse panel open **Открыть видео**, select that same local file, then use **Анализ JSON** to select the generated `clip.mp4.parcels.json`. The control appears only for local video. Check or clear **DINOv2 · эксперимент** to compare. Switching videos discards the analysis. Selecting a different counting mode also turns it off. Manual comparisons are tagged `dino` in the CSV.
 3. The tool replaces its generated JSON on rerun. Use short clips. Browser verification reads the video into memory and the JSON import limit is 64 MiB. A hash binds the results to the clip but does not authenticate the producer. Use locally generated results.
 
+During continuous playback with an imported analysis, the counter processes intermediate rows even when the browser skips a video callback. Seeking, changing the line or switching modes starts a fresh count. The live pixel detector only sees displayed frames.
+
+**Conveyor crossing audit.** Put the exact `SLAM.webm` and `cartons.mp4` clips and their generated analysis files in one directory. Run `node tests/belts/parcel-passes.cjs /path/to/directory` with FFmpeg and ffprobe installed. The audit checks the movie hashes and presentation times, then compares every twentieth display callback with full playback, including visible IDs and event times. It uses full-frame RGB input for the lightweight detector. Browser resampling can differ.
+
+The reference in `tests/belts/parcel-passes.json` marks inclusive zero-based frame intervals for parcel centres moving left across the vertical midpoint. Each window accepts one event. Wrong-way, duplicate and out-of-window events count as extras. The intervals are a manual review of familiar footage. A timed match alone cannot verify identity, especially for the last adjacent envelopes.
+
+| Clip | Reviewed passes | Lightweight matches | Offline matches | Extra events (light / offline) |
+| --- | ---: | ---: | ---: | ---: |
+| SLAM | 12 | 10 | 2 | 0 / 0 |
+| Cartons | 5 | 1 | 0 | 0 / 0 |
+
+With every twentieth display callback, sampling only displayed rows lost both offline SLAM events. Replay preserved both. The large deficit on crowded cartons remains a release blocker. This check is separate from frame-level mask and count evaluations.
+
 The fine pass uses a 48 × 48 grid. It needs support from the original 32 × 32 pass before a frame can produce proposals. The fine head trained on Package-Seg train, negatives and 120 additional count_wugu images from the official validation split. The other 147 validation images selected the checkpoint. The two sources may share scenes. No official test images were used for gradients. Thresholds were reviewed on familiar data, including test errors. These are development results.
 
 | Sample | Prior offline model | Two scales |

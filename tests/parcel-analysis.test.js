@@ -20,3 +20,28 @@ test('Reject a foreign clip, non-monotonic times, non-integer or out-of-bounds b
     assert.throws(()=>parcelAnalysis({...sample,...invalid},'abc'));
   }
 });
+
+const {parcelNumbers}=require('../warehouse/parcel-numbers.js');
+test('Sparse display callbacks retain every offline crossing and the final parcel ID',()=>{
+  const read=parcelAnalysis({...sample,us:[0,80000,150000,230000,330000,460000,600000],
+    frames:[80,100,120,140,160,180,200].map(x=>[[x,12,40,28]])},'abc');
+  const belt=parcelNumbers(),step=(row,t)=>belt.frame(row,t,true,152);
+  assert.equal(read(0,step)[0].id,1);
+  assert.equal(read(.33)[0].x,160); // inspection must not consume frames
+  assert.deepEqual(read(.6,step),[{x:200,y:12,w:40,h:28,id:1,done:true}]);
+  assert.equal(read(.65,step)[0].id,1);
+  assert.equal(belt.total,1);
+  read(0,step);
+  assert.equal(belt.total,0);
+  read.reset();belt.reset();
+  assert.equal(read(.6,step)[0].done,false);
+  assert.equal(belt.total,0);
+});
+test('Replay preserves empty frames, sub-millisecond timestamps and first load mid-clip',()=>{
+  const read=parcelAnalysis({...sample,us:[0,120,310]},'abc'),seen=[];
+  const visit=(row,t)=>seen.push([t,row.length]);
+  read(0,visit);read(1,visit);
+  assert.deepEqual(seen,[[0,1],[.12,0],[.31,2]]);
+  read.reset();seen.length=0;read(.00031,visit);
+  assert.deepEqual(seen,[[.31,2]]);
+});
