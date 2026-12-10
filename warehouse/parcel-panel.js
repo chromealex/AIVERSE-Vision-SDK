@@ -19,37 +19,41 @@ let source='',frame=null,localId=0;
 const denseMode=()=>el('Dense').checked&&camera.value!=='contrast';
 function summary(){
   let exact=0,error=0,under=0,over=0,lightError=0;
-  let n=0;
+  let n=0,paired=0,baseError=0,calError=0;
   for(const row of records.values()){
     if(row.dense!==denseMode())continue;
     n++;
     const diff=row.automatic-row.actual;
+    if(row.cal?.value!=null){
+      paired++;baseError+=Math.abs(diff);calError+=Math.abs(row.cal.value-row.actual);
+    }
     lightError+=Math.abs(row.adjusted-row.actual);error+=Math.abs(diff);exact+=Number(!diff);
     under+=Number(diff<0);over+=Number(diff>0);
   }
   el('Export').disabled=!records.size;
   el('Summary').textContent=n?'Совпадения '+exact+' из '+n+' · Занижено '+under+' · Завышено '+over+' · Средняя абсолютная ошибка '+(error/n).toFixed(2)+(denseMode()?'':' · С поправкой '+(lightError/n).toFixed(2)):'Поставьте видео на паузу и укажите число видимых посылок.';
+  if(paired)el('Summary').textContent+=' · На '+paired+' проверенных кадрах ошибка до и после калибровки '+(baseError/paired).toFixed(2)+' → '+(calError/paired).toFixed(2);
 }
-function review(count,adjusted=count){
+function review(count,adjusted=count,cal=null){
   const valid=count!==undefined&&source&&video.paused&&!video.seeking&&video.readyState>=2;
   const ms=Math.round(video.currentTime*1000),key=source+'@'+ms+'@'+denseMode();
   actual.disabled=!valid;
   if(!valid||frame?.key!==key)actual.value=valid?(records.get(key)?.actual??''):'';
-  frame=valid?{key,source,ms,automatic:count,adjusted,dense:denseMode()}:null;
-  el('Estimate').textContent=denseMode()?(frame?'Оценка по всему кадру · '+count:'') : !frame?'На паузе появится вторая оценка с поправкой на освещение.':
+  frame=valid?{key,source,ms,automatic:count,adjusted,dense:denseMode(),cal}:null;
+  el('Estimate').textContent=denseMode()?(frame?(cal?.value!=null?'Сверок для поправки · '+cal.n:'Калибровка · '+(cal?.n??0)+' из 6 более ранних кадров'):'') : !frame?'На паузе появится вторая оценка с поправкой на освещение.':
     'По рамкам '+count+' · С поправкой на свет '+adjusted+(count===adjusted?'':' · Оценки расходятся, проверьте вручную.');
   save.textContent=frame&&records.has(key)?'Обновить':'Сверить';
   save.disabled=!frame||actual.value===''||!actual.validity.valid;
 }
-actual.oninput=()=>review(frame?.automatic,frame?.adjusted);
+actual.oninput=()=>review(frame?.automatic,frame?.adjusted,frame?.cal);
 save.onclick=()=>{
   if(!frame||save.disabled||video.seeking||!video.paused)return;
   records.set(frame.key,{...frame,actual:actual.valueAsNumber});
-  review(frame.automatic,frame.adjusted);summary();
+  review(frame.automatic,frame.adjusted,frame.cal);summary();
 };
 el('Export').onclick=()=>{
-  const rows=['source,time_ms,automatic,actual,difference,light_count,light_difference,mode'];
-  for(const r of records.values())rows.push([r.source,r.ms,r.automatic,r.actual,r.automatic-r.actual,r.dense?'':r.adjusted,r.dense?'':r.adjusted-r.actual,r.dense?'dense':'boxes'].join(','));
+  const rows=['source,time_ms,automatic,actual,difference,light_count,light_difference,mode,calibration_samples,calibrated,calibrated_difference'];
+  for(const r of records.values())rows.push([r.source,r.ms,r.automatic,r.actual,r.automatic-r.actual,r.dense?'':r.adjusted,r.dense?'':r.adjusted-r.actual,r.dense?'dense':'boxes',r.cal?.n??'',r.cal?.value??'',r.cal?.value==null?'':r.cal.value-r.actual].join(','));
   const a=document.createElement('a');
   a.href=URL.createObjectURL(new Blob([rows.join('\r\n')+'\r\n'],{type:'text/csv'}));
   a.download='parcel-counts.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);
@@ -93,9 +97,11 @@ function paint(){
     ctx.fillStyle=color;ctx.beginPath();ctx.roundRect(lx,ly,width,32,6);ctx.fill();
     ctx.fillStyle='#061522';ctx.fillText(title,lx+11,ly+23);
   }
-  el('Count').textContent=(dense?'Оценка: ':'В кадре: ')+count;
+  const cal=dense?calibrateParcels(records.values(),source,Math.round(video.currentTime*1000),count):null;
+  el('Count').textContent=(dense?'Оценка: ':'В кадре: ')+count+
+    (cal?.value!=null?' · После калибровки: '+cal.value:'');
   if(contrast)return;
-  review(count,!dense&&video.paused&&!video.seeking?parcelLightCount(pixels,w,h,4,count):count);
+  review(count,!dense&&video.paused&&!video.seeking?parcelLightCount(pixels,w,h,4,count):count,cal);
   seek.value=video.currentTime;el('Time').textContent=clock(video.currentTime)+' / '+clock(video.duration);
 }
 function tick(){paint();if(!video.paused)callback=video.requestVideoFrameCallback(tick)}

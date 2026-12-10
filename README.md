@@ -73,7 +73,22 @@ For local playback, pausing and tracing tests, download a clip from Wikimedia Co
 
 For forecast evaluation, import either `warehouse.csv` or `warehouse_staffed.csv` from the Simulation SDK examples. The history table compares the mean absolute error of completed two-minute forecasts against using the latest available count. Video playback and forecast evaluation use independent inputs.
 
-## Conveyor demo (0.5.4)
+## Conveyor demo (0.5.5)
+
+In **Плотная укладка**, pause and review six frames of the same video at least one second apart. Select representative loads. One second after the sixth reviewed frame the raw and calibrated counts appear together. The optional correction uses only prior dense reviews in the 0–24 range from this source, with a regularized slope from zero to one. A flat calibration can return a constant. Zero stays zero. No camera settings or reviews are stored after closing the panel. Selecting a local file again starts a separate source.
+
+CSV adds calibration_samples, calibrated and calibrated_difference. Each saved row captures the estimate at review time. Updating an earlier review changes future playback estimates but does not rewrite previous scores. Summary comparisons use only rows where both estimates were available.
+
+Replay with `node tests/belts/calibration.cjs /tmp/parcel-dense/dense.json /tmp/parcel-dense/calibrated.json`. Within each of three recordings, take one variant of each of the first six numeric source IDs and exclude every variant of those IDs from scoring. IDs order samples for replay and are not video timestamps. This is a development comparison on previously examined data. Several possible corrections were compared on the same recordings. No claim of independent accuracy.
+
+| Subset | Frames | 0.5.4 MAE | Median of six reviews | Calibrated MAE | Exact before → after |
+|---|---:|---:|---:|---:|---:|
+| All remaining images | 244 | 2.45 | 1.80 | 1.64 | 22 → 43 |
+| Close neighbors | 204 | 2.34 | 1.77 | 1.61 | 17 → 34 |
+
+The calibrated result beat the median on one recording, tied on one and trailed slightly on the third (1.96 vs 1.95). Counts are estimates. This option changes neither the image model nor the box mode.
+
+### Whole-frame counting (0.5.4)
 
 **Плотная укладка** selects an experimental whole-frame estimate for crowded parcel conveyors. The counter updates during playback. It returns a single number from 0 to 24 and does not produce individual boxes or identities. Turn it off for sparse loads and empty belts. The default box mode is unchanged. Review records use source, time and mode as their key. CSV includes both modes, with blank light columns for dense rows. The summary reflects only the selected mode.
 
