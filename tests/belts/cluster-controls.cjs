@@ -13,7 +13,10 @@ for(const file of ['Heathrow.ogv','Krispy_Kreme.ogv','Conveyor.webm','Ramgoolam.
   if(!model){fs.appendFileSync(out,frames);continue}
   const errors=[];
   for(let i=0;i<frames.length/size;i++){
-    const boxes=model.beltParcels(frames.subarray(i*size,(i+1)*size),304,304,3);
+    const rgb=frames.subarray(i*size,(i+1)*size);
+    const boxes=model.beltParcels(rgb,304,304,3);
+    const owners=model.parcelMasks(rgb,304,304,boxes,3);
+    assert.ok(!owners.some(Boolean),file+' unexpected mask at '+(i+.5));
     if(boxes.length)errors.push({second:i+.5,boxes});
   }
   reports.push({file,frames:frames.length/size,errors});

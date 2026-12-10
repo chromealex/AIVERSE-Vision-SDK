@@ -44,38 +44,8 @@ function clusterView(data,c,inputSize,mirror){
       }
     }
   }
-  for(const {stride,k,n,weights,bias} of clusterModel){
-    const side=size/stride,plane=side*side,out=new Float32Array(plane*n);
-    const patch=new Float32Array(channels*k*k);
-    for(let y=0;y<side;y++)for(let j=0;j<side;j++){
-      let p=0;
-      for(let z=0;z<channels;z++)for(let r=0;r<k;r++)for(let col=0;col<k;col++){
-        const a=y*stride+r-(k>>1),b=j*stride+col-(k>>1);
-        patch[p++]=a<0||b<0||a>=size||b>=size?0:x[(z*size+a)*size+b];
-      }
-      // Reuse each patch value across four output channels.
-      let i=0,offset=0;
-      for(;i+3<n;i+=4,offset+=4*p){
-        let s0=bias[i],s1=bias[i+1],s2=bias[i+2],s3=bias[i+3];
-        for(let l=0;l<p;l++){
-          const v=patch[l],a=offset+l;
-          s0+=weights[a]*v;s1+=weights[a+p]*v;
-          s2+=weights[a+2*p]*v;s3+=weights[a+3*p]*v;
-        }
-        const idx=i*plane+y*side+j;
-        out[idx]=k===1?s0:Math.max(0,s0);
-        out[idx+plane]=k===1?s1:Math.max(0,s1);
-        out[idx+2*plane]=k===1?s2:Math.max(0,s2);
-        out[idx+3*plane]=k===1?s3:Math.max(0,s3);
-      }
-      for(;i<n;i++){
-        let s=bias[i];
-        for(let l=0;l<p;l++)s+=weights[offset++]*patch[l];
-        out[i*plane+y*side+j]=k===1?s:Math.max(0,s);
-      }
-    }
-    x=out;size=side;channels=n;
-  }
+  x=parcelConvolve(x,size,channels,clusterModel);
+  size/=8;
   const candidates=[],area=size*size,unit=304/size;
   for(let i=0;i<area;i++){
     if(x[i]<-1.6)continue;
@@ -163,4 +133,40 @@ function reconcileParcelScales(direct,mirrored,small,large){
   const anchors=mergeParcelViews(direct,mirrored).filter(b=>b.score>=.45);
   const extra=multiScaleParcels(direct,mirrored,small,large);
   return anchors.concat(extra.filter(b=>!anchors.some(a=>parcelOverlap(a,b)>.4)));
+}
+
+function parcelConvolve(x,size,channels,layers){
+  for(const {stride,k,n,weights,bias,dilation=1} of layers){
+    const side=size/stride,plane=side*side,out=new Float32Array(plane*n);
+    const patch=new Float32Array(channels*k*k);
+    for(let y=0;y<side;y++)for(let j=0;j<side;j++){
+      let p=0;
+      for(let z=0;z<channels;z++)for(let r=0;r<k;r++)for(let col=0;col<k;col++){
+        const a=y*stride+(r-(k>>1))*dilation,b=j*stride+(col-(k>>1))*dilation;
+        patch[p++]=a<0||b<0||a>=size||b>=size?0:x[(z*size+a)*size+b];
+      }
+      // Reuse each patch value across four output channels.
+      let i=0,offset=0;
+      for(;i+3<n;i+=4,offset+=4*p){
+        let s0=bias[i],s1=bias[i+1],s2=bias[i+2],s3=bias[i+3];
+        for(let l=0;l<p;l++){
+          const v=patch[l],a=offset+l;
+          s0+=weights[a]*v;s1+=weights[a+p]*v;
+          s2+=weights[a+2*p]*v;s3+=weights[a+3*p]*v;
+        }
+        const idx=i*plane+y*side+j;
+        out[idx]=k===1?s0:Math.max(0,s0);
+        out[idx+plane]=k===1?s1:Math.max(0,s1);
+        out[idx+2*plane]=k===1?s2:Math.max(0,s2);
+        out[idx+3*plane]=k===1?s3:Math.max(0,s3);
+      }
+      for(;i<n;i++){
+        let s=bias[i];
+        for(let l=0;l<p;l++)s+=weights[offset++]*patch[l];
+        out[i*plane+y*side+j]=k===1?s:Math.max(0,s);
+      }
+    }
+    x=out;size=side;channels=n;
+  }
+  return x;
 }

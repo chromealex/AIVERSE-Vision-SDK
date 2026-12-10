@@ -73,7 +73,36 @@ For local playback, pausing and tracing tests, download a clip from Wikimedia Co
 
 For forecast evaluation, import either `warehouse.csv` or `warehouse_staffed.csv` from the Simulation SDK examples. The history table compares the mean absolute error of completed two-minute forecasts against using the latest available count. Video playback and forecast evaluation use independent inputs.
 
-## Conveyor demo (0.5.13)
+## Conveyor demo (0.5.14)
+
+**Маски** enables a per-parcel segmentation head. **Выноски** and **Грани 3D** can be switched independently. The 2D and 3D strokes share an outline style. In standard mode a supported carton fit supplies the same silhouette in both views. The dense mode shows the learned masks, with optional fitted edges where a fold is visible. Depth remains an approximation. The aggregate count mode has no individual detections.
+
+The mask head uses a 24 × 24 crop including belt context, local channel normalization and a center prior. It was trained on Package-Seg training polygons with perturbed boxes and selected on validation crops. The quantized offline model assigns each pixel to the highest positive instance logit, or to the background. The ownership array uses 0 for background and one-based detection indices. Masks cannot create detections or recover missed packages. Adjacent parcels merged by the detector can still share a single proposal.
+
+The test audit reproduced all 325 box coordinates from 0.5.13 across 292 images. Both columns below use polygon ground truth rasterized at 304 × 304 and one-to-one matching. Prior box-to-box numbers use a different reference.
+
+| Metric | Filled rectangles | Instance masks |
+|---|---:|---:|
+| Mean IoU over predictions | 0.478 | 0.582 |
+| Matches at IoU ≥ 0.50 | 195 | 223 |
+| Matches at IoU ≥ 0.75 | 16 | 126 |
+| Unmatched at IoU ≥ 0.50 | 130 | 102 |
+
+Mask recall is 223 / 2,389 (9.3%). None of the 325 detected instances produced empty masks. The 174 familiar control samples had zero dense detections and zero mask pixels. These clips supplied alternate training timestamps for the earlier detector. The standard detector still has its known occasional control error.
+
+Use the 0.5.11 data preparation steps below. $D contains the training and validation RGB rasters, $P contains the test rasters and names, and $V points to the original video folder. The training script needs NumPy and PyTorch. The audit uses the shipped JavaScript model.
+
+```sh
+python3 tests/belts/mask-train.py /path/to/package-seg.zip "$D" "$D/mask-weights.js"
+python3 tests/belts/mask-data.py /path/to/package-seg.zip "$P"
+node tests/belts/package-seg.cjs "$P" tests/belts/cluster-model.cjs "$D/boxes.json" --details
+node tests/belts/mask-audit.cjs "$P" "$D/boxes.json" "$D/masks.json"
+node tests/belts/cluster-controls.cjs "$V" audit "$D/controls.json"
+```
+
+For a cross-version regression check, use a saved 0.5.13 box report with details in place of boxes.json. Each mask is stored as alternating row-major start indices and run lengths.
+
+### Multi-scale detector (0.5.13)
 
 The experimental **Плотная укладка · рамки** mode now checks three input sizes (112, 152 and 224 pixels), including a mirrored pass at 152. It measures agreement between box boundaries, keeps strong two-view fits and suppresses duplicate proposals. The model weights, standard detector and aggregate estimator are unchanged. Local median time over 50 validation frames after five warmups was 42 ms versus 32 ms in Node, excluding decoding and rendering.
 

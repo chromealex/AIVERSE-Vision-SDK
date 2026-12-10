@@ -49,7 +49,7 @@ function review(count,adjusted=count,cal=null){
   actual.disabled=!valid;
   if(!valid||frame?.key!==key)actual.value=valid?(records.get(key)?.actual??''):'';
   frame=valid?{key,source,ms,automatic:count,adjusted,dense:denseMode(),cluster:clusterMode(),cal}:null;
-  el('Estimate').textContent=clusterMode()?'Рамки плотной укладки · проверьте границы соседних коробок.':denseMode()?(frame?(cal?.value!=null?'Сверок для поправки · '+cal.n:'Калибровка · '+(cal?.n??0)+' из 6 более ранних кадров'):'') : !frame?'На паузе появится вторая оценка с поправкой на освещение.':
+  el('Estimate').textContent=clusterMode()?'Маски посылок · проверьте границы соседних коробок.':denseMode()?(frame?(cal?.value!=null?'Сверок для поправки · '+cal.n:'Калибровка · '+(cal?.n??0)+' из 6 более ранних кадров'):'') : !frame?'На паузе появится вторая оценка с поправкой на освещение.':
     'По рамкам '+count+' · С поправкой на свет '+adjusted+(count===adjusted?'':' · Оценки расходятся, проверьте вручную.');
   save.textContent=frame&&records.has(key)?'Обновить':'Сверить';
   save.disabled=!frame||actual.value===''||!actual.validity.valid;
@@ -117,14 +117,16 @@ function paint(){
       ctx.setLineDash([12,8]);ctx.strokeStyle='#91ffe6';ctx.lineWidth=3;ctx.stroke();ctx.restore();
     }
   }
-  if(el('Overlay').checked&&numbered.length){
-    drawParcelCallouts(ctx,numbered.map(box=>{
+  if(numbered.length){
+    const masks=!contrast&&el('Masks').checked?parcelMasks(pixels,w,h,numbered):null;
+    const contours=masks?parcelContours(masks,w,h,numbered,ox,oy,dw/w,dh/h):[];
+    drawParcelCallouts(ctx,numbered.map((box,i)=>{
       const state=Math.min(2,Math.floor(3*(box.x+box.w/2)/w));
-      const corners=!contrast&&el('Volume').checked?cartonFaces(pixels,w,h,box):null;
+      const corners=!contrast&&(masks||el('Volume').checked)?cartonFaces(pixels,w,h,box,4,masks,i+1):null;
       const faces=corners?.map(([x,y])=>[ox+x*dw/w,oy+y*dh/h]);
-      return {faces,id:box.id,done:box.done,text:states[state],color:colors[state],
+      return {faces,segment:clusterMode()&&!!contours[i],volume:el('Volume').checked,contour:contours[i],id:box.id,done:box.done,text:states[state],color:colors[state],
         x:ox+box.x*dw/w,y:oy+box.y*dh/h,w:box.w*dw/w,h:box.h*dh/h};
-    }));
+    }),el('Overlay').checked);
   }
   const cal=dense?calibrateParcels(records.values(),source,Math.round(video.currentTime*1000),count,currentBoxCount):null;
   el('Count').textContent=(dense?'Оценка: ':'В кадре: ')+count+
@@ -148,7 +150,7 @@ function modeUI(){
   resetNumbers();
   el('Gate').hidden=denseMode()||camera.value==='contrast';
   el('Overlay').disabled=denseMode();
-  el('Volume').disabled=denseMode()||!el('Overlay').checked;
+  el('Volume').disabled=el('Masks').disabled=denseMode();
   el('DenseNote').hidden=!denseMode();
   el('StandardNote').hidden=denseMode();
   summary();
@@ -191,7 +193,7 @@ for(const id of ['Dense','Cluster'])el(id).onchange=()=>{
   if(el(id).checked)el(id==='Dense'?'Cluster':'Dense').checked=false;
   modeUI();review();paint();
 };
-el('Overlay').onchange=()=>{el('Volume').disabled=!el('Overlay').checked;paint()};
+el('Overlay').onchange=el('Masks').onchange=paint;
 el('Volume').onchange=paint;
 el('Speed').onchange=e=>video.playbackRate=Number(e.target.value);
 seek.oninput=()=>{video.pause();video.currentTime=+seek.value};

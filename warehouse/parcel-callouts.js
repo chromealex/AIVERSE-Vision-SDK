@@ -1,13 +1,18 @@
 // Fit a vertical carton prism to visible kraft or blue packaging. In image
 // space, two top edges make a valley and the base has the opposite profile.
 // Reject uncertain fits instead of guessing a camera angle or a box depth.
-function cartonFaces(rgb,W,H,b,c=4){
+function cartonFaces(rgb,W,H,b,c=4,owner=null,id=0){
+  // Preserve the material fit when supported. A segmented silhouette also
+  // lets us test neutral packaging for an actual lid fold.
+  return fitCarton(rgb,W,H,b,c,null,0)||(owner&&id?fitCarton(rgb,W,H,b,c,owner,id):null);
+}
+function fitCarton(rgb,W,H,b,c,owner,id){
   const {x,y,w,h}=b;
   if(w<16||h<10||x<=0||x+w>=W||y<=0||y+h>=H)return null;
   const mask=new Uint8Array(w*h),counts=[0,0,0];
   for(let j=0;j<h;j++)for(let i=0;i<w;i++){
     const k=((j+y)*W+x+i)*c,r=rgb[k],g=rgb[k+1],blue=rgb[k+2];
-    const m=blue-r>32&&blue>85&&blue>g+15?2:
+    const m=owner?Number(owner[(j+y)*W+x+i]===id):blue-r>32&&blue>85&&blue>g+15?2:
       r-g>7&&g-blue>4&&g>=55&&r-blue<82?1:0;
     mask[j*w+i]=m;counts[m]++;
   }
@@ -51,16 +56,19 @@ function cartonFaces(rgb,W,H,b,c=4){
       if(err>Math.max(1.2,h*.075))continue;
       // The visible fold between the lid and the front must agree with the
       // silhouette. A flat face without a fold is not evidence of depth.
-      let visible=0,samples=0;
+      let visible=0,samples=0,brighter=0,darker=0;
       for(let i=left+1;i<right-1;i++){
         const j=Math.round(top+Math.min(rise+(i-left)*a,skew+(right-i)*q));
         if(j<1||j>=h-1)continue;
         const k=((y+j)*W+x+i)*c;
         let delta=0;
         for(let ch=0;ch<3;ch++)delta+=Math.abs(rgb[k-W*c+ch]-rgb[k+W*c+ch]);
+        const difference=rgb[k-W*c+1]-rgb[k+W*c+1];
+        brighter+=Number(difference>16);darker+=Number(difference< -16);
         visible+=Number(delta>48);samples++;
       }
       if(!samples||visible<samples*.43)continue;
+      if(owner&&(Math.max(brighter,darker)<samples*.56||err>h*.065))continue;
       const score=err-h*.09*visible/samples;
       if(score<loss){loss=score;best={top,height,d,rise,skew}}
     }
@@ -94,12 +102,61 @@ function placeParcelLabels(items,W,H){
   }
   return placed;
 }
-function drawParcelCallouts(ctx,items){
+function parcelContours(owner,w,h,boxes,ox,oy,sx,sy){
+  const paths=boxes.map(()=>new Path2D()),stride=w+1;
+  const edges=boxes.map(()=>new Map());
+  function edge(id,a,b){
+    const map=edges[id-1];
+    if(!map.has(a))map.set(a,[]);
+    map.get(a).push(b);
+  }
+  for(let i=0;i<owner.length;i++){
+    const id=owner[i];
+    if(!id)continue;
+    const x=i%w,y=Math.floor(i/w),k=i+y;
+    if(!y||owner[i-w]!==id)edge(id,k,k+1);
+    if(x===w-1||owner[i+1]!==id)edge(id,k+1,k+1+stride);
+    if(y===h-1||owner[i+w]!==id)edge(id,k+1+stride,k+stride);
+    if(!x||owner[i-1]!==id)edge(id,k+stride,k);
+  }
+  edges.forEach((map,id)=>{
+    const path=paths[id];
+    let visible=false;
+    while(map.size){
+      const first=map.keys().next().value,points=[];
+      let k=first;
+      do{
+        points.push([ox+(k%stride)*sx,oy+Math.floor(k/stride)*sy]);
+        const from=k,next=map.get(k);
+        k=next.pop();
+        if(!next.length)map.delete(from);
+      }while(k!==first);
+      if(points.length<6)continue;
+      const smooth=points.map(([x,y],j)=>{
+        const a=points[(j+points.length-1)%points.length],b=points[(j+1)%points.length];
+        return [(a[0]+2*x+b[0])/4,(a[1]+2*y+b[1])/4];
+      });
+      visible=true;
+      path.moveTo(...smooth[0]);
+      for(const pt of smooth.slice(1))path.lineTo(...pt);
+      path.closePath();
+    }
+    if(!visible)paths[id]=null;
+  });
+  return paths;
+}
+function drawParcelCallouts(ctx,items,labelsOn=true){
   const {width:W,height:H}=ctx.canvas;
   ctx.save();ctx.lineJoin='round';ctx.lineCap='round';
   function stroke(color,width){ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke()}
   function path(points){
     ctx.beginPath();ctx.moveTo(...points[0]);for(const pt of points.slice(1))ctx.lineTo(...pt);
+  }
+  function outline(color,shape){
+    for(const [ink,width] of [['#03111dba',4],[color,2]]){
+      ctx.strokeStyle=ink;ctx.lineWidth=width;
+      if(shape)ctx.stroke(shape);else ctx.stroke();
+    }
   }
   for(const b of items){
     const {x,y,w,h,color}=b;
@@ -108,16 +165,26 @@ function drawParcelCallouts(ctx,items){
     ctx.font='700 18px system-ui';b.bw=b.badge?Math.ceil(ctx.measureText(b.badge).width)+20:0;
     ctx.font='600 18px system-ui';b.width=Math.ceil(ctx.measureText(b.text).width)+b.bw+(b.done?56:30);
     const v=b.faces;
-    if(!v){
+    if(b.contour&&(!v||b.segment)){
+      ctx.fillStyle=color+'28';ctx.fill(b.contour,'evenodd');
+    }
+    if(!v||(b.segment&&!b.volume)){
+      if(b.contour)outline(color,b.contour);
+      else{ctx.beginPath();ctx.roundRect(x,y,w,h,4);outline(color)}
       b.top=[b.cx,y+h*.35];b.bottom=[b.cx,y+h*.65];
       continue;
     }
-    // Trace only visible lid and wall edges. No back edges or opaque faces.
-    path([0,2,4,6,0].map(i=>v[i]));ctx.fillStyle=color+'16';ctx.fill();
-    path([0,6,4,5,3,1,0,2,4].map(i=>v[i]));ctx.moveTo(...v[2]);ctx.lineTo(...v[3]);
-    stroke('#03111d70',3);stroke(color+'e6',1.45);
-    b.top=[(v[0][0]+v[4][0])/2,(v[0][1]+v[4][1])/2];b.bottom=v[3];
+    // The projected silhouette and labels stay fixed when the lid is toggled.
+    path([0,6,4,5,3,1,0].map(i=>v[i]));
+    if(!b.segment){ctx.fillStyle=color+'28';ctx.fill()}
+    if(b.volume!==false){
+      ctx.moveTo(...v[0]);ctx.lineTo(...v[2]);ctx.lineTo(...v[4]);
+      ctx.moveTo(...v[2]);ctx.lineTo(...v[3]);
+    }
+    outline(color);
+    b.top=[b.cx,y+h*.35];b.bottom=[b.cx,y+h*.65];
   }
+  if(!labelsOn){ctx.restore();return}
   const labels=placeParcelLabels(items,W,H);
   for(const {x,y,width,below,item:b} of labels){
     const [ax,ay]=below?b.bottom:b.top;
