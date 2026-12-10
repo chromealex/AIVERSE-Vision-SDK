@@ -6,17 +6,16 @@ import json
 import subprocess
 
 
-def decode(video, output):
-    ref = json.loads(Path(__file__).with_name('sorting-reference.json').read_text())
+def sample(video, ref):
     digest = hashlib.sha256()
     with video.open('rb') as src:
         for chunk in iter(lambda: src.read(1024*1024), b''):
             digest.update(chunk)
     if digest.hexdigest() != ref['sha256']:
-        raise ValueError('Expected the pinned file-001.mp4 recording')
+        raise ValueError(f'Unexpected recording {video}')
     width, height = ref['raster']
     ids = list(map(int, ref['frames']))
-    if ids != [(2*i+1)*ref['frameCount']//24 for i in range(12)]:
+    if not ids or ids != sorted(set(ids)) or ids[0] < 0:
         raise ValueError('Unexpected frame sample')
     labels = []
     for row in ref['frames'].values():
@@ -32,9 +31,29 @@ def decode(video, output):
         '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-'])
     if len(rgb) != len(ids)*304*304*3:
         raise ValueError('Incomplete video sample')
+    return rgb, labels, ids
+
+
+def decode(video, output, second=None):
+    if second is None:
+        ref = json.loads(Path(__file__).with_name('sorting-reference.json').read_text())
+        if list(map(int, ref['frames'])) != [(2*i+1)*ref['frameCount']//24 for i in range(12)]:
+            raise ValueError('Unexpected frame sample')
+        inputs = [(video, dict(ref, file='file-001.mp4'))]
+    else:
+        clips = json.loads(Path(__file__).with_name('grasp-reference.json').read_text())['clips']
+        inputs = [(path, dict(clip, raster=[304, 304]))
+                  for path, clip in zip((video, second), clips, strict=True)]
+    buffers, labels, names = [], [], []
+    for path, ref in inputs:
+        data, rows, ids = sample(path, ref)
+        buffers.append(data)
+        labels.extend(rows)
+        names.extend(f"{ref['file']}#{i}" for i in ids)
+    rgb = b''.join(buffers)
     output.mkdir()
     (output/'test.rgb').write_bytes(rgb)
-    (output/'names.json').write_text(json.dumps([f'file-001.mp4#{i}' for i in ids]))
+    (output/'names.json').write_text(json.dumps(names))
     (output/'test.json').write_text(json.dumps(labels))
 
 
@@ -42,5 +61,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('video', type=Path)
     parser.add_argument('output', type=Path)
+    parser.add_argument('--grasp-second', type=Path,
+                        help='Use the grasp regression with top.mp4 as video and file-001.mp4 here')
     args = parser.parse_args()
-    decode(args.video, args.output)
+    decode(args.video, args.output, args.grasp_second)

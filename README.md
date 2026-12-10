@@ -79,6 +79,20 @@ In a frame with at least four accepted packages, two weaker detections can now s
 
 The updated detector retained all 1,089 earlier mask rasters pixel for pixel on 292 Package-Seg images. At IoU ≥ 0.50 it gained two matches, reaching 910 of 2,389, with 181 unmatched predictions. Exact counts remained at 19/292. All 174 empty controls stayed clear. The development runs informed the thresholds, including a rejected change that outlined a gripper in top.mp4 frame 1198. The initial version also outlined grippers on held.mp4. With the final restrictions no extra boxes remained on the four familiar clips (16,812 frames). This comparison rechecked all changed batches after tightening the acceptance conditions. It measures changes against the old model, not ground-truth accuracy. These results do not meet the release criteria.
 
+### Gripper regression on the two sorting recordings
+
+Use the pinned top.mp4 and file-001.mp4 recordings described below. Save the first run as the baseline and compare later runs with that file. The 12 development frames span two pickup sequences. One frame overlaps the previous sorting sample. Do not combine the counts as independent evidence.
+
+```sh
+python3 "$SDK/tests/belts/sorting-split.py" "$VIDEOS/Independent/top.mp4" "$WORK/grasp" --grasp-second "$WORK/file-001.mp4"
+python3 "$MODEL/audit_dual.py" "$WORK/grasp" "$WORK/grasp-base.json" --backbone "$WORK/dino.safetensors"
+python3 "$SDK/tests/belts/grasp_audit.py" "$WORK/grasp-base.json"
+# After running the candidate on the same split and saving grasp-next.json
+python3 "$SDK/tests/belts/grasp_audit.py" "$WORK/grasp-next.json" --baseline "$WORK/grasp-base.json"
+```
+
+The audit recomputes one-to-one matches at box IoU ≥ 0.50. It fails on loss of any previously matched reference or an increase in unmatched boxes on any individual frame. A passing comparison permits existing errors. The first label in each frame marks the parcel being approached or held. It matched in all 12 frames. Overall, 41 of 42 visible parcel observations matched. The remaining parcel was partially hidden at the right edge of file-001.mp4 frame 1198. Three extra boxes outlined the robot on top.mp4 frames 1162 and 1180 and file-001.mp4 frame 1180. The comparison does not test mask quality or new cameras.
+
 ### Reproduce the error analysis and video review
 
 Use the decoded test split, backbone, SDK, MODEL, WORK and VIDEOS paths from the instructions below. The diagnostic reruns segmentation on manual boxes in a temporary directory. It only returns grouped counts and never sends reference boxes to the detector. It assigns boxes within two pixels of the 304×304 boundary to the border group first. Remaining boxes with a shorter side below 24 pixels are small. The other boxes form the third group.
