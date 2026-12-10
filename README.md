@@ -73,7 +73,11 @@ For local playback, pausing and tracing tests, download a clip from Wikimedia Co
 
 For forecast evaluation, import either `warehouse.csv` or `warehouse_staffed.csv` from the Simulation SDK examples. The history table compares the mean absolute error of completed two-minute forecasts against using the latest available count. Video playback and forecast evaluation use independent inputs.
 
-## Conveyor demo (0.5.7)
+## Conveyor demo (0.5.8)
+
+**3D-выноски** draws translucent projected cuboids with brighter corners and numbered callouts. Leader lines connect the labels to the package. Depth and orientation are illustrative, inferred from the screen extent rather than physical measurements. The overlay does not change predictions, IDs or counting. Labels avoid each other and favor free space. If no label fits, its ID remains in the list below the video.
+
+### Parcel passes (0.5.7)
 
 In standard box mode each visible parcel has a temporary number. Place the vertical or horizontal line across the belt using the slider. The current frame count is separate from **Прошло**, the number of parcel IDs that have crossed the line in either direction. A check mark means that ID has already contributed. Pausing, toggling overlays and moving the same ID back and forth do not add passes. Seeking, changing video, line or mode, and **Сбросить счёт** start a new run. Review CSV records still measure per-frame totals only.
 

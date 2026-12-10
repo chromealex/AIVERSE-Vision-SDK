@@ -20,7 +20,7 @@
 <div id="beltContrast" hidden><label class="bar">Яркость упаковки <input type="range" min="0" max="90" value="24" id="beltShade"><output id="beltValue"></output></label></div>
 <video id="beltVideo" muted playsinline hidden></video>
 <canvas id="beltScreen" width="1350" height="760" aria-label="Кадр с рамками посылок"></canvas>
-<div class="bar" id="beltPlayback"><button id="beltPlay" disabled>Пуск</button><input id="beltSeek" type="range" min="0" max="1" value="0" step=".01" disabled aria-label="Позиция видео"><output id="beltTime">0:00</output><select id="beltSpeed" aria-label="Скорость"><option value=".25">¼×</option><option value=".5">½×</option><option selected value="1">1×</option></select><label><input type="checkbox" id="beltDense" style="width:auto"> Плотная укладка</label><label><input id="beltOverlay" type="checkbox" checked style="width:auto"> Рамки</label></div>
+<div class="bar" id="beltPlayback"><button id="beltPlay" disabled>Пуск</button><input id="beltSeek" type="range" min="0" max="1" value="0" step=".01" disabled aria-label="Позиция видео"><output id="beltTime">0:00</output><select id="beltSpeed" aria-label="Скорость"><option value=".25">¼×</option><option value=".5">½×</option><option selected value="1">1×</option></select><label><input type="checkbox" id="beltDense" style="width:auto"> Плотная укладка</label><label><input id="beltOverlay" type="checkbox" checked style="width:auto"> 3D-выноски</label></div>
 <div id="beltGate">
 <div class="bar" style="margin-top:12px">
 <strong id="beltPasses" style="color:#71e5cb">Прошло: 0</strong>
@@ -28,7 +28,7 @@
 <input type="range" min="5" max="95" value="50" id="beltLine" aria-label="Положение линии">
 <button id="beltReset">Сбросить счёт</button></div>
 <p id="beltNumbers">Видимые номера —</p>
-<p>✓ — посылка учтена. Один номер засчитывается один раз в любом направлении. Перемотка, смена линии, видео или режима начинают новый отсчёт. После потери рамки номер может измениться.</p></div>
+<p>Глубина показана условно. ✓ — посылка учтена. Один номер засчитывается один раз в любом направлении. Перемотка, смена линии, видео или режима начинают новый отсчёт. После потери рамки номер может измениться.</p></div>
 <p id="beltDenseNote" hidden>Экспериментальная оценка по всему кадру без рамок. На пустой ленте и при редких посылках возможен завышенный результат. Для калибровки сверьте 6 кадров этого видео с интервалом от секунды. Используются только более ранние сверки в диапазоне 0–24.</p>
 <div id="beltReview"><p id="beltEstimate" role="status"></p><div class="bar">
 <label>Посылок вручную <input id="beltActual" type="number" min="0" max="9999" step="1" disabled></label>

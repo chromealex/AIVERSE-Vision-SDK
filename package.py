@@ -17,7 +17,7 @@ def build():
     page = page.replace('<div id="demo">',read('warehouse/space.html')+'<div id="demo">')
     page=page.replace('<div id="demo">','<div id="demo"><details><summary>Parcel counter · Подсчёт посылок</summary>'+read('warehouse/parcel-panel.html')+'</details>')
     parcel='\n'.join(read('warehouse/'+name+'.js') for name in
-                     ['parcels','parcel-count','dense-count','count-calibration','parcel-numbers','parcel-panel'])
+                     ['parcels','parcel-count','dense-count','count-calibration','parcel-numbers','parcel-callouts','parcel-panel'])
     # Keep the isolated Studio panel within its 1 MiB package limit.
     parcel=subprocess.check_output([str(root/'node_modules/.bin/esbuild'),'--minify','--charset=utf8',
                                     '--legal-comments=none'],input=parcel,cwd=root,text=True)

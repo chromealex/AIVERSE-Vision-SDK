@@ -116,20 +116,12 @@ function paint(){
       ctx.setLineDash([12,8]);ctx.strokeStyle='#91ffe6';ctx.lineWidth=3;ctx.stroke();ctx.restore();
     }
   }
-  const levels=[];
-  if(el('Overlay').checked)for(const box of numbered.sort((a,b)=>a.x-b.x)){
-    const x=ox+box.x*dw/w,y=oy+box.y*dh/h,bw=box.w*dw/w,bh=box.h*dh/h;
-    const state=Math.min(2,Math.floor(3*(box.x+box.w/2)/w));
-    const color=colors[state],title=box.id?'№'+box.id+' · '+states[state]+(box.done?' ✓':''):states[state];
-    ctx.lineWidth=3;ctx.strokeStyle=color;ctx.strokeRect(x,y,bw,bh);
-    ctx.font='600 19px system-ui';
-    const width=Math.ceil(ctx.measureText(title).width)+22;
-    const lx=Math.max(2,Math.min(1348-width,x+bw/2-width/2));
-    let row=0;while(levels[row]>lx-6)row++;levels[row]=lx+width;
-    const ly=Math.max(2,Math.min(726,y>48+row*38?y-46-row*38:y+bh+12+row*38));
-    ctx.beginPath();ctx.moveTo(x+bw/2,ly>y?y+bh:y);ctx.lineTo(lx+width/2,ly>y?ly:ly+30);ctx.lineWidth=1.5;ctx.stroke();
-    ctx.fillStyle=color;ctx.beginPath();ctx.roundRect(lx,ly,width,32,6);ctx.fill();
-    ctx.fillStyle='#061522';ctx.fillText(title,lx+11,ly+23);
+  if(el('Overlay').checked&&numbered.length){
+    drawParcelCallouts(ctx,numbered.map(box=>{
+      const state=Math.min(2,Math.floor(3*(box.x+box.w/2)/w));
+      return {id:box.id,done:box.done,text:states[state],color:colors[state],
+        x:ox+box.x*dw/w,y:oy+box.y*dh/h,w:box.w*dw/w,h:box.h*dh/h};
+    }));
   }
   const cal=dense?calibrateParcels(records.values(),source,Math.round(video.currentTime*1000),count,currentBoxCount):null;
   el('Count').textContent=(dense?'Оценка: ':'В кадре: ')+count+
