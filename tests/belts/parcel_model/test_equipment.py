@@ -16,6 +16,28 @@ class EquipmentTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             f(features, [[]])
 
+    def test_recovery_requires_both_scales_and_parcel_appearance(self):
+        f = EquipmentFilter()
+        features = torch.zeros(5, 768, 48, 48)
+        features[:3] = f.parcel[0, :, None, None]
+        features[3] = f.robot[0, :, None, None]
+        a, b = [12, 12, 30, 30], [14, 12, 30, 30]
+        pair = [(a, .5), (b, .7)]
+        rows = [pair, pair, pair, pair, pair]
+        kept = [[], [a], [], [], []]
+        self.assertEqual(f.restore(features, kept, [1, 1, 2, 1, 1], rows),
+                         [[b], [a], [], [], []])
+        self.assertEqual(kept, [[], [a], [], [], []])
+        f.robot = f.parcel.clone()
+        self.assertEqual(f.restore(features[:1], [[]], [1], [pair]), [[]])
+
+    def test_recovery_ignores_invalid_or_unrelated_support(self):
+        f = EquipmentFilter()
+        features = f.parcel[0, :, None, None].expand(4, 768, 48, 48)
+        a, b = [20, 20, 32, 32], [100, 100, 32, 32]
+        rows = [[], [(a, .6), (a, 0)], [(a, .6), (b, .7)], [(a, .2), (a, .2)]]
+        self.assertEqual(f.restore(features, [[]] * 4, [0, 1, 1, 1], rows), [[]] * 4)
+
     def test_uncertain_or_unseen_material_is_retained(self):
         f = EquipmentFilter()
         f.parcel = f.robot.clone()

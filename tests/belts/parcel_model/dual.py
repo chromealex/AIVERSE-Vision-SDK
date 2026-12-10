@@ -51,9 +51,10 @@ def select_refined(proposals, refined):
 
 
 class DualDetector:
-    def __init__(self, backbone, device, refine=True, neighbours=True, geometry=True, equipment=True):
+    def __init__(self, backbone, device, refine=True, neighbours=True, geometry=True, equipment=True, appearance=True):
         self.equipment = EquipmentFilter() if equipment and geometry and neighbours and refine else None
         self.geometry = geometry
+        self.appearance = appearance and self.equipment is not None
         self.neighbours = neighbours and refine
         self.refiner = ParcelRefiner(device) if refine else None
         self.models = []
@@ -87,7 +88,7 @@ class DualDetector:
                 if self.neighbours:
                     rows, splits = [], []
                     for i, fine_map in zip(active, fine_maps):
-                        first = relaxed(coarse_maps[i]) if result[i] else []
+                        first = relaxed(coarse_maps[i]) if result[i] or self.appearance else []
                         second = relaxed(fine_map) if first else []
                         splits.append(len(first))
                         rows.append(first + second if second else [])
@@ -96,6 +97,8 @@ class DualDetector:
                         result[i] = recover(result[i], split, raw, verified, geometry=self.geometry)
             if self.equipment is not None:
                 filtered = self.equipment(features, [result[i] for i in active])
+                if self.appearance:
+                    filtered = self.equipment.restore(features, filtered, splits, checked)
                 for i, row in zip(active, filtered, strict=True):
                     result[i] = row
         return result

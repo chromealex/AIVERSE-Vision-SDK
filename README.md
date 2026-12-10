@@ -77,11 +77,26 @@ For forecast evaluation, import either `warehouse.csv` or `warehouse_staffed.csv
 
 The Studio panel and the sorting-video exporter now reserve a screen position for each visible parcel number. A short dead band reduces flicker in stationary bounds, side labels and projected lids. Large movements update immediately. Rendering does not change the detector output, masks used for scoring or line-crossing counts. A missing detection is never drawn from history. After a gap of more than 450 ms or a seek, the same parcel may receive a new number. Two lines can cross, and frame-local recognition errors remain visible.
 
-The ten-second exports used file-001.mp4 from 35 s, top.mp4 from 35 s and held.mp4 from 109 s at 30 fps. The last two inputs were converted with FFmpeg using the same ten-second recipe below, adding `-vf fps=30`. These are three recordings from the same sorting setup. On successive frames sharing a number, the label origin stayed fixed in 670, 1,029 and 837 comparisons respectively. This metric excludes new, missing and renumbered detections. It does not measure contour accuracy. Run `node tests/belts/sorting-video.cjs input.mp4 output.mp4` after generating the sidecar to print the number of comparable pairs and changed positions.
+The ten-second exports used file-001.mp4 from 35 s, top.mp4 from 35 s and held.mp4 from 109 s at 30 fps. The last two inputs were converted with FFmpeg using the same ten-second recipe below, adding `-vf fps=30`. These are three recordings from the same sorting setup. After enabling appearance recovery, the label origin stayed fixed in 686, 1,030 and 914 successive comparisons sharing a number, respectively. A returning label now yields its old position to a continuously visible label. This removed one displacement on held.mp4. This metric excludes new, missing and renumbered detections. It does not measure contour accuracy. Run `node tests/belts/sorting-video.cjs input.mp4 output.mp4` after generating the sidecar to print the number of comparable pairs and changed positions.
+
+## Recovering missed parcels in the offline preprocessor
+
+With the default settings, the offline detector now checks unused proposals after equipment rejection. Recovery requires a refined score of at least 0.30, support at the other scale with IoU ≥ 0.50, cosine similarity ≥ 0.80 to a parcel example and a margin ≥ 0.15 over equipment. Existing detections take priority. Neither the feature bank nor the model weights changed. Regenerate the video sidecar before importing it into Studio. Use `--no-appearance` in video.py or audit_dual.py to reproduce equipment rejection alone. Older presets also disable recovery.
+
+| Box review at IoU ≥ 0.50 | Matches before → after | Unmatched before → after | Exact counts before → after |
+| --- | ---: | ---: | ---: |
+| Conveyor samples | 63 → 68 of 101 | 3 → 3 | 10 → 14 of 32 |
+| file-001.mp4 | 31 → 34 of 48 | 0 → 0 | 2 → 2 of 12 |
+| file-002.mp4 | 39 → 44 of 57 | 2 → 2 | 5 → 7 of 12 |
+| Grasp sequences | 41 → 41 of 42 | 0 → 0 | 11 → 11 of 12 |
+
+All previously matched boxes remained matched. All 174 empty controls remained clear. The 292 Package-Seg box and mask reports were byte-identical to the prior version, with only 910 of 2,389 masks matched. These are regression checks. We inspected file-002 during development after an earlier variant added an unmatched box. The recordings share sorting equipment and the grasp samples overlap other footage. Generalization to unfamiliar packaging and cameras remains unverified.
+
+Across the three 300-frame excerpts above, all prior boxes were retained. Recovery added 19, 2 and 72 frame-level boxes on file-001, top and held, respectively. These additions include repeated views. The clips lack exhaustive frame labels. Metal preprocessing took 17.49, 22.94 and 18.93 seconds respectively on a development Mac under concurrent load, excluding export. The 12 file-001 review frames produced identical CPU and Metal reports.
 
 ## Sorting equipment rejection in the offline preprocessor
 
-The default offline detector now checks already accepted boxes against 19 robot and 20 parcel feature examples. It pools nine samples inside each box from the existing fine feature map. Rejection requires cosine similarity of at least 0.75 to equipment and a margin of at least 0.17 over parcels. This is a per-frame appearance check without manually configured camera regions. The compact Studio panel still needs a newly generated video sidecar to use the result. Pass `--no-equipment` to audit_dual.py or video.py to replay the previous version. The older ablation switches also bypass this filter.
+The equipment filter checks already accepted boxes against 19 robot and 20 parcel feature examples. It pools nine samples inside each box from the existing fine feature map. Rejection requires cosine similarity of at least 0.75 to equipment and a margin of at least 0.17 over parcels. This is a per-frame appearance check without manually configured camera regions. The compact Studio panel still needs a newly generated video sidecar to use the result. Pass `--no-equipment` to audit_dual.py or video.py to replay the previous version. The older ablation switches also bypass this filter.
 
 | Box review at IoU ≥ 0.50 | Matches retained | Unmatched before → after | Exact counts before → after |
 | --- | ---: | ---: | ---: |
@@ -102,7 +117,7 @@ SOURCE=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["source
 curl -fL "$SOURCE" -o "$WORK/file-002.mp4"
 python3 "$SDK/tests/belts/sorting-split.py" "$WORK/file-002.mp4" "$WORK/holdout" --holdout
 python3 "$MODEL/audit_dual.py" "$WORK/holdout" "$WORK/before.json" --backbone "$WORK/dino.safetensors" --no-equipment
-python3 "$MODEL/audit_dual.py" "$WORK/holdout" "$WORK/after.json" --backbone "$WORK/dino.safetensors"
+python3 "$MODEL/audit_dual.py" "$WORK/holdout" "$WORK/after.json" --backbone "$WORK/dino.safetensors" --no-appearance
 node "$SDK/tests/belts/sorting-review.cjs" "$WORK/holdout" "$WORK/after.json" "$WORK/holdout.html" --holdout
 ```
 

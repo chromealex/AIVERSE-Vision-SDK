@@ -83,3 +83,11 @@ test('One-frame depth fits never flash and a missing fit does not drop a stable 
   assert.deepEqual(fit(66),faces);
   assert.deepEqual(display(o,[a],99)[0].faces,faces);
 });
+test('A returning parcel cannot displace a continuously visible label',()=>{
+  const o=parcelOverlay(),a=parcel(1,240),b=parcel(2,240);
+  slots(display(o,[a],0));
+  const before=slots(display(o,[b],33));
+  const after=slots(display(o,[a,b],66));
+  assert.deepEqual(after.get(2),before.get(2));
+  assert.notDeepEqual(after.get(1),after.get(2));
+});

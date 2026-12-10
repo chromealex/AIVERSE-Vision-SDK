@@ -86,7 +86,7 @@ function parcelOverlay(){
   function reset(){history.clear();last=-1}
   function frame(items,ms,W,states,colors,ox=0){
     if(ms<last)reset();
-    const first=last<0;last=ms;
+    const previous=last,first=last<0;last=ms;
     for(const [id,p] of history)if(ms-p.ms>450)history.delete(id);
     return items.map(raw=>{
       const b={...raw},id=b.id;
@@ -117,6 +117,7 @@ function parcelOverlay(){
       const u=3*(b.x+b.w/2-ox)/W;
       if(u<p.zone-.07||u>p.zone+1.07)p.zone=Math.min(2,Math.max(0,Math.floor(u)));
       b.color=colors[p.zone];b.text=states[p.zone];
+      p.continuous=p.ms===previous;
       p.ms=ms;p.box=b;
       return {...b,display:p,opacity:Math.min(1,.15+(ms-p.since)/110)};
     });
@@ -132,7 +133,9 @@ function placeParcelLabels(items,W,H){
   function fits(x,y,width){
     return !placed.some(l=>x<l.x+l.width+gap&&x+width+gap>l.x&&Math.abs(l.y-y)<height+gap);
   }
-  for(const item of items){
+  // A returning label may remember a slot now occupied by a visible one.
+  const priority=b=>b.display?.continuous?0:1;
+  for(const item of [...items].sort((a,b)=>priority(a)-priority(b))){
     const slot=item.display?.slot;
     if(slot&&slot.width===item.width&&fits(slot.x,slot.y,item.width))placed.push({...slot,item});
     else pending.push(item);

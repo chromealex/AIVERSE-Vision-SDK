@@ -1,6 +1,8 @@
 """Reject known sorting equipment only when parcel appearance is a poor match."""
 from pathlib import Path
 
+from neighbours import distinct, overlap
+
 import numpy as np
 import torch
 from torch.nn import functional as F
@@ -36,9 +38,43 @@ class EquipmentFilter:
         self.robot = F.normalize(bank['robot'])
         self.parcel = F.normalize(bank['parcel'])
 
-    def __call__(self, features, rows):
+    def similarity(self, features, rows):
         samples = F.normalize(descriptors(features, rows))
         robot = (samples @ self.robot.T).amax(1)
         parcel = (samples @ self.parcel.T).amax(1)
+        return robot, parcel
+
+    def __call__(self, features, rows):
+        robot, parcel = self.similarity(features, rows)
         reject = iter(((robot >= .75) & (robot - parcel >= .17)).tolist())
         return [[box for box in row if not next(reject)] for row in rows]
+
+    def restore(self, features, kept, splits, checked):
+        """Append distinct parcel-like crops supported by both image scales."""
+        candidates = []
+        for existing, split, row in zip(kept, splits, checked, strict=True):
+            supported = []
+            for index, (box, score) in enumerate(row):
+                if score < .30 or min(box[2:]) < 4:
+                    continue
+                other = row[split:] if index < split else row[:split]
+                if (all(distinct(box, b) for b in existing)
+                        and any(s > 0 and overlap(box, b) >= .5 for b, s in other)):
+                    supported.append((box, score))
+            candidates.append(supported)
+
+        robot, parcel = self.similarity(features, [[b for b, _ in row] for row in candidates])
+        scores = iter(zip(robot.tolist(), parcel.tolist(), strict=True))
+        restored = []
+        for existing, row in zip(kept, candidates, strict=True):
+            ranked = []
+            for box, score in row:
+                r, p = next(scores)
+                if p >= .80 and p - r >= .15:
+                    ranked.append((score + p, box))
+            result = list(existing)
+            for _, box in sorted(ranked, key=lambda pair: -pair[0]):
+                if all(distinct(box, b) for b in result):
+                    result.append(box)
+            restored.append(result)
+        return restored
