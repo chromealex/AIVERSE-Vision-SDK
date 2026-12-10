@@ -27,7 +27,40 @@ def latency(rows):
                 raise ValueError('Invalid or missing full-frame duration')
         result.update(meanFullMs=sum(r['raw_ms'] for r in rows)/len(rows),
                       meanTilesMs=sum(r['total_ms']-r['raw_ms'] for r in rows)/len(rows))
+    if any('grid_ms' in r for r in rows):
+        for r in rows:
+            ms = r.get('grid_ms')
+            if ('grid_added' not in r or type(ms) not in (int,float) or
+                    not math.isfinite(ms) or not 0 <= ms <= r['total_ms']-r.get('raw_ms',0)+.02):
+                raise ValueError('Invalid or missing grid timing')
+        result['meanGridMs'] = sum(r['grid_ms'] for r in rows)/len(rows)
     return result
+
+
+def box_details(rows, boxes):
+    """Report frame-local annotation indices only. No person identities."""
+    changes = []
+    for r in rows:
+        k, i = r['key'], r['i']
+        manual = boxes[k].get(str(i))
+        paired = 'grid_added' in r and manual is not None
+        if (('matched_boxes' in r) != (manual is not None) or
+                ('prior_boxes' in r) != paired):
+            raise ValueError('Incomplete figure details')
+        if manual is None:
+            continue
+        def indices(field, total):
+            ids = r[field]
+            if (type(ids) is not list or len(ids) != r[total] or
+                    any(type(j) is not int or not 0 <= j < len(manual) for j in ids) or
+                    ids != sorted(set(ids))):
+                raise ValueError('Invalid figure indices')
+            return set(ids)
+        found = indices('matched_boxes','tile_matches')
+        before = indices('prior_boxes','prior_matches') if paired else found
+        changes.append(dict(clip=k, frame=i, missed=sorted(set(range(len(manual)))-found),
+                            gained=sorted(found-before), lost=sorted(before-found)))
+    return sorted(changes, key=lambda a:(a['clip'],a['frame']))
 
 
 def audit(rows):
@@ -185,7 +218,13 @@ def audit(rows):
                   jointAccuracy=all(m['pck10'] >= .90 for m in per_clip.values() if m['joints']),
                   emptyControl=total['falseFrames'] == 0,
                   renderAtPlaybackRate=all(m['renderedFps'] >= 12 for m in per_clip.values()))
-    return dict(parallel_grid=grid_workers.pop(), retail_grid=grid_modes.pop(), confirm_nearby=confirmation_modes.pop(), fast_batches=fast_modes.pop(), small_poses=small_modes.pop(), batch_tiles=batch_modes.pop(), parallel_tiles=parallel_modes.pop(), mirror_check=mirror_modes.pop(), groupSizes=group_sizes, provider=providers.pop(), fraction=scales.pop(), verify_moderate=verification.pop(), clips=per_clip, total=total, checks=checks,
+    details = {}
+    if any('matched_boxes' in r or 'prior_boxes' in r for r in rows):
+        changes = box_details(rows, boxes)
+        details['figureDetails'] = changes
+        if True in grid_modes:
+            checks['gridPreservesMatches'] = not any(c['lost'] for c in changes)
+    return dict(**details, parallel_grid=grid_workers.pop(), retail_grid=grid_modes.pop(), confirm_nearby=confirmation_modes.pop(), fast_batches=fast_modes.pop(), small_poses=small_modes.pop(), batch_tiles=batch_modes.pop(), parallel_tiles=parallel_modes.pop(), mirror_check=mirror_modes.pop(), groupSizes=group_sizes, provider=providers.pop(), fraction=scales.pop(), verify_moderate=verification.pop(), clips=per_clip, total=total, checks=checks,
                 passedSampleChecks=all(checks.values()), precision=None,
                 limitations=['Partial figure labels', 'Familiar clips', 'Decode and encode excluded'])
 

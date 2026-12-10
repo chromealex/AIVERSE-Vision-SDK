@@ -5,7 +5,7 @@
 
 [en](README.md) · [ru](README.ru.md) · [de](README.de.md) · [fr](README.fr.md) · [es](README.es.md) · [pt-BR](README.pt-BR.md) · [ja](README.ja.md) · [ko](README.ko.md) · [zh-CN](README.zh-CN.md)
 
-# Vision SDK 0.7.4 · Preview
+# Vision SDK 0.7.5 · Preview
 
 **Enthalten · Paketerkennung, Masken und Zählung**
 
@@ -17,7 +17,7 @@ Vision SDK unterstützt Videoanalyse, Kameraabgleich und Datenannotation. Vergle
 
 Importiere zeitgestempelte Erkennungen beliebiger Klassen als JSON. Markiere Konturen in Fotos und exportiere eigene Klassen und Annotationen. Die integrierte Erkennung gilt für Pakete. Das Verkehrsbeispiel nutzt ein externes Modell.
 
-[Vision-SDK-0.7.4.zip](https://github.com/chromealex/AIVERSE-Vision-SDK/releases/download/v0.7.4/Vision-SDK-0.7.4.zip)
+[Vision-SDK-0.7.5.zip](https://github.com/chromealex/AIVERSE-Vision-SDK/releases/download/v0.7.5/Vision-SDK-0.7.5.zip)
 
 Entpacke das ZIP in den Benutzerordner StudioPlugins. Wähle im Plugin Manager „Reload installed“ und „Open Vision SDK“. Erfordert aiverse-panel-1. Training erfolgt separat. Die 3D-Demo ist unabhängig vom Video.
 

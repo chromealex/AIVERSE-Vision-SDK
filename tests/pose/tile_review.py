@@ -188,15 +188,19 @@ def confirmed_frames(stream, supplement=None):
                 if getattr(supplement,'grid_pool',None) is not None:
                     report['parallel_grid'] = True
                 before = result
+                grid_start = time.perf_counter()
                 result = supplement.supplement(image, before, grid=True)
+                report['grid_ms'] = round(1000*(time.perf_counter()-grid_start), 2)
                 report['grid_added'] = len(result)-len(before)
                 if manual is not None:
-                    report['prior_matches'] = counts(before, manual)
+                    report['prior_boxes'] = matched_boxes(before, manual)
+                    report['prior_matches'] = len(report['prior_boxes'])
             report['total_ms'] = round(report['total_ms'] + 1000*(time.perf_counter()-start), 2)
             report['confirmed'] = len(result) - len(original) - report.get('grid_added', 0)
             report['after'] = len(result)
             if manual is not None:
-                report['tile_matches'] = counts(result, manual)
+                report['matched_boxes'] = matched_boxes(result, manual)
+                report['tile_matches'] = len(report['matched_boxes'])
             if rows:
                 report['tiles'] = summarize([item for r,q in zip(rows,associate(rows,result))
                                              for item in score(r,q)])
@@ -205,9 +209,11 @@ def confirmed_frames(stream, supplement=None):
         pending = frame
 
 
-def counts(poses,boxes):
+def matched_boxes(poses,boxes):
     assigned=associate([{'box':b} for b in boxes],poses)
-    return sum(bool(p) for p in assigned)
+    return [i for i,p in enumerate(assigned) if p]
+def counts(poses,boxes):
+    return len(matched_boxes(poses,boxes))
 def export_frames(stream, write, overlap):
     """Overlap inference with one ordered writer, retaining at most one export."""
     if not overlap:
@@ -254,7 +260,8 @@ def run(key,out,log,fraction=.40,verify_moderate=False,coreml=False,pool=None,st
             v=time.perf_counter()
             report={'fast_batches':fast_batches,'small_poses':small_poses,'batch_tiles':batch_estimate is not None,'parallel_tiles':parallel_tiles,'mirror_check':mirror_check,'provider':'coreml' if coreml else 'cpu','fraction':fraction,'verify_moderate':verify_moderate,'key':key,'i':i,'raw_ms':round(1000*(u-t),2),'total_ms':round(1000*(v-t),2),'duplicates_removed':dupes,'before':len(base),'after':len(tiled)}
             if manual is not None:
-                report.update(reference=len(manual),baseline_matches=counts(base,manual),tile_matches=counts(tiled,manual))
+                report['matched_boxes'] = matched_boxes(tiled,manual)
+                report.update(reference=len(manual),baseline_matches=counts(base,manual),tile_matches=len(report['matched_boxes']))
             if rows:
                 for label,poses in [('baseline',base),('tiles',tiled)]:
                     report[label]=summarize([item for r,q in zip(rows,associate(rows,poses)) for item in score(r,q)])
