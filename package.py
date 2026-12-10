@@ -16,7 +16,12 @@ def build():
     page = page.replace('<button id="switch">','<button id="space">3D layout</button><button id="switch">')
     page = page.replace('<div id="demo">',read('warehouse/space.html')+'<div id="demo">')
     page=page.replace('<div id="demo">','<div id="demo"><details><summary>Parcel counter · Подсчёт посылок</summary>'+read('warehouse/parcel-panel.html')+'</details>')
-    view += '\n'+read('warehouse/space.js')+'\n'+read('warehouse/parcels.js')+'\n'+read('warehouse/parcel-count.js')+'\n'+read('warehouse/dense-count.js')+'\n'+read('warehouse/count-calibration.js')+'\n'+read('warehouse/parcel-panel.js')
+    parcel='\n'.join(read('warehouse/'+name+'.js') for name in
+                     ['parcels','parcel-count','dense-count','count-calibration','parcel-numbers','parcel-panel'])
+    # Keep the isolated Studio panel within its 1 MiB package limit.
+    parcel=subprocess.check_output([str(root/'node_modules/.bin/esbuild'),'--minify','--charset=utf8',
+                                    '--legal-comments=none'],input=parcel,cwd=root,text=True)
+    view += '\n'+read('warehouse/space.js')+'\n'+parcel
     js=subprocess.check_output([str(root/'node_modules/.bin/esbuild'),'warehouse/viewer.mjs','--bundle','--minify','--format=iife','--legal-comments=none'],cwd=root,text=True)
     for name in ('diff','nor_gl','rough'):
         data = (root/'warehouse/textures'/f'{name}.webp').read_bytes()

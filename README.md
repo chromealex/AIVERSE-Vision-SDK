@@ -73,7 +73,20 @@ For local playback, pausing and tracing tests, download a clip from Wikimedia Co
 
 For forecast evaluation, import either `warehouse.csv` or `warehouse_staffed.csv` from the Simulation SDK examples. The history table compares the mean absolute error of completed two-minute forecasts against using the latest available count. Video playback and forecast evaluation use independent inputs.
 
-## Conveyor demo (0.5.6)
+## Conveyor demo (0.5.7)
+
+In standard box mode each visible parcel has a temporary number. Place the vertical or horizontal line across the belt using the slider. The current frame count is separate from **Прошло**, the number of parcel IDs that have crossed the line in either direction. A check mark means that ID has already contributed. Pausing, toggling overlays and moving the same ID back and forth do not add passes. Seeking, changing video, line or mode, and **Сбросить счёт** start a new run. Review CSV records still measure per-frame totals only.
+
+IDs depend on overlapping observations during continuous playback. They can change after occlusion, abrupt motion, dropped frames or a gap longer than 450 ms. Merged or split boxes can cause missed or repeated counts. These numbers are not barcode identities. Dense mode has only an aggregate estimate.
+
+Reproduce the browser smoke test with FFmpeg, Playwright and Chrome:
+
+```sh
+ffmpeg -f lavfi -i "color=c=0x5a5a5a:s=360x202:r=20:d=5" -f lavfi -i "color=c=0x101010:s=50x24:r=20:d=5" -filter_complex "[0][1]overlay=x='40+46*t':y=74" -c:v libx264 -pix_fmt yuv420p -crf 10 one.mp4
+node tests/parcel-numbers-browser.cjs one.mp4 warehouse.html
+```
+
+### Fallback (0.5.6)
 
 In dense mode, if the current estimate and the last six eligible model estimates are zero while at least four of those six reviews reported parcels, the calibrated field uses the ordinary box total on the current video frame. The raw estimate stays visible. CSV records the fallback as `estimate_method=boxes`. No count is inferred solely from earlier frames. Box counting adds a second pass only during fallback.
 

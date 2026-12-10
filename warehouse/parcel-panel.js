@@ -14,6 +14,14 @@ if(!Object.keys(clips).length){
 }
 const states=['Слева','По центру','Справа'],colors=['#86caff','#ffd478','#65f3cd'];
 let local,callback;
+const belt=parcelNumbers();
+function resetNumbers(){
+  belt.reset();
+  el('Passes').textContent='Прошло: 0';
+  el('Numbers').textContent='Видимые номера —';
+}
+function newRun(){resetNumbers();paint()}
+el('Line').oninput=el('Axis').onchange=el('Reset').onclick=newRun;
 const actual=el('Actual'),save=el('Save'),records=new Map();
 let source='',frame=null,localId=0;
 const denseMode=()=>el('Dense').checked&&camera.value!=='contrast';
@@ -58,7 +66,7 @@ el('Export').onclick=()=>{
   a.href=URL.createObjectURL(new Blob([rows.join('\r\n')+'\r\n'],{type:'text/csv'}));
   a.download='parcel-counts.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);
 };
-video.onseeking=()=>review();
+video.onseeking=()=>{resetNumbers();review()};
 summary();
 
 function clock(t){return Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')}
@@ -93,11 +101,26 @@ function paint(){
   const ox=(screen.width-dw)/2,oy=(screen.height-dh)/2;
   ctx.fillStyle='#08121b';ctx.fillRect(0,0,screen.width,screen.height);
   ctx.drawImage(contrast?small:video,ox,oy,dw,dh);
+  let numbered=boxes;
+  if(!contrast&&!dense&&!video.seeking){
+    const vertical=el('Axis').value==='x',ratio=+el('Line').value/100;
+    numbered=belt.frame(boxes,Math.round(video.currentTime*1000),vertical,ratio*(vertical?w:h));
+    el('Passes').textContent='Прошло: '+belt.total;
+    el('Numbers').textContent='Видимые номера '+(numbered.map(b=>'№'+b.id+(b.done?' ✓':'')).join(' · ')||'—');
+    if(el('Overlay').checked){
+      const x=ox+dw*ratio,y=oy+dh*ratio;
+      ctx.save();ctx.beginPath();
+      ctx.moveTo(vertical?x:ox,vertical?oy:y);
+      ctx.lineTo(vertical?x:ox+dw,vertical?oy+dh:y);
+      ctx.strokeStyle='#071a24aa';ctx.lineWidth=5;ctx.stroke();
+      ctx.setLineDash([12,8]);ctx.strokeStyle='#91ffe6';ctx.lineWidth=3;ctx.stroke();ctx.restore();
+    }
+  }
   const levels=[];
-  if(el('Overlay').checked)for(const box of boxes.sort((a,b)=>a.x-b.x)){
+  if(el('Overlay').checked)for(const box of numbered.sort((a,b)=>a.x-b.x)){
     const x=ox+box.x*dw/w,y=oy+box.y*dh/h,bw=box.w*dw/w,bh=box.h*dh/h;
     const state=Math.min(2,Math.floor(3*(box.x+box.w/2)/w));
-    const color=colors[state],title=states[state];
+    const color=colors[state],title=box.id?'№'+box.id+' · '+states[state]+(box.done?' ✓':''):states[state];
     ctx.lineWidth=3;ctx.strokeStyle=color;ctx.strokeRect(x,y,bw,bh);
     ctx.font='600 19px system-ui';
     const width=Math.ceil(ctx.measureText(title).width)+22;
@@ -127,6 +150,8 @@ video.onloadeddata=()=>{
 };
 video.onerror=()=>{message.textContent='Не удалось открыть видео. Проверьте формат.'};
 function modeUI(){
+  resetNumbers();
+  el('Gate').hidden=denseMode()||camera.value==='contrast';
   el('Overlay').disabled=denseMode();
   el('DenseNote').hidden=!denseMode();
   el('StandardNote').hidden=denseMode();
