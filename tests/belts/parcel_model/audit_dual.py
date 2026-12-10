@@ -15,6 +15,8 @@ if __name__ == '__main__':
     parser.add_argument('--no-neighbours', action='store_true', help='Use the 0.5.19 refinement without neighbour recovery')
     parser.add_argument('--no-consensus', action='store_true',
                         help='Use the original 0.5.20 neighbour recovery')
+    parser.add_argument('--retry-gaps', action='store_true',
+                        help='Check crowded frames for missing neighbours at two orientations')
     parser.add_argument('--retry-reduced', action='store_true',
                         help='Recheck empty frames for large parcels at two reduced scales')
     parser.add_argument('--retry-empty', action='store_true',
@@ -28,7 +30,7 @@ if __name__ == '__main__':
     device = 'mps' if torch.backends.mps.is_available() else 'cpu'
     model = DualDetector(args.backbone, device, refine=not args.no_refine, neighbours=not args.no_neighbours,
                          geometry=not args.no_consensus, equipment=not args.no_equipment, appearance=not args.no_appearance,
-                         reduced=args.retry_reduced, retry=args.retry_empty)
+                         gaps=args.retry_gaps, reduced=args.retry_reduced, retry=args.retry_empty)
     raw = np.memmap(args.folder/'test.rgb', mode='c', dtype=np.uint8).reshape(-1,304,304,3)
     boxes = []
     start = time.perf_counter()

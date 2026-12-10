@@ -158,6 +158,24 @@ python3 -B tests/belts/mask_review.py "$WORK/parcel2d_real.zip" "$WORK/images" "
 node tests/belts/parcel-release.cjs "$WORK/masks.json" "$WORK/checks.json"
 ```
 
+### Crowded-frame checks and isolated video dropouts
+
+Two optional experiments keep the default pipeline unchanged. Use `--retry-gaps` in the offline video and box audit commands to recheck populated frames with at least two parcels. A new box must be distinct, have room for the mask context, agree between two transformed views, align with at least two original neighbours and have similar dimensions to at least one of them. Added boxes cannot seed further matches. This can add two extra full detector passes.
+
+With both empty-frame retries enabled, the additional gap check recovered two medium nearby masks on the familiar Package-Seg test split (917 to 919 of 2,389, 181 unmatched) and one on the 147-image development split (472 to 473, 67 unmatched). No previously matched label was lost. Results use cached full-frame detections for the two transformed views. On four sorting groups the box matches increased from 187 to 189 of 248, with five unmatched. These data informed design and cannot certify generalization. A rejected alternative combining enlarged crops with reflected copies gained 211 test matches but lost one and increased unmatched masks from 181 to 372.
+
+For offline video only, `--bridge-single` checks isolated misses in nonempty frames. Both neighbouring timestamps must be within 100 ms. The two surrounding detections must match uniquely at IoU ≥ 0.70, with similar RGB pixels in the same location in all three images. It does not propagate repairs. Stationary equipment can still produce repeated errors. Longer gaps, moving cartons and completely empty results remain unresolved. The 48-frame example restored seven observations on existing parcels. It is a visual regression example without independent frame labels.
+
+Run the paired audit against two mask-audit outputs for the same split. It validates both against the polygons. Exit code 1 flags a lost label, an increase in unmatched predictions on any frame, or increased absolute count error on any frame. Review individual changes in the JSON file. Equal false-positive counts can hide replacements within a frame. Passing this check does not imply release readiness.
+
+```sh
+node tests/belts/mask-changes.cjs "$WORK/test" "$WORK/before.json" "$WORK/after.json" "$WORK/changes.json"
+python3 -B tests/belts/parcel_model/video.py "$WORK/belt.mp4" --backbone "$WORK/dino.safetensors" --retry-empty --retry-reduced --retry-gaps --bridge-single
+node tests/belts/sorting-video.cjs "$WORK/belt.mp4" "$WORK/overlay.mp4" 12
+```
+
+The silent renderer expects 4:3 video and constant integer frames per second (default 30). For the example use 48 frames at 12 fps from the sorting source file-001.mp4, starting at 745.333333 seconds, resized to 960 × 720. The renderer verifies timestamps and the source digest.
+
 ### Diagnosing crowded parcel masks
 
 Run this offline check after `mask-audit.cjs` with the same decoded split and its mask report. No annotations enter inference. The command reconstructs exclusive pixel ownership from the stored runs, rasterizes the original polygons at 304 × 304 and rechecks every one-to-one mask match at IoU ≥ 0.50. It rejects inconsistent image order, overlaps, scores and totals.

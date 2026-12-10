@@ -1,14 +1,16 @@
-// Export the ten-second, silent sorting sample at its original 30 fps.
+// Export a silent 4:3 sorting clip at its constant input frame rate.
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const {spawn}=require('node:child_process'),{once}=require('node:events');
 const {chromium}=require('playwright'),assert=require('node:assert/strict');
-async function render(input,output){
+async function render(input,output,rate="30"){
+ const fps=Number(rate);
+ assert.ok(Number.isInteger(fps)&&fps>0&&fps<=120,"Expected an integer frame rate from 1 to 120");
  const clip=fs.readFileSync(input),side=JSON.parse(fs.readFileSync(input+'.parcels.json'));
  assert.equal(side.format,'parcel-304-v1');
  assert.equal(side.sha256,crypto.createHash('sha256').update(clip).digest('hex'));
- assert.equal(side.frames.length,300);
- assert.equal(side.us.length,300);
- side.us.forEach((v,i)=>assert.ok(Math.abs(v-i*1e6/30)<2));
+ assert.ok(side.frames.length>0);
+ assert.equal(side.us.length,side.frames.length);
+ side.us.forEach((v,i)=>assert.ok(Math.abs(v-i*1e6/fps)<2));
  assert.ok(!fs.existsSync(output),'Choose a fresh output file');
  const browser=await chromium.launch({channel:'chrome'});
  let encoder;
@@ -19,29 +21,29 @@ async function render(input,output){
   for(const name of ['dense-count','cluster-weights','cluster-boxes','mask-weights','parcel-masks','parcel-numbers','parcel-callouts']){
    await page.addScriptTag({path:path.join(__dirname,'../../warehouse',name+'.js')});
   }
-  await page.evaluate(async src=>{
+  await page.evaluate(async ({src,duration})=>{
    window.belt=parcelNumbers();window.overlay=parcelOverlay();
    const v=document.querySelector('video');
    await new Promise((ok,fail)=>{v.onloadeddata=ok;v.onerror=()=>fail(Error('Video decode failed'));v.src=src});
-   if(v.videoWidth!==640||v.videoHeight!==480||Math.abs(v.duration-10)>.01)throw Error('Expected the 640x480 sorting excerpt');
-  },'data:video/mp4;base64,'+clip.toString('base64'));
-  encoder=spawn('ffmpeg',['-v','error','-n','-f','image2pipe','-framerate','30','-vcodec','mjpeg','-i','-',
+   if(v.videoWidth*3!==v.videoHeight*4||Math.abs(v.duration-duration)>.005)throw Error('Expected a 4:3 clip matching the sidecar duration');
+  },{src:'data:video/mp4;base64,'+clip.toString('base64'),duration:side.frames.length/fps});
+  encoder=spawn('ffmpeg',['-v','error','-n','-f','image2pipe','-framerate',String(fps),'-vcodec','mjpeg','-i','-',
    '-an','-c:v','libx264','-preset','fast','-crf','17','-pix_fmt','yuv420p','-movflags','+faststart',output],
    {stdio:['pipe','ignore','inherit']});
   const done=once(encoder,'close');
   const measurements=[];
   for(const [index,boxes] of side.frames.entries()){
-   const jpg=await page.evaluate(async({index,boxes})=>{
+   const jpg=await page.evaluate(async({index,boxes,fps})=>{
     const v=document.querySelector('video'),canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d');
     await new Promise((ok,fail)=>{
      const timer=setTimeout(()=>fail(Error('Frame seek timeout')),6000);
-     v.onseeked=()=>{clearTimeout(timer);ok()};v.currentTime=(index+.5)/30;
+     v.onseeked=()=>{clearTimeout(timer);ok()};v.currentTime=(index+.5)/fps;
     });
     ctx.drawImage(v,0,0,960,720);
     const small=document.createElement('canvas');small.width=small.height=304;
     const c=small.getContext('2d');c.drawImage(v,0,0,304,304);
     const pixels=c.getImageData(0,0,304,304).data;
-    const ms=Math.round(index*1000/30);
+    const ms=Math.round(index*1000/fps);
     const raw=belt.frame(boxes.map(([x,y,w,h])=>({x,y,w,h})).sort((a,b)=>a.x+a.w/2-b.x-b.w/2),ms,true,152);
     const owner=parcelMasks(pixels,304,304,raw),sx=960/304,sy=720/304;
     const screen=raw.map(b=>({x:b.x*sx,y:b.y*sy,w:b.w*sx,h:b.h*sy}));
@@ -55,7 +57,7 @@ async function render(input,output){
     ctx.fillStyle='#eff6ff';ctx.fillText('В кадре  '+boxes.length+'     ·     Номера посылок',570,704);
     const layout=stable.map(({id,x,y,w,h,display})=>[id,x+w/2,y+h/2,display.slot?.x,display.slot?.y,display.slot?.width]);
     return [canvas.toDataURL('image/jpeg',.95).split(',')[1],layout];
-   },{index,boxes});
+   },{index,boxes,fps});
    measurements.push(jpg[1]);
    if(!encoder.stdin.write(Buffer.from(jpg[0],'base64')))await once(encoder.stdin,'drain');
   }

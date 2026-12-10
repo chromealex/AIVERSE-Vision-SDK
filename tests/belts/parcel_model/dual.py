@@ -5,7 +5,7 @@ from equipment import EquipmentFilter
 from head import torch, parcel_head
 from score import candidates
 from refiner import ParcelRefiner
-from neighbours import distinct, overlap, recover, relaxed
+from neighbours import aligned, distinct, overlap, recover, relaxed
 
 
 def cross_scale_proposals(coarse, fine):
@@ -67,6 +67,39 @@ def orientation_consensus(first, second):
             result.append(left[i])
             used_left.add(i)
             used_right.add(j)
+    return result
+
+
+def fill_gaps(base, first, second):
+    """Append only parcels supported by two views and two original neighbours."""
+    result = list(base)
+    for box in orientation_consensus(first, second):
+        x, y, w, h = box
+        if min(x, 304-x-w) < .2*w or min(y, 304-y-h) < .2*h:
+            continue
+        anchors = [b for b in base if aligned(box, b)]
+        if len(anchors) < 2:
+            continue
+        if not any(max(w/u, u/w, h/v, v/h) < 1.5 for _, _, u, v in anchors):
+            continue
+        if all(distinct(box, b) for b in result):
+            result.append(box)
+    return result
+
+
+def retry_gaps(batch, base, detect):
+    indices = [i for i, row in enumerate(base) if len(row) >= 2]
+    if not indices:
+        return base
+    first = detect(batch[indices].transpose(2, 3).contiguous())
+    pending = [(i, row) for i, row in zip(indices, first, strict=True) if row]
+    if not pending:
+        return base
+    subset = batch[[i for i, _ in pending]]
+    second = detect(subset.flip(2).transpose(2, 3).contiguous())
+    result = list(base)
+    for (i, row), other in zip(pending, second, strict=True):
+        result[i] = fill_gaps(base[i], row, other)
     return result
 
 
@@ -136,10 +169,11 @@ def retry_reduced(batch, base, detect):
 
 
 class DualDetector:
-    def __init__(self, backbone, device, refine=True, neighbours=True, geometry=True, equipment=True, appearance=True, retry=False, parcel_weights=None, reduced=False):
+    def __init__(self, backbone, device, refine=True, neighbours=True, geometry=True, equipment=True, appearance=True, retry=False, parcel_weights=None, reduced=False, gaps=False):
         self.equipment = EquipmentFilter() if equipment and geometry and neighbours and refine else None
         self.retry = retry
         self.reduced = reduced
+        self.gaps = gaps
         self.geometry = geometry
         self.appearance = appearance and self.equipment is not None
         self.neighbours = neighbours and refine
@@ -157,7 +191,9 @@ class DualDetector:
         result = self.detect(batch)
         if self.retry:
             result = retry_empty(batch, result, self.detect)
-        return retry_reduced(batch, result, self.detect) if self.reduced else result
+        if self.reduced:
+            result = retry_reduced(batch, result, self.detect)
+        return retry_gaps(batch, result, self.detect) if self.gaps else result
 
     def detect(self, batch):
         def run(index, data):
