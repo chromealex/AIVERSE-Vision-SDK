@@ -1,31 +1,43 @@
 // Mask logits are specific to one detection, including the surrounding belt.
 // The label raster uses zero for background and box index + 1 for a parcel.
 let maskModel;
+function parcelMaskCrop(data,w,h,b,c){
+  const size=24,plane=size*size;
+  maskModel??=parcelMaskLayers.map(layer=>({...unpackCluster(layer),stride:1,dilation:layer[0]}));
+  const left=b.x-.2*b.w,top=b.y-.2*b.h,dx=1.4*b.w/size,dy=1.4*b.h/size;
+  const input=new Float32Array(5*plane);
+  for(let i=0;i<plane;i++){
+    const u=i%size+.5,v=Math.floor(i/size)+.5;
+    const x=Math.min(w-1,Math.max(0,Math.floor(left+u*dx)));
+    const y=Math.min(h-1,Math.max(0,Math.floor(top+v*dy)));
+    for(let z=0;z<3;z++)input[z*plane+i]=data[(y*w+x)*c+z];
+    input[3*plane+i]=Math.abs(u/12-1);
+    input[4*plane+i]=Math.abs(v/12-1);
+  }
+  for(let k=0;k<3*plane;k+=plane){
+    let sum=0,sq=0;
+    for(let i=k;i<k+plane;i++){sum+=input[i];sq+=input[i]*input[i]}
+    const mean=sum/plane,std=Math.sqrt(Math.max(576,sq/plane-mean*mean));
+    for(let i=k;i<k+plane;i++)input[i]=(input[i]-mean)/std;
+  }
+  return {logits:parcelConvolve(input,size,5,maskModel),left,top,dx,dy};
+}
+
+// A weak box needs a large, confident foreground core in the 24x24 crop.
+function parcelCore(logits){
+  let count=0;
+  for(const s of logits)if(s>2)count++;
+  return count>=176;
+}
+
 function parcelMasks(data,w,h,boxes,c=4){
   if(![3,4].includes(c)||data.length!==w*h*c)throw Error('Invalid parcel mask raster');
   const owner=new Uint16Array(w*h),strength=new Float32Array(w*h);
   if(!boxes.length)return owner;
-  maskModel??=parcelMaskLayers.map(layer=>({...unpackCluster(layer),stride:1,dilation:layer[0]}));
   const field=new Float32Array(w*h);
-  const size=24,plane=size*size;
+  const size=24;
   for(let id=0;id<boxes.length;id++){
-    const b=boxes[id],left=b.x-.2*b.w,top=b.y-.2*b.h,dx=1.4*b.w/size,dy=1.4*b.h/size;
-    const input=new Float32Array(5*plane);
-    for(let i=0;i<plane;i++){
-      const u=i%size+.5,v=Math.floor(i/size)+.5;
-      const x=Math.min(w-1,Math.max(0,Math.floor(left+u*dx)));
-      const y=Math.min(h-1,Math.max(0,Math.floor(top+v*dy)));
-      for(let z=0;z<3;z++)input[z*plane+i]=data[(y*w+x)*c+z];
-      input[3*plane+i]=Math.abs(u/12-1);
-      input[4*plane+i]=Math.abs(v/12-1);
-    }
-    for(let k=0;k<3*plane;k+=plane){
-      let sum=0,sq=0;
-      for(let i=k;i<k+plane;i++){sum+=input[i];sq+=input[i]*input[i]}
-      const mean=sum/plane,std=Math.sqrt(Math.max(576,sq/plane-mean*mean));
-      for(let i=k;i<k+plane;i++)input[i]=(input[i]-mean)/std;
-    }
-    const logits=parcelConvolve(input,size,5,maskModel);
+    const {logits,left,top,dx,dy}=parcelMaskCrop(data,w,h,boxes[id],c);
     const x0=Math.max(0,Math.floor(left)),x1=Math.min(w,Math.ceil(left+size*dx));
     const y0=Math.max(0,Math.floor(top)),y1=Math.min(h,Math.ceil(top+size*dy));
     for(let y=y0;y<y1;y++){

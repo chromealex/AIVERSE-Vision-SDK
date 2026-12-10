@@ -41,3 +41,24 @@ test('Multiple sizes can recover a weak parcel, same-view duplicates cannot',()=
   assert.equal(reconcile([a],[],[{...a}],[{...a}]).length,1);
   assert.equal(reconcile([a],[],[box(100,-.45)],[box(155,-.45)]).length,0);
 });
+test('Only borderline, non-duplicate scale candidates request mask verification',()=>{
+  let calls=0;
+  const accept=()=>{calls++;return true};
+  const scan=(s,fn)=>reconcile([],[],[box(10,s)],[],fn);
+  assert.equal(scan(.79,accept).length,0);
+  assert.equal(scan(1.19,accept).length,1);
+  assert.equal(reconcile([box(10,.9)],[],[],[],accept).length,1);
+  assert.equal(calls,0);
+  assert.equal(scan(.8,()=>false).length,0);
+  assert.equal(scan(.8,accept).length,1);
+  assert.equal(calls,1);
+});
+test('Parcel verification counts only high-confidence crop pixels',()=>{
+  const masks=fs.readFileSync(path.join(__dirname,'../warehouse/parcel-masks.js'),'utf8');
+  const core=new Function(masks+';return parcelCore')();
+  const values=new Float32Array(24*24).fill(2);
+  values.fill(3,0,175);
+  assert.equal(core(values),false);
+  values[175]=3;
+  assert.equal(core(values),true);
+});

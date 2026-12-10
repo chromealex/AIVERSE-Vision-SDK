@@ -73,6 +73,14 @@ For local playback, pausing and tracing tests, download a clip from Wikimedia Co
 
 For forecast evaluation, import either `warehouse.csv` or `warehouse_staffed.csv` from the Simulation SDK examples. The history table compares the mean absolute error of completed two-minute forecasts against using the latest available count. Video playback and forecast evaluation use independent inputs.
 
+## Conveyor demo (0.5.16)
+
+Dense mode verifies borderline scale proposals with the parcel mask network. A candidate scoring from 0.8 up to 1.19 needs at least 176 of 576 crop logits above 2. Stronger detections and original-view anchors keep priority. The standard belt counter is unchanged.
+
+Across 292 familiar Package-Seg images all 325 previous mask rasters stayed identical. Four new masks reached IoU ≥ 0.50, increasing matches from 223 to 227 with 102 unmatched. Recall remains low at 227 / 2,389 (9.50%). Box matches increased from 189 to 193 on the 245 close-packed images, with 78 unmatched. Thresholds were tightened after inspecting test errors, so these numbers measure regression on familiar data. The four control clips also supplied alternate timestamps during detector development. All 174 sampled control frames remained empty.
+
+Regenerate the detailed box report before running the mask audit because the candidate list changed. Compare dense boxes against the 0.5.13 baseline using the commands below. The fixed-coordinate mask comparison for 0.5.15 only applies to identical proposal lists.
+
 ## Conveyor demo (0.5.15)
 
 The parcel mask now expands at uncertain boundaries when nearby pixels support the same material and a contrasting edge is visible. The original positive predictions take priority where two instances compete. Detached fragments up to 24 pixels and below 5% of the largest component of the same parcel are removed. Dense mode cycles six mask colors by parcel number so adjacent boxes in the same part of the frame are easier to distinguish.

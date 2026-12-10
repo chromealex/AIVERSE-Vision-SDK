@@ -24,7 +24,8 @@ function clusterParcels(data,w,h,c=4){
   const mirrored=clusterView(data,c,152,true);
   const smallParcels=clusterView(data,c,224,false);
   const largeParcels=clusterView(data,c,112,false);
-  return reconcileParcelScales(direct,mirrored,smallParcels,largeParcels);
+  return reconcileParcelScales(direct,mirrored,smallParcels,largeParcels,
+    b=>parcelCore(parcelMaskCrop(data,w,h,b,c).logits));
 }
 
 // Sample the original raster at each scale. Never resize a previous view.
@@ -83,7 +84,7 @@ function multiScaleParcels(...views){
       for(const k of ['x','y','w','h'])box[k]+=weight*b[k];
     }
     used.add(a);
-    if(score<1.19)continue;
+    if(score<.8)continue;
     for(const k of ['x','y','w','h'])box[k]=Math.round(box[k]/total);
     box.w=Math.min(box.w,304-box.x);
     box.h=Math.min(box.h,304-box.y);
@@ -129,10 +130,11 @@ function mergeParcelViews(direct,mirrored){
 
 // Keep strong original-view fits. Overlapping scale proposals must not
 // inflate the count or shift a confirmed box towards an adjacent parcel.
-function reconcileParcelScales(direct,mirrored,small,large){
+function reconcileParcelScales(direct,mirrored,small,large,verify){
   const anchors=mergeParcelViews(direct,mirrored).filter(b=>b.score>=.45);
   const extra=multiScaleParcels(direct,mirrored,small,large);
-  return anchors.concat(extra.filter(b=>!anchors.some(a=>parcelOverlap(a,b)>.4)));
+  return anchors.concat(extra.filter(b=>!anchors.some(a=>parcelOverlap(a,b)>.4)&&
+    (b.score>=1.19||verify?.(b))));
 }
 
 function parcelConvolve(x,size,channels,layers){
