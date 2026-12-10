@@ -42,7 +42,7 @@ def tile_batches(parts, pool, session, decode, single, buffers):
         yield single(image)
 
 
-def load(runtime, *, include_tiles=False, verify_moderate=False, coreml=False, batch_tiles=False):
+def load(runtime, *, include_tiles=False, verify_moderate=False, coreml=False, batch_tiles=False, small_poses=False):
     if batch_tiles and not (coreml and include_tiles):
         raise ValueError("Batched tiles require Core ML and tile evaluation")
     opts = rt.SessionOptions()
@@ -92,7 +92,7 @@ def load(runtime, *, include_tiles=False, verify_moderate=False, coreml=False, b
         a = 640 / max(w, h)
         poses = []
         for (box, pts) in zip(boxes, kps, strict=True):
-            if box[4] < 0.3:
+            if box[4] < (.20 if small_poses else .30):
                 continue
             p = {i: (round(x / a), round(y / a)) for (i, (x, y, score)) in enumerate(pts) if i >= 5 and score >= 0.55 and (0 <= x < w * a) and (0 <= y < h * a)}
             edges = [(p[i], p[j]) for (i, j) in links if i in p and j in p]
@@ -150,9 +150,9 @@ def load(runtime, *, include_tiles=False, verify_moderate=False, coreml=False, b
         return out
 
     def infer(frame):
-        raw = estimate(frame)
+        raw = [q for q in estimate(frame) if q[0] >= .30]
         initial = [q[1] for q in raw if q[0] >= 0.4]
-        checked = [q[1] for q in select(raw, estimate(frame, True)) if supported(frame, q)]
+        checked = [q[1] for q in select(raw, [q for q in estimate(frame, True) if q[0] >= .30]) if supported(frame, q)]
         return (initial, checked)
     if batch_tiles:
         return infer, estimate, supported, many

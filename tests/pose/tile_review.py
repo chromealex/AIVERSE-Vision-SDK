@@ -14,10 +14,10 @@ from metrics import score, summarize, joint_matches
 from overlay import render
 from display_filter import Stability, display_window, smooth
 batch_estimate=None
-def initialize(verify_moderate=False,coreml=False,batch_tiles=False):
+def initialize(verify_moderate=False,coreml=False,batch_tiles=False,small_poses=False):
     global infer,estimate,supported,refs,joints,batch_estimate
     read_checked(root)
-    infer,estimate,supported,*extra=load(root/'Runtime',include_tiles=True,verify_moderate=verify_moderate,coreml=coreml,batch_tiles=batch_tiles)
+    infer,estimate,supported,*extra=load(root/'Runtime',include_tiles=True,verify_moderate=verify_moderate,coreml=coreml,batch_tiles=batch_tiles,small_poses=small_poses)
     batch_estimate=extra[0] if extra else None
     refs=json.loads((src/'video/pose-reference.json').read_text())
     joints=json.loads((src/'reference.json').read_text())
@@ -36,19 +36,45 @@ def same(p,q):
     if hypot(x-u,y-v)<max(12,.33*max(a,b)):return True
     agree=sum(any((i-5)//2==(j-5)//2 and hypot(c-d,e-f)<.17*max(a,b) for j,(d,f) in q.items()) for i,(c,e) in p.items())
     return agree>=max(3,.5*min(len(p),len(q)))
+def matching_joints(pose, other):
+    """Count matching joint locations of each type, without reusing a joint."""
+    tolerance = .14 * min(geom(pose)[2], geom(other)[2])
+    hits = 0
+    for start in range(5, 17, 2):
+        pair = (start, start+1)
+        a = [pose[i] for i in pair if i in pose]
+        b = [other[i] for i in pair if i in other]
+        hits += sum(d is not None and d <= tolerance
+                    for _, _, d in joint_matches(a, b, tolerance))
+    return hits
+
+
+def recover_small(keep, candidates, side):
+    """Use two overlapping tiles from this frame only, with the original poses first."""
+    required = {5, 6, 11, 12, 13, 14, 15, 16}
+    prior, ranked = [], []
+    for tile, score, pose in candidates:
+        if score < .20 or not required.issubset(pose) or geom(pose)[2] > side/8:
+            continue
+        for other_tile, other_score, other in prior:
+            if tile == other_tile or max(score, other_score) < .25:
+                continue
+            if matching_joints(pose, other) >= max(7, .70 * max(len(pose), len(other))):
+                ranked.append((max(score, other_score), pose if score >= other_score else other))
+        prior.append((tile, score, pose))
+    result = list(keep)
+    for _, pose in sorted(ranked, key=lambda pair: -pair[0]):
+        if not any(same(pose, q) or nested(pose, q) for q in result):
+            result.append(pose)
+    return result
+
+
 def corroborates(conf, pose, flipped):
     """Require distinct joints of the same kind after undoing the horizontal flip."""
     for other_conf, other, _ in flipped:
         if min(conf, other_conf) < .4 or max(conf, other_conf) < .55:
             continue
-        tolerance = .14 * min(geom(pose)[2], geom(other)[2])
-        hits = 0
-        for start in range(5, 17, 2):
-            pair = (start, start+1)
-            a = [pose[i] for i in pair if i in pose]
-            b = [other[i] for i in pair if i in other]
-            hits += sum(d is not None and d <= tolerance
-                        for _, _, d in joint_matches(a, b, tolerance))
+        hits = matching_joints(pose, other)
         if hits >= max(5, .5 * max(len(pose), len(other))):
             return True
     return False
@@ -63,8 +89,9 @@ def nested(pose, existing):
     return min(xs)-size/2 <= x <= max(xs)+size/2 and min(ys)-size/2 <= y <= max(ys)+size/2
 
 
-def expanded(im,base,fraction=.40,pool=None,mirror_check=False,parallel_tiles=False):
+def expanded(im,base,fraction=.40,pool=None,mirror_check=False,parallel_tiles=False,small_poses=False):
     side=round(fraction*max(im.size))
+    weak=[]
     extra=[]
     retry=[]
     parts=list(candidate_tiles(im,side))
@@ -80,11 +107,14 @@ def expanded(im,base,fraction=.40,pool=None,mirror_check=False,parallel_tiles=Fa
         pending=[]
         for q in predictions:
             conf,p,_=q
-            if conf<.4: continue
+            if conf<.4 and not small_poses: continue
             if not any(j in p for j in (11,12)):continue
             u,v,size=geom(p)
             if size>round(.40*max(im.size))*.25 or min(u,v,side-u,side-v)<.09*size:continue
             mapped={j:(a+x,b+y) for j,(a,b) in p.items()}
+            if small_poses:
+                weak.append(((x,y),conf,mapped))
+            if conf<.4: continue
             if supported(part,q):
                 extra.append((conf,mapped))
             elif mirror_check and len(p)>=5:
@@ -98,11 +128,12 @@ def expanded(im,base,fraction=.40,pool=None,mirror_check=False,parallel_tiles=Fa
     for _,p in sorted(retry,key=lambda a:-a[0]):
         if not any(same(p,q) or nested(p,q) for q in keep):
             keep.append(p)
-    return keep,len(extra)+len(retry)-(len(keep)-len(base))
+    removed=len(extra)+len(retry)-(len(keep)-len(base))
+    return (recover_small(keep,weak,side) if small_poses else keep),removed
 def counts(poses,boxes):
     assigned=associate([{'box':b} for b in boxes],poses)
     return sum(bool(p) for p in assigned)
-def run(key,out,log,fraction=.40,verify_moderate=False,coreml=False,pool=None,steady=False,mirror_check=False,parallel_tiles=False):
+def run(key,out,log,fraction=.40,verify_moderate=False,coreml=False,pool=None,steady=False,mirror_check=False,parallel_tiles=False,small_poses=False):
     w,h=(854,480) if key=='new' else ((1280,720) if key.startswith('dock') else (720,1280))
     p=subprocess.Popen(['ffmpeg','-nostdin','-loglevel','error','-i',str(root/'Runtime'/(key+'.mp4')),'-f','rawvideo','-pix_fmt','rgb24','-'],stdout=subprocess.PIPE)
     encoder=subprocess.Popen(['ffmpeg','-nostdin','-loglevel','error','-f','rawvideo','-s',f'{w}x{h}','-pix_fmt','rgb24','-r','12','-i','-','-c:v','libx264','-preset','veryfast','-crf','15','-pix_fmt','yuv420p','-movflags','+faststart','-y',str(out/(key+'.mp4'))],stdin=subprocess.PIPE)
@@ -117,9 +148,9 @@ def run(key,out,log,fraction=.40,verify_moderate=False,coreml=False,pool=None,st
             t=time.perf_counter()
             _,base=infer(im)
             u=time.perf_counter()
-            tiled,dupes=expanded(im,base,fraction,pool,mirror_check,parallel_tiles)
+            tiled,dupes=expanded(im,base,fraction,pool,mirror_check,parallel_tiles,small_poses)
             v=time.perf_counter()
-            report={'batch_tiles':batch_estimate is not None,'parallel_tiles':parallel_tiles,'mirror_check':mirror_check,'provider':'coreml' if coreml else 'cpu','fraction':fraction,'verify_moderate':verify_moderate,'key':key,'i':i,'raw_ms':round(1000*(u-t),2),'total_ms':round(1000*(v-t),2),'duplicates_removed':dupes,'before':len(base),'after':len(tiled)}
+            report={'small_poses':small_poses,'batch_tiles':batch_estimate is not None,'parallel_tiles':parallel_tiles,'mirror_check':mirror_check,'provider':'coreml' if coreml else 'cpu','fraction':fraction,'verify_moderate':verify_moderate,'key':key,'i':i,'raw_ms':round(1000*(u-t),2),'total_ms':round(1000*(v-t),2),'duplicates_removed':dupes,'before':len(base),'after':len(tiled)}
             if manual is not None:
                 report.update(reference=len(manual),baseline_matches=counts(base,manual),tile_matches=counts(tiled,manual))
             if rows:
@@ -184,6 +215,8 @@ if __name__=='__main__':
                         help='Run independent tile estimates concurrently with Core ML')
     parser.add_argument('--batch-tiles',action='store_true',
                         help='Process five tiles together on Core ML')
+    parser.add_argument('--small-poses',action='store_true',
+                        help='Recover small poses confirmed by overlapping tiles in the same frame')
     args=parser.parse_args()
     if args.batch_tiles and (not args.coreml or args.parallel_tiles):
         parser.error('--batch-tiles requires --coreml and excludes --parallel-tiles')
@@ -193,7 +226,7 @@ if __name__=='__main__':
     out=args.out.resolve()
     if src==out or src in out.parents:parser.error('Use a folder outside the source tree')
     started=time.perf_counter()
-    initialize(args.verify_moderate,args.coreml,args.batch_tiles)
+    initialize(args.verify_moderate,args.coreml,args.batch_tiles,args.small_poses)
     ready=time.perf_counter()
     elapsed={}
     overlays={}
@@ -202,7 +235,7 @@ if __name__=='__main__':
     with pool_context as pool, (out/"frames.jsonl").open("w") as log:
         for key in ["dock-1","dock-2","new","empty","shop"]:
             tick=time.perf_counter()
-            overlays[key]=run(key,out,log,args.fraction,args.verify_moderate,args.coreml,pool,args.steady_overlay,args.mirror_check,args.parallel_tiles)
+            overlays[key]=run(key,out,log,args.fraction,args.verify_moderate,args.coreml,pool,args.steady_overlay,args.mirror_check,args.parallel_tiles,args.small_poses)
             elapsed[key]=time.perf_counter()-tick
             print("Finished",key,flush=True)
     timing=dict(startup=ready-started, clips=elapsed, wall=time.perf_counter()-started)

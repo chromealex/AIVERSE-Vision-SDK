@@ -75,26 +75,26 @@ def review(image, row, poses, path):
     output.save(path, quality=94)
 
 
-def run(root, coreml, previews=None, mirror_check=False, batch_tiles=False):
+def run(root, coreml, previews=None, mirror_check=False, batch_tiles=False, small_poses=False, wide_review=False):
     import tile_review as model
     model.root = root
-    model.initialize(verify_moderate=True, coreml=coreml, batch_tiles=batch_tiles)
-    rows = json.loads((HERE / 'census.json').read_text())
+    model.initialize(verify_moderate=True, coreml=coreml, batch_tiles=batch_tiles, small_poses=small_poses)
+    rows = json.loads((HERE / ('wide-review.json' if wide_review else 'census.json')).read_text())
     if previews:
         previews.mkdir(parents=True, exist_ok=True)
     frames = {}
     for row in rows:
         image = still(root, row)
         _, base = model.infer(image)
-        poses, _ = model.expanded(image, base, .25, mirror_check=mirror_check)
+        poses, _ = model.expanded(image, base, .25, mirror_check=mirror_check, small_poses=small_poses)
         name = row['clip'] + ('-frame-' + str(row['frame']) if 'frame' in row
                              else '-second-' + str(row['second']))
         frames[name] = classify(row['people'], row['uncertain'], poses)
         if previews:
             review(image, row, poses, previews / (name + '.jpg'))
-    return dict(batch_tiles=batch_tiles, mirror_check=mirror_check, provider='coreml' if coreml else 'cpu', frames=frames,
+    return dict(wide_review=wide_review, small_poses=small_poses, batch_tiles=batch_tiles, mirror_check=mirror_check, provider='coreml' if coreml else 'cpu', frames=frames,
                 groups={group: aggregate([v for k, v in frames.items() if k.startswith(group)])
-                        for group in ('shop', 'dock')}, total=aggregate(list(frames.values())))
+                        for group in (('dock',) if wide_review else ('shop', 'dock'))}, total=aggregate(list(frames.values())))
 
 
 if __name__ == '__main__':
@@ -104,10 +104,12 @@ if __name__ == '__main__':
     parser.add_argument('--coreml', action='store_true')
     parser.add_argument('--mirror-check', action='store_true')
     parser.add_argument('--batch-tiles', action='store_true')
+    parser.add_argument('--small-poses', action='store_true')
+    parser.add_argument('--wide-review', action='store_true')
     parser.add_argument('--previews', type=Path)
     args = parser.parse_args()
     if args.batch_tiles and not args.coreml:
         parser.error('--batch-tiles requires --coreml')
-    result = run(args.root, args.coreml, args.previews, args.mirror_check, args.batch_tiles)
+    result = run(args.root, args.coreml, args.previews, args.mirror_check, args.batch_tiles, args.small_poses, args.wide_review)
     args.output.write_text(json.dumps(result, indent=2, allow_nan=False)+'\n')
     print(result['groups'])

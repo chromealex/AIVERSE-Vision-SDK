@@ -71,6 +71,12 @@ def disjoint_layers(points,layout,w,h):
  return groups
 
 
+def marker_scale(joints):
+ # Keep adjacent shoulders and knees legible on wide shots.
+ xs,ys=zip(*joints.values())
+ return max(.54,min(1.,max(max(xs)-min(xs),max(ys)-min(ys))/72))
+
+
 def draw_layer(im,poses,steady,layout,bounds,indices):
  w,h=im.size
  ink='#071827'
@@ -82,7 +88,7 @@ def draw_layer(im,poses,steady,layout,bounds,indices):
  def line(x,y,c,size):
   d.line((p(x),p(y)),fill=c,width=round(size*scale))
  def dot(x,y,r,c,outline=None):
-  d.ellipse(p((x-r,y-r,x+r,y+r)),fill=c,outline=outline,width=3)
+  d.ellipse(p((x-r,y-r,x+r,y+r)),fill=c,outline=outline,width=max(1,round(3*factor)))
  def panel(x,y,r,b,fill,edge=None,corner=9):
   d.rounded_rectangle(p((x,y,r,b)),radius=corner*scale,fill=fill,outline=edge,width=2)
  font=fonts[1]
@@ -97,6 +103,7 @@ def draw_layer(im,poses,steady,layout,bounds,indices):
  for k in indices:
   q=poses[k]
   _,joints,edges=q
+  factor=marker_scale(joints)
   c=('#82caff','#ffd36b','#56efd0')[round(k*2/(n-1)) if n>1 else (0 if center(q)[0]<w/3 else 2 if center(q)[0]>2*w/3 else 1)]
   if steady:
    c=('#82caff','#ffd36b','#56efd0','#82caff')[k%4]
@@ -111,9 +118,9 @@ def draw_layer(im,poses,steady,layout,bounds,indices):
    anchor=nearby.anchor(*ref,bx,by)
   for color,size in [((7,24,39,173),2.6),(c,1.15)]:line(ref,anchor,color,size)
   for color,size in [((7,24,39,195),3.7),(c,1.8)]:
-   for a,b in edges:line(a,b,color,size)
-  for x,y in joints.values():dot(x,y,2.9,c,ink)
-  dot(*ref,4.0,c,ink)
+   for a,b in edges:line(a,b,color,size*factor)
+  for x,y in joints.values():dot(x,y,2.9*factor,c,ink)
+  dot(*ref,4.0*factor,c,ink)
   tags.append((bx,by,c,k,len(joints)))
  for x,y,c,k,count in tags:
   panel(x,y,x+width,y+37,ink,c)
