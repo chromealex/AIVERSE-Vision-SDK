@@ -81,7 +81,10 @@ def build():
       while(i<bytes.length)trees.push(Array.from({length:read()},read));
       return trees;
     })();'''%(payload,base64.b64encode(tree_bytes).decode(),len(nodes),len(nodes),len(packed))
-    parcel=parcel.replace(tree_line,decoder)
+    # Retain the standalone tree decoder. Scope panel internals together
+    # so the minifier can shorten private identifiers without changing exports.
+    parcel=parcel.replace(tree_line,'')
+    parcel=decoder+'\n(()=>{\n'+parcel+'\n})();'
     # Keep the isolated Studio panel within its 1 MiB package limit.
     parcel=subprocess.check_output([str(root/'node_modules/.bin/esbuild'),'--minify','--charset=utf8',
                                     '--legal-comments=none'],input=parcel,cwd=root,text=True)

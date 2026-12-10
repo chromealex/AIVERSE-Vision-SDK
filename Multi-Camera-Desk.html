@@ -113,6 +113,10 @@ function largeCartons(data,w,h,c){
 // white packaging around it, then include those margins in the count.
 function sleeves(data,w,h,c=4){
  const mask=new Uint8Array(w*h),result=[];
+ function padded(l,t,r,b,p){
+  const x=Math.max(0,l-p),y=Math.max(0,t-p);
+  return {x,y,w:Math.min(w,r+1+p)-x,h:Math.min(h,b+1+p)-y};
+ }
  for(let i=0,k=0;i<mask.length;i++,k+=c){
   const r=data[k],g=data[k+1],b=data[k+2];
   if(r>125&&b>203&&g>180&&b-r>=24&&b-g<=48&&g-r>=11)mask[i]=1;
@@ -122,13 +126,16 @@ function sleeves(data,w,h,c=4){
   let size=1,l=w,r=0,t=h,b=0,n=0;stack[0]=i;mask[i]=0;
   while(size){
    const j=stack[--size],x=j%w,y=(j/w)|0;
-   l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y);n++;
+   l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y);
+   // Visited pixels occupy the back of the flood-fill stack. Each pixel
+   // is enqueued at most once, so the two ranges never intersect.
+   stack[stack.length-1-n++]=j;
    for(let v=Math.max(y-1,0);v<=Math.min(y+1,h-1);v++)for(let u=Math.max(x-1,0);u<=Math.min(x+1,w-1);u++){
     const a=v*w+u;if(mask[a]){stack[size++]=a;mask[a]=0}
    }
   }
   const a=r-l+1,d=b-t+1;
-  if(a<12||d<12||n<110||n<a*d*.29||a>2*d||d>2*a||a>w*.32||d>h*.33)continue;
+  if(a<12||d<12||n<110||n<a*d*.29||a>w*.32||d>h*.33)continue;
   const margin=Math.round(Math.min(a,d)*.38);
   const x=Math.max(0,l-margin),y=Math.max(0,t-margin);
   const end=Math.min(w,r+1+margin),bottom=Math.min(h,b+1+margin);
@@ -139,7 +146,40 @@ function sleeves(data,w,h,c=4){
    if(data[k+1]<142)dark++;
   }
   const area=(end-x)*(bottom-y);
-  if(white>area*.19&&dark>area*.05)result.push({x,y,w:end-x,h:bottom-y});
+  if(white<=area*.19||dark<=area*.05)continue;
+  // A narrow bridge between two printed panels can join their masks.
+  // Search both axes. Require a central dip and two substantial faces.
+  if(n>=650&&Math.max(a,d)>=40){
+   const parts=[];
+   let best=.8,vertical,split;
+   for(const axis of [true,false]){
+    const extent=axis?d:a;
+    if(extent<40)continue;
+    const profile=new Uint32Array(extent);
+    for(let j=stack.length-n;j<stack.length;j++){
+     const p=stack[j];
+     profile[axis?Math.floor(p/w)-t:p%w-l]++;
+    }
+    for(let j=Math.ceil(extent*.35);j<=extent*.65;j++){
+     const q=(profile[j-1]+profile[j]+profile[j+1])*extent/(3*n);
+     if(q<best){split=j;best=q;vertical=axis}
+    }
+   }
+   if(split){
+    for(let half=0;half<2;half++){
+     let u=w,v=h,e=0,f=0,count=0;
+     for(let j=stack.length-n;j<stack.length;j++){
+      const p=stack[j],X=p%w,Y=Math.floor(p/w);
+      if(Number((vertical?Y-t:X-l)>=split)!==half)continue;
+      count++;u=Math.min(u,X);v=Math.min(v,Y);e=Math.max(e,X);f=Math.max(f,Y);
+     }
+     if(count>=n*.2&&Math.min(e-u,f-v)>=Math.max(11,.5*Math.max(e-u,f-v)))parts.push(padded(u,v,e,f,4));
+    }
+    if(parts.length===2){result.push(...parts);continue}
+   }
+  }
+  if(a>2*d||d>2*a)continue;
+  result.push({x,y,w:end-x,h:bottom-y});
  }
  return result;
 }
