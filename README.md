@@ -3,15 +3,31 @@
   <img alt="AIVERSE / Vision SDK" src="docs/brand/wordmark-on-light.svg" width="600">
 </picture>
 
+[en](README.md) · [ru](README.ru.md) · [de](README.de.md) · [fr](README.fr.md) · [es](README.es.md) · [pt-BR](README.pt-BR.md) · [ja](README.ja.md) · [ko](README.ko.md) · [zh-CN](README.zh-CN.md)
+
 # AIVERSE Vision SDK · Warehouse and Media Desk
 
-Open **warehouse.html** for the warehouse demo or **index.html** for the standalone Media Desk in desktop Chrome. The standalone preview requires no build, analytics service or account. The Studio integration branch packages the same warehouse panel for Plugin Manager.
+Open **warehouse.html** for the warehouse demo or **index.html** for the standalone Media Desk in desktop Chrome. The standalone preview requires no build, analytics service or account.
 
-## Studio project installation
+## Independent Studio panel · preview
 
-Use a Studio build with **Plugin Manager → Vision SDK → Install in project**. The integration branch `codex/vision-warehouse` at `884d1d4f3a` pins the 0.6.0 panel from Vision commit `55f5203`. Studio verifies the exact panel bytes. Its bundled snapshot predates the standalone multi-camera desk and the latest counting changes.
+[Download Vision SDK 0.7.0](https://github.com/chromealex/AIVERSE-Vision-SDK/releases/download/v0.7.0/Vision-SDK-0.7.0.zip). Extract the ZIP into the StudioPlugins user directory. Open Plugin Manager, click Reload installed, then Open Vision SDK. Requires the generic aiverse-panel-1 loader. Training is separate. The 3D demo is independent of the video. Older Studio builds without the panel loader cannot open this package. The UI is in Russian. WebGL and gzip support are required. The first 3D load can take more than 30 seconds.
 
-To prepare an offline project ZIP, run `python3 scripts/studio_package.py /path/to/trusted/Studio Vision-SDK-project.zip`. This executes that checkout’s own manager in a temporary profile, exports its approved panel and tests opening and removing it in another temporary project. Use a new output filename. The ZIP contains only `plugins/vision-sdk/warehouse.html`. Extract at the project root if the destination does not exist. Open the project in the matching Studio build and choose **Open Vision SDK**. Use **Remove from project** to uninstall. A build without Vision support cannot load this package.
+- macOS and Linux · `~/.aiverse/StudioPlugins/vision-sdk/panel.json`
+- Windows · `%LOCALAPPDATA%/AIVERSE/StudioPlugins/vision-sdk/panel.json`
+
+Keep `panel.html` beside the manifest. Verify the SHA-256 from the release before extraction. To update, close the panel and replace its folder. To uninstall, move the folder out of StudioPlugins. Click **Reload installed** after either operation. The application ships independently of this archive.
+
+| Task | Input and result |
+| --- | --- |
+| Camera comparison | Align two synchronized recordings with four shared floor points. Review shared session numbers and uncertain matches. Other categories require JSON detections. |
+| Parcels | Inspect contours, temporary IDs and line crossings in a local video. Check counts manually or load a precomputed analysis. Occlusion and skipped frames can lose events. |
+| Datasets | Outline objects in photos, create classes and export annotations as JSON. Model training runs separately. |
+| Aisle occupancy | Compare a two-minute forecast against recorded counts for four aisles from a CSV. |
+| Warehouse layout | Trace shelves and aisles on a paused overhead frame. Heights are illustrative. |
+| 3D warehouse | Inspect a sample warehouse with selectable cameras, lighting and roof. The 3D scene is independent of the video. |
+
+Build from this checkout with `python3 -B scripts/studio_package.py`. The two committed HTML pages and the logo are the inputs. No Studio checkout is required. Run `node tests/studio-package-browser.cjs packages/Vision-SDK-0.7.0.zip path/to/conveyor.mp4` with Playwright and Chrome for a smoke test.
 
 ## Multi-camera observations
 

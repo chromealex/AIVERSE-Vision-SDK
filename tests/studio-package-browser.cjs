@@ -1,0 +1,41 @@
+// Exercise the actual project ZIP in the same nested sandbox as Plugin Manager.
+const {chromium}=require('playwright');
+const {execFileSync}=require('node:child_process');
+const path=require('node:path');
+const assert=require('node:assert/strict');
+const zip=path.resolve(process.argv[2]||'packages/Vision-SDK-0.7.0.zip');
+const html=execFileSync('python3',['-c',[
+  'import sys,zipfile',
+  'z=zipfile.ZipFile(sys.argv[1])',
+  'member="vision-sdk/panel.html"',
+  'assert "vision-sdk/panel.json" in z.namelist() and z.getinfo(member).file_size<=1048576',
+  'sys.stdout.buffer.write(z.read(member))'
+].join('\n'),zip],{encoding:'utf8'});
+(async()=>{
+ const browser=await chromium.launch({channel:'chrome'});
+ try{
+  const page=await browser.newPage({viewport:{width:1250,height:820}});
+  const errors=[];
+  page.setDefaultTimeout(180000);
+  page.on('pageerror',err=>errors.push(err.message));
+  await page.route('http://localhost/',route=>route.fulfill({contentType:'text/html',body:'<!doctype html>'}));
+  await page.goto('http://localhost/');
+  await page.setContent('<iframe style="width:940px;height:570px" sandbox="allow-scripts allow-downloads"></iframe>');
+  await page.evaluate(html=>{document.querySelector('iframe').srcdoc=html},html);
+  const frame=page.frameLocator('iframe'),cam=frame.frameLocator('[title=cameras]'),wh=frame.frameLocator('[title=warehouse]');
+  await cam.locator('#play').waitFor();
+  await cam.locator('#play').click();
+  for(const [name,id] of [['parcels','#parcelLab'],['datasets','#dsCategory'],['forecast','#lanes'],
+      ['layout','#floor'],['warehouse','#showroom canvas'],['parcels','#parcelLab'],['cameras','#play']]){
+   await frame.locator('nav #'+name).click();
+   if(name==='warehouse') await wh.locator('#showroom').waitFor();
+   await (name==='cameras'?cam:wh).locator(id).waitFor();
+   if(name==='parcels'&&process.argv[3]){
+    await wh.locator('#beltFile').setInputFiles(path.resolve(process.argv[3]));
+    await wh.locator('#beltPlay:enabled').waitFor();
+   }
+   console.log(name,'visible');
+  }
+  assert.deepEqual(errors,[]);
+ }finally{await browser.close()}
+})().catch(err=>{console.error(err);process.exitCode=1});
