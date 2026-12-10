@@ -1,0 +1,13 @@
+<div hidden id="spaceTab">
+<h1>3D warehouse layout</h1>
+<p>Manual layout · <span id="source3d">Synthetic minute counts</span> · height is illustrative. The video provides a tracing reference only.</p>
+<div id="stage"><div id="world"></div></div>
+<div class="row"><b id="caption"></b><button id="tick">Next minute</button></div>
+<div class="row angles"><label>Turn<input id="turn" type="range" min="-50" max="50" value="-20"></label><label>Tilt<input id="tilt" type="range" min="0" max="68" value="51"></label><label>Rack height<input id="height" type="range" min="0" max="46" value="17"></label></div>
+<details open><summary>Trace a rack or aisle on a video frame</summary>
+<p>Choose a fixed overhead view. Pause at a clear frame. Select a type and click two opposite corners per rectangle. Place aisles in order A–D. The image is normalized to the schematic floor, without perspective correction or metric scale.</p>
+<input id="reference" type="file" accept="video/*" aria-label="Overhead reference video">
+<video id="clip" hidden controls muted playsinline></video>
+<nav><button id="freeze">Use paused frame</button><select id="kind" aria-label="Draw type"><option value="rack">Rack</option><option value="zone">Aisle A–D</option></select><button id="undo">Undo selected type</button><button id="clear">Clear</button><button id="sample">Sample layout</button></nav>
+<canvas id="floor" width="800" height="440" aria-label="Reference frame and rack footprints"></canvas>
+</details></div>

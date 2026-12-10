@@ -1,0 +1,38 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AIVERSE Vision SDK · Warehouse</title><style>
+*{box-sizing:border-box}body{margin:0;background:#0d1622;color:#edf4fc;font:15px/1.45 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{width:min(1080px,94%);margin:24px auto}header,nav,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{border-bottom:1px solid #31445b;padding-bottom:16px;letter-spacing:1.6px;font-size:12px;font-weight:650;color:#a6bdd8}
+header span,#clock{color:#77e1d6}h1{font-size:clamp(23px,4vw,36px);letter-spacing:-.04em;margin:19px 0 2px}
+p,small,footer,summary{color:#adc1d9}p{margin:4px 0 16px}button,.link{cursor:pointer;background:#203349;border:1px solid #425672;border-radius:7px;color:inherit;padding:8px 14px;font:inherit;text-decoration:none}
+button:hover,.link:hover{border-color:#72ddd8}button:disabled{opacity:.5;cursor:default}#play{background:#75e3d7;color:#102334;font-weight:650;min-width:100px}
+nav{justify-content:flex-start;margin:14px 0}#clock{margin-left:auto;font:bold 20px monospace}
+#notice{border-left:3px solid #f1bd72;padding:11px 15px;background:#232c38;color:#ffdc9a;margin-bottom:12px}
+#lanes{border:1px solid #31445b;border-radius:12px;overflow:hidden;background:#152233}
+.lane{display:grid;grid-template-columns:58px minmax(0,1fr) 64px 76px 95px;align-items:center;gap:16px;padding:14px 18px;border-bottom:1px solid #304253}
+.lane:last-child{border:0}.labels{color:#a7bfd9;font-size:12px;background:#1a293c}.lane b{font-size:19px}.lane strong{font-size:22px;color:#74e0cf}.lane .hot{color:#ffbd70}
+.track{display:grid;grid-template-columns:repeat(10,1fr);gap:4px;position:relative;padding:13px 0}
+.track:before,.track:after{content:"";position:absolute;height:8px;left:0;right:0;border-radius:2px;background:repeating-linear-gradient(90deg,#4c627c 0 4%,#23364b 4% 5%,#6a7e96 5% 9%,#23364b 9% 10%)}
+.track:before{top:0}.track:after{bottom:0}
+.slot{display:grid;place-items:center;background:#101b2a;aspect-ratio:1.18;border-radius:4px}
+svg{width:93%;max-width:48px;color:#77dfcf}.busy svg{color:#ffbd70}
+footer{font-size:13px;margin:12px 0 20px}input{width:100%;accent-color:#70dbd3}details{margin-top:14px}summary{cursor:pointer}details p{max-width:75ch}a{color:#83d6ff}#desk{display:block;width:100%;height:90vh;border:0} [hidden]{display:none!important}
+@media(max-width:680px){.lane{grid-template-columns:1fr 1fr 1fr 1.3fr;gap:5px;padding:9px 10px}.track{grid-row:2;grid-column:1/-1}.labels span:nth-child(2){display:none}.lane strong,.lane b{font-size:17px}nav{gap:6px}button,.link{padding:7px 9px;font-size:13px}#clock{font-size:16px}.slot{max-height:38px}svg{max-height:36px}}
+</style></head>
+<body><main><header><div><span>AIVERSE</span> &nbsp; / &nbsp; VISION SDK</div><button id="switch">Media desk</button></header>
+<div id="demo"><h1>Warehouse occupancy</h1>
+<p><span id="origin">Synthetic minute counts</span> · 10 robot spaces per aisle · 2-minute forecast</p>
+<nav><button id="play">Play</button><button id="next">+1 min</button><button id="reset">Reset</button><output id="clock"></output></nav>
+<div id="notice" role="status"></div>
+<div id="lanes"><div class="lane labels"><span>Aisle</span><span>Occupied spaces</span><span>Now</span><span>+2 min</span><span>Earlier forecast¹</span></div></div>
+<footer><span id="total"></span><span id="error"></span></footer>
+<input aria-label="Minute of the sample shift" type="range" min="5" max="23" value="7" id="minute">
+<footer><span>09:05</span><span>1 second = 1 minute</span><span id="end">09:23</span></footer>
+<small>¹ The forecast made two minutes ago for the current minute. Compare it with Now.</small>
+<nav><button id="sampleCounts">Simulation SDK sample</button><button id="defaultCounts">Default series</button><label class="link">Import CSV<input hidden type="file" id="csv" accept=".csv,text/csv"></label></nav>
+<p role="status" id="csvStatus">CSV: minute,A,B,C,D · 8–60 rows · minutes start at 0 · counts from 0 to 10.</p>
+<details><summary>How the forecast works</summary><p>Each symbol represents one occupied space. Positions are schematic. Inputs are aggregate aisle counts. We extend the average change over the last three minutes by two minutes, round to a whole robot and limit the result to 0–10. Amber means at least 80% projected occupancy. The error is the average absolute difference across the four aisles for this minute. No cameras or video analysis are involved.</p></details>
+<details><summary>Warehouse footage for reference</summary><p>External videos are for context only. They are not inputs to this forecast. Open in a browser and check usage rights before reuse.</p>
+<a target="_blank" rel="noopener noreferrer" href="https://www.youtube.com/watch?v=bkN8MYG4i8Q">UniPharma · Locus Robotics</a> · <a target="_blank" rel="noopener noreferrer" href="https://www.youtube.com/watch?v=pSHH6YqK8Cw">UPS · Geekplus</a> · <a target="_blank" rel="noopener noreferrer" href="https://www.neointralogistics.com/en/videos">Conrad Electronic · NEO</a></details></div>
+<iframe hidden id="desk" title="Media desk" sandbox="allow-scripts allow-downloads"></iframe>
+</main><script>/*forecast*/</script><script>/*view*/</script></body></html>

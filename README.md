@@ -1,6 +1,16 @@
-# AIVERSE Vision SDK · Media Desk 0.1
+# AIVERSE Vision SDK · Warehouse and Media Desk
 
-Open **index.html** in a recent desktop Chrome browser. The standalone preview requires no build, analytics service or account. It is not integrated into AIVERSE Studio yet.
+Open **warehouse.html** for the warehouse demo or **index.html** for the standalone Media Desk in desktop Chrome. The standalone preview requires no build, analytics service or account. It is not integrated into AIVERSE Studio yet.
+
+## Warehouse demo
+
+**Simulation SDK sample** loads the bundled synthetic series from `warehouse/aisle_load.csv`. **Import CSV** accepts up to 32 KiB of plain CSV with header `minute,A,B,C,D` and 8–60 data rows. Minutes start at zero and increase by one. Each aisle holds 0–10 occupied robot spaces. **Default series** restores the original example.
+
+The dashboard extrapolates the last three minutes of change two minutes forward. Amber indicates projected occupancy of 80% or higher. Compare the earlier forecast with the current count to see where this simple estimate misses.
+
+In **3D layout**, select a local overhead video, pause and choose **Use paused frame**. Click opposite corners to mark each rack or aisle. Draw aisles in A–D order. The schematic uses illustrative heights and has no perspective correction or metric scale. The video is only a tracing reference. Occupancy comes from the selected series. The page does not infer positions or counts from video. Reloading discards edits.
+
+Run `python3 package.py` after changing the source files to rebuild the self-contained warehouse page. Open **Media desk** there to use its embedded player, or open **index.html** for webcam support.
 
 ## Work with video
 
@@ -27,8 +37,9 @@ python3 -m http.server 8090 --bind 127.0.0.1
 Open http://127.0.0.1:8090/ in Chrome. To test, use Node.js 22, Chrome, Playwright and FFmpeg. The browser test uses a fake camera, synthetic color bars and an intercepted media URL. No real device or third-party media server is required.
 
 ```sh
-node --test tests/metrics.test.js
+node --test tests/*.test.js
 npm install --no-save --package-lock=false playwright
 ffmpeg -f lavfi -i testsrc2=size=480x270:rate=25 -t 9 -c:v libx264 -pix_fmt yuv420p demo.mp4
 node tests/browser.cjs demo.mp4
+node tests/warehouse-browser.cjs demo.mp4
 ```
