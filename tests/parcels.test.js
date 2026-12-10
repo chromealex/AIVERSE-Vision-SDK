@@ -64,3 +64,16 @@ test('Dense count is bounded and ignores alpha without changing the frame',()=>{
  assert.equal(denseParcelCount(frame([]),360,202),0);
  assert.throws(()=>denseParcelCount(pixels,12,10));
 });
+test('Guide paint must continue into the belt, yellow wrapping alone is valid',()=>{
+ const {conveyorPaint}=require('../warehouse/parcels.js');
+ const w=60,h=40,b={x:15,y:12,w:30,h:16};
+ for(const c of [3,4]){
+  const data=new Uint8Array(w*h*c).fill(60);
+  for(let y=17;y<23;y++)for(let x=15;x<45;x++)data.set([239,174,30],(y*w+x)*c);
+  assert.equal(conveyorPaint(data,w,h,c,b),false);
+  for(let y=17;y<23;y++)for(let x=0;x<w;x++)data.set([239,174,30],(y*w+x)*c);
+  assert.equal(conveyorPaint(data,w,h,c,b),true);
+  for(let y=12;y<28;y++)for(let x=15;x<45;x++)data.set([239,174,30],(y*w+x)*c);
+  assert.equal(conveyorPaint(data,w,h,c,b),false);
+ }
+});

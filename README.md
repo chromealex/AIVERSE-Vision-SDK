@@ -73,9 +73,13 @@ For local playback, pausing and tracing tests, download a clip from Wikimedia Co
 
 For forecast evaluation, import either `warehouse.csv` or `warehouse_staffed.csv` from the Simulation SDK examples. The history table compares the mean absolute error of completed two-minute forecasts against using the latest available count. Video playback and forecast evaluation use independent inputs.
 
-## Conveyor demo (0.5.8)
+## Conveyor demo (0.5.9)
 
-**3D-выноски** draws translucent projected cuboids with brighter corners and numbered callouts. Leader lines connect the labels to the package. Depth and orientation are illustrative, inferred from the screen extent rather than physical measurements. The overlay does not change predictions, IDs or counting. Labels avoid each other and favor free space. If no label fits, its ID remains in the list below the video.
+**Выноски** shows parcel numbers and leader lines. **Грани 3D** independently enables thin projected edges. The fit uses visible kraft or blue packaging boundaries and a lid fold under a weak-perspective approximation. Uncertain fits show only the callout. A single uncalibrated view cannot establish physical depth or hidden dimensions. Neither switch changes counts.
+
+A narrow conveyor-paint check rejects some fragments that include strong yellow markings inside and beyond the candidate. At 2.5 seconds in the Chrome SLAM example the false guide box disappeared and three parcel boxes remained. The numbered label on the blue parcel can now read 02. IDs are local to the playback run.
+
+Reproduce with `git show d711135:warehouse/parcels.js > /tmp/parcel058.cjs` and `node tests/belts/parcel-audit.cjs samples /tmp/parcel058.cjs /tmp/parcel-audit.json`. Use the 11 original clips and Independent/preview.mp4. At 25 fps the short SLAM sample changed two frames (175 → 173 detections, two line passes in both versions). The separate 1 fps sweep had identical boxes on all 413 samples. Chrome and FFmpeg use different decoding and scaling paths. Control clips still gave false detections on 38 of 174 frames. The check is specific to conveyor markings and does not resolve all nonparcel scenes.
 
 ### Parcel passes (0.5.7)
 

@@ -1,14 +1,74 @@
-// Orthographic projection of a display cuboid fitted to the observed extent.
-// Pitch and yaw are presentation choices, not calibrated dimensions.
-function parcelCuboid(x,y,w,h,viewWidth){
-  const yaw=.45+.21*(1-2*(x+w/2)/viewWidth),pitch=.52;
-  const c=Math.cos(yaw),s=Math.sin(yaw),p=Math.sin(pitch);
-  const depth=Math.min(.32*w/s,.56*h/(p*c));
-  const width=(w-depth*s)/c;
-  // Limit foreshortening for flat packages while keeping all vertices in the box.
-  const skew=Math.min(h*.18,width*s*p),rise=depth*p*c;
-  const project=(u,v,z)=>[x+width*c*u+depth*s*v,y+rise*(1-v)+skew*u+(h-rise-skew)*z];
-  return [[0,0],[1,0],[1,1],[0,1]].flatMap(([u,v])=>[project(u,v,0),project(u,v,1)]);
+// Fit a vertical carton prism to visible kraft or blue packaging. In image
+// space, two top edges make a valley and the base has the opposite profile.
+// Reject uncertain fits instead of guessing a camera angle or a box depth.
+function cartonFaces(rgb,W,H,b,c=4){
+  const {x,y,w,h}=b;
+  if(w<16||h<10||x<=0||x+w>=W||y<=0||y+h>=H)return null;
+  const mask=new Uint8Array(w*h),counts=[0,0,0];
+  for(let j=0;j<h;j++)for(let i=0;i<w;i++){
+    const k=((j+y)*W+x+i)*c,r=rgb[k],g=rgb[k+1],blue=rgb[k+2];
+    const m=blue-r>32&&blue>85&&blue>g+15?2:
+      r-g>7&&g-blue>4&&g>=55&&r-blue<82?1:0;
+    mask[j*w+i]=m;counts[m]++;
+  }
+  const m=counts[1]>counts[2]?1:2;
+  if(counts[m]<.25*w*h)return null;
+  const cols=[];
+  for(let i=1;i<w-1;i++){
+    let top=h,bottom=-1,n=0;
+    for(let j=1;j<h-1;j++){
+      const k=j*w+i;
+      if(mask[k]!==m)continue;
+      let hits=0;
+      for(let v=-1;v<=1;v++)for(let u=-1;u<=1;u++)hits+=Number(mask[k+v*w+u]===m);
+      if(hits>=6){top=Math.min(top,j);bottom=j;n++}
+    }
+    if(n>=Math.max(3,.23*h))cols.push([i+.5,top,bottom+1]);
+  }
+  if(cols.length<w*.58)return null;
+  const left=cols[0][0]-.5,right=cols[cols.length-1][0]+.5,span=right-left;
+  if(cols.length<span*.75)return null;
+  const median=a=>a.sort((a,b)=>a-b)[a.length>>1];
+  let best=null,loss=Infinity;
+  // Search the shared vanishing directions of the two faces under weak
+  // perspective. For each footprint, robustly estimate roof and base levels.
+  for(let j=1;j<=9;j++){
+    const d=span*j/10;
+    for(const a of [.08,.14,.22,.33,.48,.65])for(const q of [.08,.14,.22,.33,.48,.65]){
+      const rise=d*q,skew=(span-d)*a;
+      if(rise+skew>h*.78||Math.min(rise,skew)<1)continue;
+      const t=[],z=[];
+      for(const [i,lo,hi] of cols){
+        const u=i-left;
+        t.push(lo-Math.max((d-u)*q,(u-d)*a));
+        z.push(hi+Math.max((span-d-u)*a,(u-span+d)*q));
+      }
+      const top=median(t),bottom=median(z),height=bottom-top-rise-skew;
+      if(height<Math.max(2,h*.14)||top< -1||bottom>h+1)continue;
+      let err=0;
+      for(let i=0;i<t.length;i++)err+=Math.min(h*.25,Math.abs(t[i]-top))+Math.min(h*.25,Math.abs(z[i]-bottom));
+      err/=2*t.length;
+      if(err>Math.max(1.2,h*.075))continue;
+      // The visible fold between the lid and the front must agree with the
+      // silhouette. A flat face without a fold is not evidence of depth.
+      let visible=0,samples=0;
+      for(let i=left+1;i<right-1;i++){
+        const j=Math.round(top+Math.min(rise+(i-left)*a,skew+(right-i)*q));
+        if(j<1||j>=h-1)continue;
+        const k=((y+j)*W+x+i)*c;
+        let delta=0;
+        for(let ch=0;ch<3;ch++)delta+=Math.abs(rgb[k-W*c+ch]-rgb[k+W*c+ch]);
+        visible+=Number(delta>48);samples++;
+      }
+      if(!samples||visible<samples*.43)continue;
+      const score=err-h*.09*visible/samples;
+      if(score<loss){loss=score;best={top,height,d,rise,skew}}
+    }
+  }
+  if(!best)return null;
+  const {top,height,d,rise,skew}=best;
+  const lid=[[left,top+rise],[right-d,top+rise+skew],[right,top+skew],[left+d,top]];
+  return lid.flatMap(([i,j])=>[[x+i,y+j],[x+i,y+j+height]]);
 }
 function placeParcelLabels(items,W,H){
   const gap=12,height=46;
@@ -47,19 +107,16 @@ function drawParcelCallouts(ctx,items){
     b.badge=b.id?'№'+String(b.id).padStart(2,'0'):'';
     ctx.font='700 18px system-ui';b.bw=b.badge?Math.ceil(ctx.measureText(b.badge).width)+20:0;
     ctx.font='600 18px system-ui';b.width=Math.ceil(ctx.measureText(b.text).width)+b.bw+(b.done?56:30);
-    const v=parcelCuboid(x,y,w,h,W);
-    for(const [ids,alpha] of [[[0,2,4,6],'32'],[[0,2,3,1],'12'],[[2,4,5,3],'25']]){
-      path(ids.map(i=>v[i]));ctx.closePath();ctx.fillStyle=color+alpha;ctx.fill();
+    const v=b.faces;
+    if(!v){
+      b.top=[b.cx,y+h*.35];b.bottom=[b.cx,y+h*.65];
+      continue;
     }
+    // Trace only visible lid and wall edges. No back edges or opaque faces.
+    path([0,2,4,6,0].map(i=>v[i]));ctx.fillStyle=color+'16';ctx.fill();
     path([0,6,4,5,3,1,0,2,4].map(i=>v[i]));ctx.moveTo(...v[2]);ctx.lineTo(...v[3]);
-    stroke('#03111d88',4);stroke(color,1.8);
-    ctx.beginPath();
-    for(const [i,j] of [[0,6],[0,1],[0,2],[6,0],[6,4],[4,6],[4,5],[1,0],[1,3],[3,1],[3,5],[3,2],[5,4],[5,3]]){
-      const [x,y]=v[i],dx=v[j][0]-x,dy=v[j][1]-y,k=Math.min(.27,12/Math.hypot(dx,dy));
-      ctx.moveTo(x,y);ctx.lineTo(x+k*dx,y+k*dy);
-    }
-    stroke(color,3.8);
-    b.top=[b.cx,(v[0][1]+v[4][1])/2];b.bottom=v[3];
+    stroke('#03111d70',3);stroke(color+'e6',1.45);
+    b.top=[(v[0][0]+v[4][0])/2,(v[0][1]+v[4][1])/2];b.bottom=v[3];
   }
   const labels=placeParcelLabels(items,W,H);
   for(const {x,y,width,below,item:b} of labels){
@@ -83,4 +140,4 @@ function drawParcelCallouts(ctx,items){
   }
   ctx.restore();
 }
-if(typeof module!=='undefined')module.exports={parcelCuboid,placeParcelLabels};
+if(typeof module!=='undefined')module.exports={cartonFaces,placeParcelLabels};

@@ -20,6 +20,13 @@ const path=require('node:path'),{pathToFileURL}=require('node:url');
    await p.waitForFunction(t=>{const v=document.querySelector('#beltVideo');return !v.seeking&&Math.abs(v.currentTime-t)<.05},time);
    await p.waitForTimeout(100);
    if(name==='SLAM'){
+    const rendered=()=>p.locator('#beltScreen').evaluate(c=>c.toDataURL());
+    const full=await rendered();
+    assert.equal(await p.innerText('#beltCount'),'В кадре: 3');
+    const ids=await p.innerText('#beltNumbers');
+    await p.uncheck('#beltVolume');assert.notEqual(await rendered(),full);
+    assert.equal(await p.innerText('#beltNumbers'),ids);
+    await p.check('#beltVolume');assert.equal(await rendered(),full);
     const actual=p.locator('#beltActual'),save=p.locator('#beltSave');
     await actual.fill('0.5');assert.ok(await save.isDisabled());
     await actual.fill('0');await save.click();

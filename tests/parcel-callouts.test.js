@@ -1,11 +1,25 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {parcelCuboid,placeParcelLabels}=require('../warehouse/parcel-callouts.js');
-test('Projected parcel corners fit short, tall and wide extents',()=>{
- for(const [x,y,w,h] of [[0,0,45,90],[89,10,57,20],[1000,655,350,105],[550,200,600,15]]){
-  const vertices=parcelCuboid(x,y,w,h,1350);
-  assert.equal(vertices.length,8);
-  for(const [a,b] of vertices)assert.ok(a>=x-.001&&b>=y-.001&&a<=x+w+.001&&b<=y+h+.001);
+const {cartonFaces,placeParcelLabels}=require('../warehouse/parcel-callouts.js');
+test('A carton requires a rim and a supported silhouette, with no clipping',()=>{
+ const W=100,H=64,b={x:10,y:12,w:70,h:36},rgb=new Uint8Array(W*H*3);
+ const fill=(fold,mirror=false)=>{
+  rgb.fill(0);
+  for(let u=0;u<60;u++){
+   const top=4+Math.max((18-u)*.33,(u-18)*.14);
+   const lid=4+Math.min(6+u*.14,6+(60-u)*.33);
+   const base=32-Math.max((42-u)*.14,(u-42)*.33);
+   for(let j=Math.ceil(top);j<base;j++)
+    rgb.set(fold&&j<lid?[196,170,152]:[134,108,90],3*((b.y+j)*W+b.x+5+(mirror?59-u:u)));
+  }
+ };
+ fill(false);assert.equal(cartonFaces(rgb,W,H,b,3),null);
+ for(const mirror of [false,true]){
+  fill(true,mirror);
+  const corners=cartonFaces(rgb,W,H,b,3);
+  assert.equal(corners.length,8);
+  for(const [x,y] of corners)assert.ok(x>=b.x&&x<=b.x+b.w&&y>=b.y&&y<=b.y+b.h);
+  assert.equal(cartonFaces(rgb,W,H,{...b,x:0},3),null);
  }
 });
 test('Nearby parcels get separate labels inside the canvas',()=>{

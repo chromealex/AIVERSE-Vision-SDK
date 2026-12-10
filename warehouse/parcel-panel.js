@@ -119,7 +119,9 @@ function paint(){
   if(el('Overlay').checked&&numbered.length){
     drawParcelCallouts(ctx,numbered.map(box=>{
       const state=Math.min(2,Math.floor(3*(box.x+box.w/2)/w));
-      return {id:box.id,done:box.done,text:states[state],color:colors[state],
+      const corners=!contrast&&el('Volume').checked?cartonFaces(pixels,w,h,box):null;
+      const faces=corners?.map(([x,y])=>[ox+x*dw/w,oy+y*dh/h]);
+      return {faces,id:box.id,done:box.done,text:states[state],color:colors[state],
         x:ox+box.x*dw/w,y:oy+box.y*dh/h,w:box.w*dw/w,h:box.h*dh/h};
     }));
   }
@@ -145,6 +147,7 @@ function modeUI(){
   resetNumbers();
   el('Gate').hidden=denseMode()||camera.value==='contrast';
   el('Overlay').disabled=denseMode();
+  el('Volume').disabled=denseMode()||!el('Overlay').checked;
   el('DenseNote').hidden=!denseMode();
   el('StandardNote').hidden=denseMode();
   summary();
@@ -184,7 +187,8 @@ el('File').onchange=e=>{
 };
 play.onclick=()=>video.paused?video.play().catch(()=>{message.textContent='Воспроизведение недоступно'}):video.pause();
 el('Dense').onchange=()=>{modeUI();review();paint()};
-el('Overlay').onchange=paint;
+el('Overlay').onchange=()=>{el('Volume').disabled=!el('Overlay').checked;paint()};
+el('Volume').onchange=paint;
 el('Speed').onchange=e=>video.playbackRate=Number(e.target.value);
 seek.oninput=()=>{video.pause();video.currentTime=+seek.value};
 document.addEventListener('visibilitychange',()=>{if(document.hidden)video.pause()});

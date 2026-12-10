@@ -106,6 +106,24 @@ function sleeves(data,w,h,c=4){
  }
  return result;
 }
+// Exclude fragments of painted conveyor guides. Yellow wrapping alone is
+// insufficient: the paint must also cross the carton boundary into the belt.
+function conveyorPaint(data,w,h,c,b){
+  const area=b.w*b.h;
+  let yellow=0,ring=0,outside=0,center=0;
+  const pad=Math.max(2,Math.round(Math.min(b.w,b.h)*.22));
+  for(let y=Math.max(0,b.y-pad);y<Math.min(h,b.y+b.h+pad);y++)
+    for(let x=Math.max(0,b.x-pad);x<Math.min(w,b.x+b.w+pad);x++){
+      const i=(y*w+x)*c,r=data[i],g=data[i+1],blue=data[i+2];
+      const paint=r>155&&g>100&&r-blue>80&&g-blue>50;
+      if(x<b.x||x>=b.x+b.w||y<b.y||y>=b.y+b.h){ring++;outside+=paint}
+      else if(paint){
+        yellow++;
+        if(Math.abs(x+.5-b.x-b.w/2)<b.w*.25&&Math.abs(y+.5-b.y-b.h/2)<b.h*.25)center++;
+      }
+    }
+  return yellow>area*.18&&yellow<area*.65&&center>area*.04&&outside>ring*.1;
+}
 function beltParcels(data,w,h,channels=4){
   if(data.length!==w*h*channels||!w||!h)throw Error('Invalid conveyor frame');
   const at=packagingSamples(data,w,h,channels),features=new Uint8ClampedArray(54);
@@ -147,6 +165,6 @@ function beltParcels(data,w,h,channels=4){
     });
     if(!duplicate)boxes.push({x,y,w:width,h:height});
   }
-  return boxes;
+  return boxes.filter(b=>!conveyorPaint(data,w,h,channels,b));
 }
-if(typeof module!=='undefined')module.exports={beltParcels,beltRaster,packagingSamples};
+if(typeof module!=='undefined')module.exports={beltParcels,beltRaster,packagingSamples,conveyorPaint};
