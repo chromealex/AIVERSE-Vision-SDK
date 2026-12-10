@@ -1,18 +1,21 @@
 """Decode every rendered frame, validate the count of badges and summarize paired trials."""
 from pathlib import Path
 import json
+import shutil
+from overlay_audit import compare
 from collections import Counter
 import argparse
 from readiness import audit_folder
 import subprocess
 import numpy as np
 
-def verify(mp4,rows,width,height):
+def verify(mp4,rows,width,height,*,slots=None):
     player=subprocess.Popen(['ffmpeg','-nostdin','-loglevel','error','-i',str(mp4),'-f','rawvideo','-pix_fmt','rgb24','-'],stdout=subprocess.PIPE)
     counts=[]
     while raw:=player.stdout.read(width*height*3):
         im=np.frombuffer(raw,'uint8').reshape(height,width,3)
         n=0
+        badges=[]
         for y in ([round(height*.205)+32*j for j in range(5)] if width<height else [height-70]):
             strip=im[y+7:y+30].astype('int16')
             dark=(np.abs(strip-[7,24,39])<22).all(axis=2)
@@ -26,12 +29,15 @@ def verify(mp4,rows,width,height):
                     if all(abs(prev-x)>56 for prev in seen):
                         seen.append(x)
             n+=len(seen)
+            badges.extend((int(x),y) for x in seen)
         counts.append(n)
+        if slots is not None:
+            slots.append(sorted(badges))
     if player.wait() or counts!=[r['after'] for r in rows]:
         raise ValueError((mp4,len(counts),[(i,c,row['after']) for i,(c,row) in enumerate(zip(counts,rows)) if c!=row['after']]))
     return len(counts)
 
-def generate(out):
+def generate(out, original=None):
     records, report = audit_folder(out)
     data={}
     for key in ['dock-1','dock-2','shop','new','empty']:
@@ -52,10 +58,20 @@ def generate(out):
             base_fps=round(1000*n/total('raw_ms'),2),experiment_fps=round(1000*n/total('total_ms'),2),
             including_render_fps=round(1000*n/(total('total_ms')+total('render_ms')),2),pairs=pairs)
         print(key,{k:v for k,v in data[key].items() if k!='pairs'})
+    if original is not None:
+        comparison = compare(original, out, verify)
+        raw = out/'original'
+        raw.mkdir(exist_ok=True)
+        for key, metrics in comparison.items():
+            data[key]['stability'] = metrics
+            shutil.copyfile(original/f'{key}.mp4', raw/f'{key}.mp4')
+        (out/'stability.json').write_text(json.dumps(comparison, indent=2, allow_nan=False)+'\n')
     (out/'results.json').write_text(json.dumps(data,indent=2))
     (out/'index.html').write_text(Path(__file__).with_name('tiles.tpl').read_text().replace('##RESULTS##',json.dumps(data)))
     subprocess.run(['ffmpeg','-nostdin','-loglevel','error','-ss','0.5','-i',str(out/'dock-1.mp4'),'-frames:v','1','-y',str(out/'preview.png')],check=True)
 if __name__=='__main__':
     parser=argparse.ArgumentParser()
     parser.add_argument('--out',type=Path,default=Path(__file__).resolve().parents[1]/'Tile-Checked')
-    generate(parser.parse_args().out)
+    parser.add_argument('--compare-overlay',type=Path,help='Verified run without display filtering')
+    args=parser.parse_args()
+    generate(args.out,args.compare_overlay)

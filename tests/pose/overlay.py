@@ -4,9 +4,19 @@ from statistics import mean
 links=[(5,6),(5,7),(7,9),(6,8),(8,10),(5,11),(6,12),(11,12),(11,13),(13,15),(12,14),(14,16)]
 fonts=[ImageFont.truetype('/System/Library/Fonts/Supplemental/Arial Bold.ttf',20)]
 def center(q):return np.array(list(q[1].values())).mean(axis=0)
-def render(im,points):
+def badge_slots(w, h, count):
+ # Reserve four columns even when a neighbour disappears. Numbers are local
+ # to each frame and no decision depends on an earlier person's location.
+ columns=max(4,count)
+ width=min(178,(w-24-8*(columns-1))//columns)
+ step=(w-24-width)/(columns-1)
+ y=round(h*.205) if w<h else h-70
+ return [(round(12+step*k),y,width) for k in range(count)]
+
+
+def render(im,points,*,steady=False):
  candidates=[(None,p,[(p[i],p[j]) for i,j in links if i in p and j in p]) for p in points]
- poses=sorted(candidates,key=lambda q:center(q)[0])
+ poses=candidates if steady else sorted(candidates,key=lambda q:center(q)[0])
  w,h=im.size
  ink='#071827'
  scale=3
@@ -26,15 +36,20 @@ def render(im,points):
  gap=10
  last=-width
  assert width>=100
+ slots=badge_slots(w,h,n) if steady else []
  tags=[]
  for k,q in enumerate(poses):
   _,joints,edges=q
   c=('#82caff','#ffd36b','#56efd0')[round(k*2/(n-1)) if n>1 else (0 if center(q)[0]<w/3 else 2 if center(q)[0]>2*w/3 else 1)]
+  if steady:
+   c=('#82caff','#ffd36b','#56efd0','#82caff')[k%4]
   torso=[joints[j] for j in (5,6,11,12) if j in joints]
   ref=np.mean(torso,axis=0) if torso else center(q)
   bx=min(w-margin-width-(n-1-k)*(width+gap),max(margin,last+width+gap,round(ref[0]-width/2)))
   last=bx
   by=(round(h*.205)+k*32) if w<h else h-70
+  if steady:
+   bx,by,width=slots[k]
   anchor=(max(bx+13,min(ref[0],bx+width-13)),by+37 if w<h else by)
   for color,size in [((7,24,39,173),2.6),(c,1.15)]:line(ref,anchor,color,size)
   for color,size in [((7,24,39,195),3.7),(c,1.8)]:
@@ -46,7 +61,7 @@ def render(im,points):
   panel(x,y,x+width,y+37,ink,c)
   panel(x+5,y+5,x+56,y+32,c,corner=6)
   d.text(p((x+30.5,y+18)),f'№{k+1:02}',font=font,fill=ink,anchor='mm')
-  d.text(p((x+(56+width)/2,y+18)),(f'Суставы {count}/12' if width>=170 else f'{count}/12'),font=font,fill='white',anchor='mm')
+  d.text(p((x+(56+width)/2,y+18)),(f'Суставы {count}/12' if width>=166 else f'{count}/12'),font=font,fill='white',anchor='mm')
  if tags:
   box=canvas.getbbox()
   rect=(max(0,box[0]//scale-3),max(0,box[1]//scale-3),min(w,box[2]//scale+4),min(h,box[3]//scale+4))

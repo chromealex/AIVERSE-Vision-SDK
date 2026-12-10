@@ -1,4 +1,4 @@
-"""Experimental, fixed five-clip evaluation. No per-person or frame-to-frame state."""
+"""Fixed offline evaluation. Only the optional drawing pass uses adjacent frames."""
 import sys, time, subprocess, json, statistics, itertools
 from pathlib import Path
 from math import hypot, ceil
@@ -12,6 +12,7 @@ sys.path.append(str(src))
 from evaluate import read_checked, associate
 from metrics import score, summarize
 from overlay import render
+from display_filter import Stability, display_window, smooth
 def initialize(verify_moderate=False,coreml=False):
     global infer,estimate,supported,refs,joints
     read_checked(root)
@@ -54,33 +55,47 @@ def expanded(im,base,fraction=.40,pool=None):
 def counts(poses,boxes):
     assigned=associate([{'box':b} for b in boxes],poses)
     return sum(bool(p) for p in assigned)
-def run(key,out,log,fraction=.40,verify_moderate=False,coreml=False,pool=None):
+def run(key,out,log,fraction=.40,verify_moderate=False,coreml=False,pool=None,steady=False):
     w,h=(854,480) if key=='new' else ((1280,720) if key.startswith('dock') else (720,1280))
     p=subprocess.Popen(['ffmpeg','-nostdin','-loglevel','error','-i',str(root/'Runtime'/(key+'.mp4')),'-f','rawvideo','-pix_fmt','rgb24','-'],stdout=subprocess.PIPE)
     encoder=subprocess.Popen(['ffmpeg','-nostdin','-loglevel','error','-f','rawvideo','-s',f'{w}x{h}','-pix_fmt','rgb24','-r','12','-i','-','-c:v','libx264','-preset','veryfast','-crf','15','-pix_fmt','yuv420p','-movflags','+faststart','-y',str(out/(key+'.mp4'))],stdin=subprocess.PIPE)
-    i=-1
-    while raw:=p.stdout.read(w*h*3):
-        i+=1
-        rows=[r for r in joints if r['clip']==key and r['frame']==i]
-        manual=refs[key].get(str(i))
+    def frames():
+        i=-1
+        while raw:=p.stdout.read(w*h*3):
+            i+=1
+            rows=[r for r in joints if r['clip']==key and r['frame']==i]
+            manual=refs[key].get(str(i))
 
-        im=Image.frombytes('RGB',(w,h),raw)
-        t=time.perf_counter()
-        _,base=infer(im)
-        u=time.perf_counter()
-        tiled,dupes=expanded(im,base,fraction,pool)
-        v=time.perf_counter()
-        report={'provider':'coreml' if coreml else 'cpu','fraction':fraction,'verify_moderate':verify_moderate,'key':key,'i':i,'raw_ms':round(1000*(u-t),2),'total_ms':round(1000*(v-t),2),'duplicates_removed':dupes,'before':len(base),'after':len(tiled)}
-        if manual is not None:
-            report.update(reference=len(manual),baseline_matches=counts(base,manual),tile_matches=counts(tiled,manual))
-        if rows:
-            for label,poses in [('baseline',base),('tiles',tiled)]:
-                report[label]=summarize([item for r,q in zip(rows,associate(rows,poses)) for item in score(r,q)])
+            im=Image.frombytes('RGB',(w,h),raw)
+            t=time.perf_counter()
+            _,base=infer(im)
+            u=time.perf_counter()
+            tiled,dupes=expanded(im,base,fraction,pool)
+            v=time.perf_counter()
+            report={'provider':'coreml' if coreml else 'cpu','fraction':fraction,'verify_moderate':verify_moderate,'key':key,'i':i,'raw_ms':round(1000*(u-t),2),'total_ms':round(1000*(v-t),2),'duplicates_removed':dupes,'before':len(base),'after':len(tiled)}
+            if manual is not None:
+                report.update(reference=len(manual),baseline_matches=counts(base,manual),tile_matches=counts(tiled,manual))
+            if rows:
+                for label,poses in [('baseline',base),('tiles',tiled)]:
+                    report[label]=summarize([item for r,q in zip(rows,associate(rows,poses)) for item in score(r,q)])
 
+            yield im, rows, manual, report, tiled
+
+    measurement = Stability() if steady else None
+    stream = display_window(frames()) if steady else ((f,None,None,None) for f in frames())
+    for (im, rows, manual, report, tiled), prev, current, following in stream:
+        i = report['i']
         t0=time.perf_counter()
         overlay=im.copy()
-        render(overlay,tiled)
+        if steady:
+            displayed = smooth(prev, current, following)
+            render(overlay, displayed, steady=True)
+        else:
+            render(overlay,tiled)
         report['render_ms']=round((time.perf_counter()-t0)*1000,2)
+        if steady:
+            measurement.add(current, displayed)
+            report['steady_overlay'] = True
         encoder.stdin.write(overlay.tobytes())
         if manual is not None or rows:
             left=im.copy()
@@ -101,6 +116,7 @@ def run(key,out,log,fraction=.40,verify_moderate=False,coreml=False,pool=None):
         print(json.dumps(report),file=log,flush=True)
     encoder.stdin.close()
     if encoder.wait() or p.wait():raise ValueError(key)
+    return measurement.summary() if steady else None
 
 if __name__=='__main__':
     import argparse
@@ -111,6 +127,8 @@ if __name__=='__main__':
     parser.add_argument('--verify-moderate',action='store_true',
                         help='Also verify medium confidence poses with the second model')
     parser.add_argument('--coreml',action='store_true',help='Use Core ML for static RTMO layers on Mac')
+    parser.add_argument('--steady-overlay',action='store_true',
+                        help='Use fixed callout slots and a three-frame display filter')
     args=parser.parse_args()
     root=args.assets.resolve()
     out=args.out.resolve()
@@ -119,13 +137,16 @@ if __name__=='__main__':
     initialize(args.verify_moderate,args.coreml)
     ready=time.perf_counter()
     elapsed={}
+    overlays={}
     out.mkdir(exist_ok=True,parents=True)
     pool_context=ThreadPoolExecutor(max_workers=4) if args.coreml else nullcontext()
     with pool_context as pool, (out/"frames.jsonl").open("w") as log:
         for key in ["dock-1","dock-2","new","empty","shop"]:
             tick=time.perf_counter()
-            run(key,out,log,args.fraction,args.verify_moderate,args.coreml,pool)
+            overlays[key]=run(key,out,log,args.fraction,args.verify_moderate,args.coreml,pool,args.steady_overlay)
             elapsed[key]=time.perf_counter()-tick
             print("Finished",key,flush=True)
     timing=dict(startup=ready-started, clips=elapsed, wall=time.perf_counter()-started)
+    if args.steady_overlay:
+        timing['overlay'] = overlays
     (out/"timing.json").write_text(json.dumps(timing,indent=2)+"\n")
