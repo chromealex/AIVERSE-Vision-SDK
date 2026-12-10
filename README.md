@@ -136,6 +136,24 @@ python3 -B tests/belts/mask_review.py "$WORK/parcel2d_real.zip" "$WORK/images" "
 node tests/belts/parcel-release.cjs "$WORK/masks.json" "$WORK/checks.json"
 ```
 
+### Diagnosing crowded parcel masks
+
+Run this offline check after `mask-audit.cjs` with the same decoded split and its mask report. No annotations enter inference. The command reconstructs exclusive pixel ownership from the stored runs, rasterizes the original polygons at 304 × 304 and rechecks every one-to-one mask match at IoU ≥ 0.50. It rejects inconsistent image order, overlaps, scores and totals.
+
+```sh
+node tests/belts/mask-coverage.cjs "$WORK/test" "$WORK/masks.json" > "$WORK/coverage.json"
+```
+
+The report groups annotations by bounding-box area in model pixels (small below 900, medium below 2,500, large otherwise) and by proximity (a gap of at most three pixels on each axis to another bounding box). These descriptive bins do not change prediction thresholds. Each instance has one outcome. After matches, empty raster references are unscorable and remain in the denominator. Misses with no predicted pixels are untouched. A shared majority means one predicted mask covers more than half of this label and more than half of another label. It flags a possible merge. Minority means less than half of the label is covered by all predictions combined. The remaining misses include fragmented or oversized masks. Coverage is distinct from IoU.
+
+| Familiar split | Nearby labels | Matched | Untouched | Shared majority | Minority | Other misses |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Package-Seg test | 1,700 | 590 | 841 | 90 | 139 | 40 |
+| Parcel2D Real test | 64 | 59 | 5 | 0 | 0 | 0 |
+
+On Package-Seg test, only 74 of 585 small nearby labels matched. There was also one isolated label with no raster pixels. A development experiment adding detections from four enlarged crops on 147 Package-Seg validation images increased mask matches from 471 to 503 and unmatched predictions from 67 to 133. The extra pass was rejected. The default detector is unchanged.
+
+
 ## Recovering missed parcels in the offline preprocessor
 
 With the default settings, the offline detector now checks unused proposals after equipment rejection. Recovery requires a refined score of at least 0.30, support at the other scale with IoU ≥ 0.50, cosine similarity ≥ 0.80 to a parcel example and a margin ≥ 0.15 over equipment. Existing detections take priority. Neither the feature bank nor the model weights changed. Regenerate the video sidecar before importing it into Studio. Use `--no-appearance` in video.py or audit_dual.py to reproduce equipment rejection alone. Older presets also disable recovery.
