@@ -57,7 +57,7 @@ function recoverStableParcels(boxes,direct,others,render){
 }
 
 // Sample the original raster at each scale. Never resize a previous view.
-function clusterView(data,c,inputSize,mirror){
+function clusterView(data,c,inputSize,mirror,layers=clusterModel,vertical=1.5){
   let size=inputSize,channels=3,x=new Float32Array(size*size*3);
   const scale=304/size;
   for(let y=0;y<size;y++){
@@ -73,13 +73,13 @@ function clusterView(data,c,inputSize,mirror){
       }
     }
   }
-  x=parcelConvolve(x,size,channels,clusterModel);
+  x=parcelConvolve(x,size,channels,layers);
   size/=8;
   const candidates=[],area=size*size,unit=304/size;
   for(let i=0;i<area;i++){
     if(x[i]<-1.6)continue;
     const cx=(i%size+.5+x[i+area])*unit,cy=(Math.floor(i/size)+.5+x[i+2*area])*unit;
-    const dx=1.5*unit*Math.exp(x[i+3*area]),dy=1.5*unit*Math.exp(x[i+4*area]);
+    const dx=1.5*unit*Math.exp(x[i+3*area]),dy=vertical*unit*Math.exp(x[i+4*area]);
     const l=Math.max(0,Math.round(cx-dx)),t=Math.max(0,Math.round(cy-dy));
     const a=Math.min(304,Math.round(cx+dx))-l,b=Math.min(304,Math.round(cy+dy))-t;
     if(a>=5&&b>=5)candidates.push({x:mirror?304-l-a:l,y:t,w:a,h:b,score:x[i]});

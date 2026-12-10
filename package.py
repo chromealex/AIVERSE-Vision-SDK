@@ -1,6 +1,6 @@
 """Produce one offline, script-only panel without external dependencies."""
 from pathlib import Path
-import base64, json, subprocess, heapq
+import base64, gzip, json, subprocess, heapq
 from collections import Counter
 root = Path(__file__).resolve().parent
 def read(name):
@@ -45,7 +45,7 @@ def build():
     page = page.replace('<div id="demo">',read('warehouse/space.html')+'<div id="demo">')
     page=page.replace('<div id="demo">','<div id="demo"><details><summary>Parcel counter · Подсчёт посылок</summary>'+read('warehouse/parcel-panel.html')+'</details>'+read('warehouse/datasets.html'))
     parcel='\n'.join(read('warehouse/'+name+'.js') for name in
-                     ['parcels','cluster-weights','cluster-boxes','mask-weights','parcel-masks','parcel-count','dense-count','count-calibration','parcel-numbers','parcel-callouts','parcel-analysis','parcel-panel','datasets'])
+                     ['parcels','cluster-weights','cluster-boxes','dense-parcel-weights','dense-parcels','mask-weights','parcel-masks','parcel-count','dense-count','count-calibration','parcel-numbers','parcel-callouts','parcel-analysis','parcel-panel','datasets'])
     # Lossless signed varints leave room for the second model in Studio.
     tree_line=next(line for line in parcel.splitlines() if line.startswith('const parcelTrees='))
     packed=bytearray()
@@ -92,11 +92,27 @@ def build():
                                   '--legal-comments=none'],input='(()=>{\n'+view+'\n'+read('warehouse/space.js')+'\nwindow.stopClock=stopClock;\n})();',cwd=root,text=True)
     view=view.replace('</script',r'<\/script')+'\n'+parcel
     js=subprocess.check_output([str(root/'node_modules/.bin/esbuild'),'warehouse/viewer.mjs','--bundle','--minify','--format=iife','--legal-comments=none'],cwd=root,text=True)
-    for name in ('diff','nor_gl','rough'):
-        data = (root/'warehouse/textures'/f'{name}.webp').read_bytes()
-        js = js.replace(f'__floor_{name}__', 'data:image/webp;base64,'+base64.b64encode(data).decode())
-    js='\n'.join(line.rstrip(' \t') for line in js.split('\n'))
-    js=js.replace('</script',r'<\/script')
+    # Compress the large viewer source separately from the already packed WebP files.
+    # Only the bundled code is decompressed. User input never enters this script.
+    packed_js=base64.b64encode(gzip.compress(js.encode(),mtime=0)).decode()
+    textures={name:base64.b64encode((root/'warehouse/textures'/f'{name}.webp').read_bytes()).decode()
+              for name in ('diff','nor_gl','rough')}
+    js="""(()=>{
+      const button=document.getElementById('tour3');
+      button.onclick=()=>{button.dataset.pending='1'};
+      const load=async()=>{
+        const bytes=Uint8Array.from(atob('%s'),c=>c.charCodeAt(0));
+        const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+        let source=await new Response(stream).text();
+        for(const [name,value] of Object.entries(%s))
+          source=source.replace('__floor_'+name+'__','data:image/webp;base64,'+value);
+        const script=document.createElement('script');
+        script.textContent=source;
+        document.body.append(script);
+        if(button.dataset.pending)button.click();
+      };
+      load().catch(()=>{button.disabled=true;button.textContent='3D preview unavailable'});
+    })();"""%(packed_js,json.dumps(textures))
     license_text=read('node_modules/three/LICENSE')
     extra='<style>#showroom{aspect-ratio:1.6;width:100%;overflow:hidden;background:#142133}#physical nav{flex-wrap:wrap}main:has(#physical:not([hidden])){width:min(1480px,98%);margin:8px auto}#physical button{font-size:14px}#physical p{font-size:13px}</style>'
     scene=read('warehouse/physical.html')

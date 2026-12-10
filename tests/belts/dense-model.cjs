@@ -1,0 +1,5 @@
+// Use the same quantized model and suppression as the Studio panel.
+const fs=require('node:fs'),path=require('node:path');
+const src=['dense-count','cluster-weights','cluster-boxes','mask-weights','parcel-masks','dense-parcel-weights','dense-parcels'].map(name=>
+  fs.readFileSync(path.join(__dirname,'../../warehouse',name+'.js'),'utf8')).join('\n');
+module.exports=new Function('module',src+'\nreturn {beltParcels:denseParcelBoxes,denseParcelCandidates,denseParcelSelect,parcelMasks};')(undefined);

@@ -14,4 +14,12 @@ for i in range(0,len(net),3):
     params = torch.stack([scale,conv.bias.detach()]).numpy().astype('<f4').tobytes()
     layers.append([conv.stride[0],conv.kernel_size[0],conv.out_channels,
                    base64.b64encode(params+packed).decode()])
-Path(sys.argv[2]).write_text('// Package-Seg, CC BY 4.0. See README for attribution.\nconst clusterLayers='+json.dumps(layers)+';\n'+Path(sys.argv[1]).with_name('gate.js').read_text())
+dense = sys.argv[3:] == ['--dense']
+if sys.argv[3:] and not dense:
+    raise ValueError('Use --dense only for the 224px single-pass model')
+name = 'denseParcelLayers' if dense else 'clusterLayers'
+gate = '' if dense else Path(sys.argv[1]).with_name('gate.js').read_text()
+notice = '// Package-Seg, CC BY 4.0. See README for attribution.\n'
+if dense:
+    notice += '// Sorting adaptation uses puheliang file-001, Apache-2.0. See README.\n'
+Path(sys.argv[2]).write_text(notice+'const '+name+'='+json.dumps(layers)+';\n'+gate)

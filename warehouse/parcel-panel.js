@@ -27,12 +27,13 @@ el('Line').oninput=el('Axis').onchange=el('Reset').onclick=newRun;
 const actual=el('Actual'),save=el('Save'),records=new Map();
 let source='',frame=null,localId=0;
 const denseMode=()=>el('Dense').checked&&camera.value!=='contrast';
-const clusterMode=()=>(active()||el('Cluster').checked)&&camera.value!=='contrast';
+const singleMode=()=>el('Single').checked&&camera.value!=='contrast';
+const clusterMode=()=>(active()||singleMode()||el('Cluster').checked)&&camera.value!=='contrast';
 function summary(){
   let exact=0,error=0,under=0,over=0,lightError=0;
   let n=0,paired=0,baseError=0,calError=0;
   for(const row of records.values()){
-    if(row.offline!==active()||row.dense!==denseMode()||row.cluster!==clusterMode())continue;
+    if(row.single!==singleMode()||row.offline!==active()||row.dense!==denseMode()||row.cluster!==clusterMode())continue;
     n++;
     const diff=row.automatic-row.actual;
     if(row.cal?.value!=null){
@@ -47,11 +48,11 @@ function summary(){
 }
 function review(count,adjusted=count,cal=null){
   const valid=count!==undefined&&source&&video.paused&&!video.seeking&&video.readyState>=2;
-  const ms=Math.round(video.currentTime*1000),key=source+'@'+ms+'@'+active()+'@'+denseMode()+'@'+clusterMode();
+  const ms=Math.round(video.currentTime*1000),key=source+'@'+ms+'@'+active()+'@'+denseMode()+'@'+clusterMode()+'@'+singleMode();
   actual.disabled=!valid;
   if(!valid||frame?.key!==key)actual.value=valid?(records.get(key)?.actual??''):'';
-  frame=valid?{key,source,ms,automatic:count,offline:active(),adjusted,dense:denseMode(),cluster:clusterMode(),cal}:null;
-  el('Estimate').textContent=clusterMode()?'Маски посылок · проверьте границы соседних коробок.':denseMode()?(frame?(cal?.value!=null?'Сверок для поправки · '+cal.n:'Калибровка · '+(cal?.n??0)+' из 6 более ранних кадров'):'') : !frame?'На паузе появится вторая оценка с поправкой на освещение.':
+  frame=valid?{key,source,ms,automatic:count,offline:active(),adjusted,dense:denseMode(),cluster:clusterMode(),single:singleMode(),cal}:null;
+  el('Estimate').textContent=singleMode()?'Один проход · экспериментальная модель. Проверьте маски и пропуски.':clusterMode()?'Маски посылок · проверьте границы соседних коробок.':denseMode()?(frame?(cal?.value!=null?'Сверок для поправки · '+cal.n:'Калибровка · '+(cal?.n??0)+' из 6 более ранних кадров'):'') : !frame?'На паузе появится вторая оценка с поправкой на освещение.':
     'По рамкам '+count+' · С поправкой на свет '+adjusted+(count===adjusted?'':' · Оценки расходятся, проверьте вручную.');
   save.textContent=frame&&records.has(key)?'Обновить':'Сверить';
   save.disabled=!frame||actual.value===''||!actual.validity.valid;
@@ -64,7 +65,7 @@ save.onclick=()=>{
 };
 el('Export').onclick=()=>{
   const rows=['source,time_ms,automatic,actual,difference,light_count,light_difference,mode,calibration_samples,calibrated,calibrated_difference,estimate_method'];
-  for(const r of records.values())rows.push([r.source,r.ms,r.automatic,r.actual,r.automatic-r.actual,r.dense||r.cluster?'':r.adjusted,r.dense||r.cluster?'':r.adjusted-r.actual,r.offline?'dino':r.dense?'dense':r.cluster?'cluster':'boxes',r.cal?.n??'',r.cal?.value??'',r.cal?.value==null?'':r.cal.value-r.actual,r.cal?.value==null?'':r.cal.method||'regression'].join(','));
+  for(const r of records.values())rows.push([r.source,r.ms,r.automatic,r.actual,r.automatic-r.actual,r.dense||r.cluster?'':r.adjusted,r.dense||r.cluster?'':r.adjusted-r.actual,r.offline?'dino':r.dense?'dense':r.single?'single224':r.cluster?'cluster':'boxes',r.cal?.n??'',r.cal?.value??'',r.cal?.value==null?'':r.cal.value-r.actual,r.cal?.value==null?'':r.cal.method||'regression'].join(','));
   const a=document.createElement('a');
   a.href=URL.createObjectURL(new Blob([rows.join('\r\n')+'\r\n'],{type:'text/csv'}));
   a.download='parcel-counts.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);
@@ -100,7 +101,7 @@ function paint(mediaTime){
   const time=typeof mediaTime==='number'?mediaTime:video.currentTime;
   const vertical=el('Axis').value==='x',line=+el('Line').value/100*(vertical?w:h);
   const number=(row,t)=>belt.frame(row,t,vertical,line);
-  const boxes=dense?[]:active()?analysis(time,video.seeking?null:number):clusterMode()?clusterParcels(pixels,w,h):beltParcels(pixels,w,h);
+  const boxes=dense?[]:active()?analysis(time,video.seeking?null:number):singleMode()?denseParcelBoxes(pixels,w,h):clusterMode()?clusterParcels(pixels,w,h):beltParcels(pixels,w,h);
   const count=dense?denseParcelCount(pixels,w,h):boxes.length;
   const ratio=contrast?w/h:video.videoWidth/video.videoHeight;
   const dw=Math.min(screen.width,screen.height*ratio),dh=dw/ratio;
@@ -220,8 +221,8 @@ el('Analysis').onchange=async e=>{
     if(ticket===request)message.textContent='Проверьте файл анализа и соответствие видео';
   }
 };
-for(const id of ['Dense','Cluster','Offline'])el(id).onchange=()=>{
-  if(el(id).checked)for(const other of ['Dense','Cluster','Offline'])if(id!==other)el(other).checked=false;
+for(const id of ['Dense','Cluster','Single','Offline'])el(id).onchange=()=>{
+  if(el(id).checked)for(const other of ['Dense','Cluster','Single','Offline'])if(id!==other)el(other).checked=false;
   modeUI();review();paint();
 };
 el('Overlay').onchange=el('Masks').onchange=paint;

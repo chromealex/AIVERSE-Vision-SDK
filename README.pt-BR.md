@@ -5,7 +5,7 @@
 
 [en](README.md) · [ru](README.ru.md) · [de](README.de.md) · [fr](README.fr.md) · [es](README.es.md) · [pt-BR](README.pt-BR.md) · [ja](README.ja.md) · [ko](README.ko.md) · [zh-CN](README.zh-CN.md)
 
-# Vision SDK 0.7.14 · Preview
+# Vision SDK 0.7.15 · Preview
 
 **Incluídos · detecção, máscaras e contagem de encomendas**
 
@@ -17,7 +17,7 @@ Vision SDK permite analisar vídeos, combinar duas câmeras e anotar dados. Comp
 
 Importe detecções de qualquer categoria com marcas de tempo em JSON. Desenhe contornos, crie classes e exporte anotações. O detector integrado reconhece encomendas. O exemplo de trânsito usa um modelo externo.
 
-[Vision-SDK-0.7.14.zip](https://github.com/chromealex/AIVERSE-Vision-SDK/releases/download/v0.7.14/Vision-SDK-0.7.14.zip)
+[Vision-SDK-0.7.15.zip](https://github.com/chromealex/AIVERSE-Vision-SDK/releases/download/v0.7.15/Vision-SDK-0.7.15.zip)
 
 Extraia o ZIP na pasta de usuário StudioPlugins. No Plugin Manager, clique em Reload installed e Open Vision SDK. Requer aiverse-panel-1. O treinamento é separado. A demonstração 3D é independente do vídeo.
 

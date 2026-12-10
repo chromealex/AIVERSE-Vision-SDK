@@ -2,8 +2,11 @@
 const fs=require('node:fs'),assert=require('node:assert/strict');
 const {beltParcels,parcelMasks,cartonFaces}=require('./cluster-model.cjs');
 const [dir,before,out,...flags]=process.argv.slice(2);
-assert.ok(flags.every(f=>['--cached','--development','--parcel2d-validation','--parcel2d-test'].includes(f)), 'Unknown mask audit option');
+assert.ok(flags.every(f=>['--single','--cached','--development','--parcel2d-validation','--parcel2d-test'].includes(f)), 'Unknown mask audit option');
 const cached=flags.includes('--cached');
+const single=flags.includes('--single');
+assert.ok(!(single&&cached),'Single-pass evaluation verifies boxes by running the model');
+const detect=single?require('./dense-model.cjs').beltParcels:beltParcels;
 const read=file=>JSON.parse(fs.readFileSync(file));
 const old=read(before).frames,polygons=read(dir+'/polygons.json'),names=read(dir+'/names.json');
 const raw=fs.readFileSync(dir+'/test.rgb'),W=304,N=W*W;
@@ -28,7 +31,7 @@ const frames=old.map((f,i)=>{
   const ref=polygons[i].map(raster);
   assert.equal(f.expected,ref.length);
   const rgb=raw.subarray(i*3*N,(i+1)*3*N);
-  const boxes=cached?f.boxes.map(([x,y,w,h])=>({x,y,w,h})):beltParcels(rgb,W,W,3);
+  const boxes=cached?f.boxes.map(([x,y,w,h])=>({x,y,w,h})):detect(rgb,W,W,3);
   assert.deepEqual(boxes.map(b=>[b.x,b.y,b.w,b.h]),f.boxes.map(b=>b.slice(0,4)));
   const owner=parcelMasks(rgb,W,W,boxes,3);
   const masks=boxes.map(()=>new Set()),rects=boxes.map(({x,y,w,h})=>{
@@ -65,6 +68,7 @@ fs.writeFileSync(out,JSON.stringify({summary,frames})+'\n');
 // These two historical Package-Seg regression checks are not assumptions
 // about which method performs better on an independent dataset.
 if(!split){
+  if(single)assert.ok(summary.mask.at75>summary.rectangle.at75);
   assert.ok(summary.mask.matched>summary.rectangle.matched);
   assert.ok(summary.mask.meanIoU>summary.rectangle.meanIoU);
 }

@@ -9,7 +9,7 @@
 
 **Included · parcel detection, instance masks and dense counts**
 
-`cluster-weights.js` · `mask-weights.js` · `dense-count.js`
+`cluster-weights.js` · `dense-parcel-weights.js` · `mask-weights.js` · `dense-count.js`
 
 **External models** · YOLO11s · RTMO · DINOv2 Small
 
@@ -27,7 +27,7 @@ Import timestamped detections for any category as JSON. Draw outlines on photos,
 
 ## Independent Studio panel · preview
 
-[Download Vision SDK 0.7.14](https://github.com/chromealex/AIVERSE-Vision-SDK/releases/download/v0.7.14/Vision-SDK-0.7.14.zip). Extract the ZIP into the StudioPlugins user directory. Open Plugin Manager, click Reload installed, then Open Vision SDK. Requires the generic aiverse-panel-1 loader. Training is separate. The 3D demo is independent of the video. Older Studio builds without the panel loader cannot open this package. The UI is in Russian. WebGL and gzip support are required. The first 3D load can take more than 30 seconds.
+[Download Vision SDK 0.7.15](https://github.com/chromealex/AIVERSE-Vision-SDK/releases/download/v0.7.15/Vision-SDK-0.7.15.zip). Extract the ZIP into the StudioPlugins user directory. Open Plugin Manager, click Reload installed, then Open Vision SDK. Requires the generic aiverse-panel-1 loader. Training is separate. The 3D demo is independent of the video. Older Studio builds without the panel loader cannot open this package. The UI is in Russian. WebGL and gzip support are required. The first 3D load can take more than 30 seconds.
 
 - macOS and Linux · `~/.aiverse/StudioPlugins/vision-sdk/panel.json`
 - Windows · `%LOCALAPPDATA%/AIVERSE/StudioPlugins/vision-sdk/panel.json`
@@ -44,7 +44,39 @@ Keep `panel.html` beside the manifest. Verify the SHA-256 from the release befor
 | Example · Warehouse layout | Trace shelves and aisles on a paused overhead frame. Heights are illustrative. |
 | Example · 3D warehouse | Inspect a sample warehouse with selectable cameras, lighting and roof. The 3D scene is independent of the video. |
 
-Build from this checkout with `python3 -B scripts/studio_package.py`. The media desk, camera and example pages, and the logo are the inputs. No Studio checkout is required. Run `node tests/studio-package-browser.cjs packages/Vision-SDK-0.7.14.zip path/to/conveyor.mp4` with Playwright and Chrome for a smoke test.
+Build from this checkout with `python3 -B scripts/studio_package.py`. The media desk, camera and example pages, and the logo are the inputs. No Studio checkout is required. Run `node tests/studio-package-browser.cjs packages/Vision-SDK-0.7.15.zip path/to/conveyor.mp4` with Playwright and Chrome for a smoke test.
+
+### Experimental single-pass parcel detector in 0.7.15
+
+In Examples → Parcels, load a local conveyor video and select **Один проход · 224**. The optional detector processes the entire frame on a 224 × 224 input and shares the instance mask model, callouts and crossing counter. It needs no separate weights or network connection. Saved manual counts are isolated from the earlier **Плотная укладка** mode. CSV rows use the mode name single224. Both detectors remain available.
+
+| Dataset | Labels | Earlier matches / unmatched | Single-pass matches / unmatched |
+| --- | ---: | ---: | ---: |
+| Package-Seg development | 1,538 | 157 / 43 | 169 / 34 |
+| Package-Seg familiar test | 2,389 | 231 / 102 | 339 / 84 |
+| Parcel2D Real test | 408 | 3 / 11 | 21 / 17 |
+
+One-to-one instance mask IoU ≥ 0.50. On Package-Seg test the new model recovered 203 labels and missed 95 previously matched labels. For small parcels with neighbours it matched 36 of 585, up from 8. Both detectors stayed clear on 174 empty controls. These are exploratory results. The new mode still misses most parcels and can confuse conveyor equipment with packages. Check counts manually.
+
+Training uses the 1,638 Package-Seg training images plus the 120 count_wugu images previously reserved for training. The 147 wugu20230215 validation images are used for tuning. The new detector learns from both whole images and 2 × 2 mosaics drawn from the training split. No test images enter training. The score cutoff and mask-core rule were chosen on development images. On development images the single-pass masks matched 169 labels versus 168 for rectangles. At IoU 0.75 the comparison was 117 versus 34. The --single audit repeats detection and checks both thresholds.
+
+The second training stage uses 12 annotated frames of [puheliang’s overhead sorting recording file-001](https://huggingface.co/datasets/puheliang/dual_arm_collaborative_express_parcel_sorting_20260525_all_merged/tree/f60bfb6f888988a319c54c65a9adf1b19ef2bfb1/videos/observation.images.top/chunk-000) ([Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0)). The 25 translated variants of each frame are training examples. Any earlier evaluation using file-001 or the mixed grasp set now overlaps training. On 12 separate file-002 frames from the same setup, only 4 of 57 boxes matched, with 3 false positives. These are box labels only. The video replay measures changes in predictions and cannot establish accuracy. Browser and FFmpeg resizing can give different detections on the same frame.
+
+To retrain locally, use the parcel model Python dependencies and an existing output directory. Only export your own trusted checkpoint. For evaluation use the decoded split described below and add --development or --parcel2d-test when appropriate.
+
+```sh
+python3 tests/belts/train_dense_parcels.py /path/to/package-seg.zip "$OUT"
+python3 tests/belts/sorting-split.py /path/to/file-001.mp4 "$OUT/sorting"
+python3 tests/belts/train_dense_parcels.py /path/to/package-seg.zip "$OUT" "$OUT/sorting"
+python3 tests/belts/cluster-export.py "$OUT/dense-30.pt" warehouse/dense-parcel-weights.js --dense
+node tests/belts/package-seg.cjs "$P" tests/belts/dense-model.cjs "$OUT/boxes.json" --details
+node tests/belts/mask-audit.cjs "$P" "$OUT/boxes.json" "$OUT/masks.json" --single
+npm ci
+npm run build
+python3 -B scripts/studio_package.py
+```
+
+The embedded 3D viewer source is gzip-compressed to keep both standalone panels under 1 MiB. Its JavaScript is unpacked locally using DecompressionStream. The plugin and standalone examples require a browser with gzip support.
 
 ### Stable parcel masks in 0.7.14
 
@@ -56,7 +88,7 @@ On the familiar Package-Seg test split, matches at mask IoU ≥ 0.50 increased f
 
 Run the offline grid export and tile_report.py described in tests/pose/README.txt. In Vision SDK choose Позы людей → Открыть записи and select one or more .pose.json files. Step through frames or select a reviewed frame to compare the visible skeleton count against manual labels. Amber marks indicate a missed figure or an unmatched prediction. Unlabelled frames have no accuracy score.
 
-Each file embeds the rendered MP4. Treat it as video footage even though the report omits individual coordinates and persistent IDs. Playback supports the five benchmark clips at 12 FPS, up to 32 MiB per file. The panel does not run inference. To check a built ZIP, run node tests/pose-review-browser.cjs packages/Vision-SDK-0.7.14.zip /path/to/grid-output with Playwright and Chrome installed.
+Each file embeds the rendered MP4. Treat it as video footage even though the report omits individual coordinates and persistent IDs. Playback supports the five benchmark clips at 12 FPS, up to 32 MiB per file. The panel does not run inference. To check a built ZIP, run node tests/pose-review-browser.cjs packages/Vision-SDK-0.7.15.zip /path/to/grid-output with Playwright and Chrome installed.
 
 ### Distant poses in 0.7.12
 

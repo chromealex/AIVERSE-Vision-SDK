@@ -21,6 +21,7 @@ addEventListener('message',e=>{
  const tool=e.data;
  if(!['warehouse','parcels','datasets','forecast','layout','pause'].includes(tool))return;
  const el=id=>document.getElementById(id);
+ if(tool!=='warehouse')delete el('tour3').dataset.pending;
  if(tool!=='parcels')el('beltVideo').pause();
  if(tool!=='layout')el('clip').pause();
  if(tool!=='forecast')stopClock();

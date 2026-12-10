@@ -3,7 +3,7 @@ const {chromium}=require('playwright');
 const {execFileSync}=require('node:child_process');
 const path=require('node:path');
 const assert=require('node:assert/strict');
-const zip=path.resolve(process.argv[2]||'packages/Vision-SDK-0.7.14.zip');
+const zip=path.resolve(process.argv[2]||'packages/Vision-SDK-0.7.15.zip');
 const html=execFileSync('python3',['-c',[
   'import sys,zipfile',
   'z=zipfile.ZipFile(sys.argv[1])',
@@ -29,7 +29,7 @@ const html=execFileSync('python3',['-c',[
   await frame.locator('nav #models').click();
   const models=frame.frameLocator('[title=models]');
   await models.getByText('YOLO11s',{exact:true}).waitFor();
-  assert.equal(await models.locator('article').count(),6);
+  assert.equal(await models.locator('article').count(),7);
   console.log('model inventory visible');
   await frame.locator('nav #media').click();
   const media=frame.frameLocator('[title=media]');
@@ -50,6 +50,13 @@ const html=execFileSync('python3',['-c',[
    if(name==='parcels'&&process.argv[3]){
     await wh.locator('#beltFile').setInputFiles(path.resolve(process.argv[3]));
     await wh.locator('#beltPlay:enabled').waitFor();
+    await wh.locator('#beltSingle').check();
+    await wh.locator('#beltEstimate').filter({hasText:'Один проход'}).waitFor();
+    assert.match(await wh.locator('#beltCount').innerText(),/В кадре: [0-9]+/);
+    await wh.locator('#beltCluster').check();
+    assert.equal(await wh.locator('#beltSingle').isChecked(),false);
+    await wh.locator('#beltCluster').uncheck();
+    console.log('single-pass model and mode switch verified');
    }
    console.log(name,'visible');
   }
