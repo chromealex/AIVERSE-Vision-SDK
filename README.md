@@ -1,6 +1,17 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/brand/wordmark-on-dark.svg">
+  <img alt="AIVERSE / Vision SDK" src="docs/brand/wordmark-on-light.svg" width="600">
+</picture>
+
 # AIVERSE Vision SDK · Warehouse and Media Desk
 
 Open **warehouse.html** for the warehouse demo or **index.html** for the standalone Media Desk in desktop Chrome. The standalone preview requires no build, analytics service or account. The Studio integration branch packages the same warehouse panel for Plugin Manager.
+
+## Studio project installation
+
+Use a Studio build with **Plugin Manager → Vision SDK → Install in project**. The integration branch `codex/vision-warehouse` at `884d1d4f3a` pins the 0.6.0 panel from Vision commit `55f5203`. Studio verifies the exact panel bytes. Its bundled snapshot predates the standalone multi-camera desk and the latest counting changes.
+
+To prepare an offline project ZIP, run `python3 scripts/studio_package.py /path/to/trusted/Studio Vision-SDK-project.zip`. This executes that checkout’s own manager in a temporary profile, exports its approved panel and tests opening and removing it in another temporary project. Use a new output filename. The ZIP contains only `plugins/vision-sdk/warehouse.html`. Extract at the project root if the destination does not exist. Open the project in the matching Studio build and choose **Open Vision SDK**. Use **Remove from project** to uninstall. A build without Vision support cannot load this package.
 
 ## Multi-camera observations
 
