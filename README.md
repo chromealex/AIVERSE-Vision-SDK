@@ -73,7 +73,7 @@ For local playback, pausing and tracing tests, download a clip from Wikimedia Co
 
 For forecast evaluation, import either `warehouse.csv` or `warehouse_staffed.csv` from the Simulation SDK examples. The history table compares the mean absolute error of completed two-minute forecasts against using the latest available count. Video playback and forecast evaluation use independent inputs.
 
-## Conveyor demo (0.5.0)
+## Conveyor demo (0.5.1)
 
 Open **Parcel counter** in warehouse.html and load a local video. The sample selector in Parcel-Demo.html only switches clips. One offline model processes the entire image without a camera name, per-view coordinates or a preselected direction. Labels indicate the left, middle or right of the image. They do not establish progress through a sorting machine. The counter reports visible parcels in a single frame, independently of aisle forecasts.
 
@@ -95,6 +95,18 @@ node tests/check-belts.cjs /tmp/belt-frames
 node tests/belts/scan.cjs samples/Extra
 ```
 
-The check uses four separate frames per clip at approximately 18%, 43%, 68% and 93%. Manual counts matched 11 of 20 parcel frames, with a mean absolute error of 0.55 parcels. Fourteen of 16 negative controls had no boxes. The two distant loading dock views have no reliable manual counts. The one-frame-per-second sweep processed 285 samples across the eight additional clips. False positives occurred in 7/57 Heathrow, 0/16 Ramgoolam, 23/93 Krispy Kreme and 1/8 animated conveyor samples. Counts alone do not measure box alignment.
+The check uses four separate frames per clip at approximately 18%, 43%, 68% and 93%. Manual counts matched 11 of 20 parcel frames, with a mean absolute error of 0.55 parcels. Fourteen of 16 negative controls had no boxes. The two distant loading dock views have no reliable manual counts. The one-frame-per-second sweep processed 285 samples across the eight additional clips. False positives occurred in 9/57 Heathrow, 0/16 Ramgoolam, 28/93 Krispy Kreme and 1/8 animated conveyor samples. Counts alone do not measure box alignment.
 
 Training and review use different frames from the same clips. These numbers do not estimate accuracy on unseen cameras. For reproducibility, tests/belts/labels.json stores raster dimensions, a vertical crop offset and per-frame training rectangles in that crop. These annotations are never loaded during playback. To regenerate the embedded model, run `node tests/belts/train.cjs /tmp/belt-frames` followed by `python3 package.py`. The checked-in model is ready to use.
+
+### Additional packaging checks in 0.5.1
+
+The existing weights are supplemented by checks for white cartons with pale blue printed sleeves and broad kraft surfaces. A separate retraining experiment added 96 synthetic packaging scenes with different shades, tape, seams and labels. It reduced exact count matches on the previous parcel frames from 11/20 to 8/20, so the demo retains the original weights. Reproduce the experiment with `node tests/belts/train.cjs /tmp/belt-frames /tmp/experimental.cjs`. No external review footage is used for fitting.
+
+Run `node tests/belts/external.cjs samples/Independent` with these local files.
+
+- top.mp4 and held.mp4 correspond to file-000.mp4 and file-003.mp4 in [puheliang's parcel sorting dataset](https://huggingface.co/datasets/puheliang/dual_arm_collaborative_express_parcel_sorting_20260525_all_merged/tree/f60bfb6f888988a319c54c65a9adf1b19ef2bfb1/videos/observation.images.top/chunk-000).
+- cartons.mp4 is the original [carton conveyor clip](https://github.com/daniyar-s/Conveyor_Belt_Cardboard). No review media is committed.
+- Optional preview.mp4 is a muted 25-second excerpt of held.mp4 in the same folder. The offline demo builder includes it when present.
+
+The final eight samples start 210 seconds into held.mp4, separate from the development frames but from the same setup. One-to-one matching at IoU ≥ 0.5 found 17 matches among 22 predictions for 34 manually marked items, compared with zero predictions in 0.5.0. Two of eight frames had an exact count. On the carton development clip only 3 of 14 cartons matched. On the original 174 negative samples, frames with false positives increased from 31 to 38. These results are exploratory.

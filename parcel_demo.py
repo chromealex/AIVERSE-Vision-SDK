@@ -8,6 +8,9 @@ def build(folder,fanuc):
     for camera in ['SLAM','SICK','Fanuc','SLAM-2','Fanuc-2']:
         path=fanuc if camera=='Fanuc' else (folder/'Extra' if camera.endswith('-2') else folder)/(camera+'.webm')
         media[camera]='data:video/'+path.suffix[1:]+';base64,'+base64.b64encode(path.read_bytes()).decode()
+    preview=folder/'Independent'/'preview.mp4'
+    if preview.exists():
+        media['Printed']='data:video/mp4;base64,'+base64.b64encode(preview.read_bytes()).decode()
     script=read('parcels.js')+'\n'+read('parcel-panel.js').replace('/*parcelMedia*/{}',json.dumps(media))
     return '<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AIVERSE · Посылки на конвейере</title><body style="background:#07101b">'+read('parcel-panel.html')+'<script>'+script+'</script></body></html>'
 if __name__=='__main__':

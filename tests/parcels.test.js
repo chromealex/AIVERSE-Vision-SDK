@@ -27,3 +27,19 @@ test('Portrait and landscape sampling preserve orientation',()=>{
  assert.deepEqual(beltRaster(854,480),[360,202]);
  assert.deepEqual(beltRaster(1920,1080),[360,202]);
 });
+test('A pale blue printed sleeve surrounded by paper produces one box',()=>{
+ const pixels=frame([],0);
+ for(let y=72;y<99;y++)for(let x=115;x<155;x++){
+  const color=x>=125&&x<145&&y>=75&&y<96?[186,224,247,255]:[246,246,244,255];
+  pixels.set(color,(y*360+x)*4);
+ }
+ const boxes=beltParcels(pixels,360,202);
+ assert.equal(boxes.filter(b=>b.x<=135&&b.x+b.w>135&&b.y<=86&&b.y+b.h>86).length,1);
+});
+test('Broad cardboard faces survive the small parcel size filter',()=>{
+ const pixels=frame([]);
+ for(let y=60;y<157;y++)for(let x=150;x<269;x++)
+  pixels.set([168,155,146,255],(y*360+x)*4);
+ const boxes=beltParcels(pixels,360,202);
+ assert.ok(boxes.some(b=>b.w>=108&&b.h>=88));
+});

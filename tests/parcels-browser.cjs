@@ -7,7 +7,9 @@ const path=require('node:path'),{pathToFileURL}=require('node:url');
   const p=await b.newPage({viewport:{width:1080,height:950}});
   const errors=[];p.on('pageerror',e=>errors.push(e.message));
   await p.goto(pathToFileURL(path.join(dir,'Parcel-Demo.html')).href);
-  for(const [name,time] of [['SLAM',2.5],['SICK',5],['Fanuc',5],['SLAM-2',2],['Fanuc-2',2]]){
+  const examples=[['SLAM',2.5],['SICK',5],['Fanuc',5],['SLAM-2',2],['Fanuc-2',2]];
+  if(await p.locator('#beltCamera option[value="Printed"]').count())examples.push(['Printed',12.5]);
+  for(const [name,time] of examples){
    await p.selectOption('#beltCamera',name);
    await p.waitForFunction(()=>!document.querySelector('#beltPlay').disabled);
    await p.click('#beltPlay');

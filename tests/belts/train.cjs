@@ -26,6 +26,10 @@ for(let i=0;i<72;i++){
  }
  add(rgb,w,h,[rect],.05);
 }
+// The expanded experiment is opt-in. Keep the production model reproducible.
+if(process.argv[3]){
+ require('./packaging.cjs')(add,random);
+}
 const N=target.length,order=Array.from(target.keys()),scores=new Float32Array(N),res=new Float32Array(N),trees=[];
 const columns=Array.from({length:54},(_,k)=>Uint8Array.from(samples,f=>f[k]));
 for(let round=0;round<96;round++){
@@ -62,6 +66,6 @@ for(let round=0;round<96;round++){
  }
  grow(order,6);trees.push(tree);
 }
-const file=path.join(__dirname,'../../warehouse/parcels.js');
-fs.writeFileSync(file,fs.readFileSync(file,'utf8').replace(/const parcelTrees=.*;/,'const parcelTrees='+JSON.stringify(trees)+';'));
+const file=process.argv[3]||path.join(__dirname,'../../warehouse/parcels.js');
+fs.writeFileSync(file,fs.readFileSync(path.join(__dirname,'../../warehouse/parcels.js'),'utf8').replace(/const parcelTrees=.*;/,'const parcelTrees='+JSON.stringify(trees)+';'));
 console.log('Parcel samples',N,'model bytes',JSON.stringify(trees).length);

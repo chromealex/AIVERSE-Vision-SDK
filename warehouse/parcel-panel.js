@@ -8,6 +8,7 @@ const clips=/*parcelMedia*/{};
 const files={SLAM:'SLAM_machine_in_BRS2_Amazon_fulfilment_centre_in_Swindon_01',SICK:'SICK_measuring_gate_at_BRS2_Amazon_fulfilment_centre_in_Swindon',Fanuc:'Fanuc_robot_sorting_in_BRS2_Amazon_fulfilment_centre_in_Swindon'};
 files['SLAM-2']=files.SLAM.replace('_01','_02');
 files['Fanuc-2']=files.Fanuc+'_02';
+if(clips.Printed)camera.add(new Option('Светлые пачки · вид сверху','Printed'),camera.querySelector('option[value="contrast"]'));
 if(!Object.keys(clips).length){
   camera.replaceChildren(new Option('Открыть файл',''),new Option('Тест контраста','contrast'));
 }
@@ -69,7 +70,8 @@ function load(file){
   local=file?URL.createObjectURL(file):null;
   const contrast=camera.value==='contrast';
   el('Contrast').hidden=!contrast;el('Playback').hidden=contrast;
-  el('Credit').hidden=!!local||!clips[camera.value];
+  el('Credit').hidden=!!local||!clips[camera.value]||camera.value==='Printed';
+  el('PrintedCredit').hidden=camera.value!=='Printed';
   el('Source').href='https://commons.wikimedia.org/wiki/File:'+files[camera.value]+'.webm';
   const src=local||clips[camera.value];
   if(src){video.src=src;message.textContent='Загрузка…'}
