@@ -78,27 +78,90 @@ function fitCarton(rgb,W,H,b,c,owner,id){
   const lid=[[left,top+rise],[right-d,top+rise+skew],[right,top+skew],[left+d,top]];
   return lid.flatMap(([i,j])=>[[x+i,y+j],[x+i,y+j+height]]);
 }
+// Display state only. The detector, ownership raster and pass counter keep
+// their original bounds. Never paint an object absent from the current frame.
+function parcelOverlay(){
+  const history=new Map();
+  let last=-1;
+  function reset(){history.clear();last=-1}
+  function frame(items,ms,W,states,colors,ox=0){
+    if(ms<last)reset();
+    const first=last<0;last=ms;
+    for(const [id,p] of history)if(ms-p.ms>450)history.delete(id);
+    return items.map(raw=>{
+      const b={...raw},id=b.id;
+      let p=history.get(id);
+      const x=b.x+b.w/2,y=b.y+b.h/2;
+      if(!p)history.set(id,p={since:first?ms-120:ms,zone:Math.min(2,Math.max(0,Math.floor(3*(x-ox)/W))),hits:0});
+      const a=p.box;
+      if(a&&ms-p.ms<180){
+        const dx=x-a.x-a.w/2,dy=y-a.y-a.h/2;
+        const motion=Math.hypot(dx,dy)/Math.max(1,Math.min(a.w,a.h));
+        const shape=Math.max(Math.abs(b.w/a.w-1),Math.abs(b.h/a.h-1));
+        const still=motion<.045&&shape<.13;
+        const gain=still?0:Math.min(1,Math.max(.25,motion*5));
+        const size=still?0:Math.max(.22,Math.min(1,shape*1.6));
+        b.w=a.w+(b.w-a.w)*size;b.h=a.h+(b.h-a.h)*size;
+        b.x=a.x+(a.w-b.w)/2+dx*gain;b.y=a.y+(a.h-b.h)/2+dy*gain;
+        if(still&&b.contour&&a.contour)b.contour=a.contour;
+        if(ms!==p.ms)p.hits=b.faces?Math.min(3,p.hits+1):Math.max(0,p.hits-1);
+        if(a.faces&&(p.hits||still&&b.contour)&&motion<.25&&shape<.3){
+          b.faces=a.faces.map((v,i)=>v.map((q,j)=>{
+            const moved=q+(j?dy:dx)*gain;
+            return still||!b.faces?moved:moved+.25*(b.faces[i][j]-moved);
+          }));
+        }else if(p.hits<3)b.faces=null;
+      }else{
+        p.hits=b.faces?1:0;b.faces=null;
+      }
+      const u=3*(b.x+b.w/2-ox)/W;
+      if(u<p.zone-.07||u>p.zone+1.07)p.zone=Math.min(2,Math.max(0,Math.floor(u)));
+      b.color=colors[p.zone];b.text=states[p.zone];
+      p.ms=ms;p.box=b;
+      return {...b,display:p,opacity:Math.min(1,.15+(ms-p.since)/110)};
+    });
+  }
+  return {frame,reset};
+}
 function placeParcelLabels(items,W,H){
   const gap=12,height=46;
   const placed=[];
-  for(const item of [...items].sort((a,b)=>a.cx-b.cx)){
+  // Reserve existing slots before allocating space to newcomers. Slots
+  // live at the edge of the picture so moving parcels need only move the dot.
+  const pending=[];
+  function fits(x,y,width){
+    return !placed.some(l=>x<l.x+l.width+gap&&x+width+gap>l.x&&Math.abs(l.y-y)<height+gap);
+  }
+  for(const item of items){
+    const slot=item.display?.slot;
+    if(slot&&slot.width===item.width&&fits(slot.x,slot.y,item.width))placed.push({...slot,item});
+    else pending.push(item);
+  }
+  for(const item of pending.sort((a,b)=>a.cx-b.cx)){
     let best=null,score=Infinity;
     for(const below of [false,true]){
       for(let row=0;row<Math.ceil(H/(height+gap));row++){
-        const y=below?item.y+item.h+62+row*58:item.y-108-row*58;
+        const y=item.display?(below?H-108-row*58:20+row*58):
+          below?item.y+item.h+62+row*58:item.y-108-row*58;
         if(y<10||y+height>H-10)continue;
         const aim=item.cx-item.width/2;
         const options=[aim,...placed.flatMap(l=>[l.x-gap-item.width,l.x+l.width+gap])];
         for(const target of options){
           const x=Math.max(10,Math.min(W-item.width-10,target));
-          if(placed.some(l=>x<l.x+l.width+gap&&x+item.width+gap>l.x&&Math.abs(l.y-y)<height+gap))continue;
+          if(!fits(x,y,item.width))continue;
           const overlaps=items.some(b=>x<b.x+b.w+4&&x+item.width+4>b.x&&y<b.y+b.h+4&&y+height+4>b.y);
           const cost=Math.abs(x-aim)+row*78+Number(below)*45+Number(overlaps)*2000;
           if(cost<score){score=cost;best={x,y,width:item.width,below,item}}
         }
       }
     }
-    if(best)placed.push(best);
+    if(best){
+      if(item.display){
+        const {x,y,width,below}=best;
+        item.display.slot={x,y,width,below};
+      }
+      placed.push(best);
+    }
   }
   return placed;
 }
@@ -164,6 +227,8 @@ function drawParcelCallouts(ctx,items,labelsOn=true){
     b.badge=b.id?'№'+String(b.id).padStart(2,'0'):'';
     ctx.font='700 18px system-ui';b.bw=b.badge?Math.ceil(ctx.measureText(b.badge).width)+20:0;
     ctx.font='600 18px system-ui';b.width=Math.ceil(ctx.measureText(b.text).width)+b.bw+(b.done?56:30);
+    if(b.display)b.width=Math.max(b.width,b.display.width||0,Math.ceil(ctx.measureText('По центру').width)+b.bw+56);
+    if(b.display)b.display.width=b.width;
     const v=b.faces;
     if(b.contour&&(!v||b.segment)){
       ctx.fillStyle=color+'20';ctx.fill(b.contour,'evenodd');
@@ -189,6 +254,7 @@ function drawParcelCallouts(ctx,items,labelsOn=true){
   if(!labelsOn){ctx.restore();return}
   const labels=placeParcelLabels(items,W,H);
   for(const {x,y,width,below,item:b} of labels){
+    ctx.globalAlpha=b.opacity??1;
     const [ax,ay]=below?b.bottom:b.top;
     const px=Math.max(x+18,Math.min(x+width-18,ax)),py=below?y:y+46;
     path([[ax,ay],[ax,ay+(below?17:-17)],[px,py+(below?-13:13)],[px,py]]);
@@ -196,6 +262,7 @@ function drawParcelCallouts(ctx,items,labelsOn=true){
     ctx.beginPath();ctx.arc(ax,ay,4.6,0,Math.PI*2);ctx.fillStyle=b.color;ctx.fill();stroke('#071a28',2);
   }
   for(const {x,y,width,item:b} of labels){
+    ctx.globalAlpha=b.opacity??1;
     ctx.save();ctx.shadowColor='#02091288';ctx.shadowBlur=10;ctx.shadowOffsetY=3;
     ctx.beginPath();ctx.roundRect(x,y,width,46,12);ctx.fillStyle='#071827fa';ctx.fill();ctx.restore();
     stroke(b.color+'a0',1.4);
@@ -209,4 +276,4 @@ function drawParcelCallouts(ctx,items,labelsOn=true){
   }
   ctx.restore();
 }
-if(typeof module!=='undefined')module.exports={cartonFaces,placeParcelLabels};
+if(typeof module!=='undefined')module.exports={cartonFaces,placeParcelLabels,parcelOverlay};

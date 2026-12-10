@@ -73,6 +73,12 @@ For local playback, pausing and tracing tests, download a clip from Wikimedia Co
 
 For forecast evaluation, import either `warehouse.csv` or `warehouse_staffed.csv` from the Simulation SDK examples. The history table compares the mean absolute error of completed two-minute forecasts against using the latest available count. Video playback and forecast evaluation use independent inputs.
 
+## Stable parcel callouts during playback
+
+The Studio panel and the sorting-video exporter now reserve a screen position for each visible parcel number. A short dead band reduces flicker in stationary bounds, side labels and projected lids. Large movements update immediately. Rendering does not change the detector output, masks used for scoring or line-crossing counts. A missing detection is never drawn from history. After a gap of more than 450 ms or a seek, the same parcel may receive a new number. Two lines can cross, and frame-local recognition errors remain visible.
+
+The ten-second exports used file-001.mp4 from 35 s, top.mp4 from 35 s and held.mp4 from 109 s at 30 fps. The last two inputs were converted with FFmpeg using the same ten-second recipe below, adding `-vf fps=30`. These are three recordings from the same sorting setup. On successive frames sharing a number, the label origin stayed fixed in 670, 1,029 and 837 comparisons respectively. This metric excludes new, missing and renumbered detections. It does not measure contour accuracy. Run `node tests/belts/sorting-video.cjs input.mp4 output.mp4` after generating the sidecar to print the number of comparable pairs and changed positions.
+
 ## Sorting equipment rejection in the offline preprocessor
 
 The default offline detector now checks already accepted boxes against 19 robot and 20 parcel feature examples. It pools nine samples inside each box from the existing fine feature map. Rejection requires cosine similarity of at least 0.75 to equipment and a margin of at least 0.17 over parcels. This is a per-frame appearance check without manually configured camera regions. The compact Studio panel still needs a newly generated video sidecar to use the result. Pass `--no-equipment` to audit_dual.py or video.py to replay the previous version. The older ablation switches also bypass this filter.

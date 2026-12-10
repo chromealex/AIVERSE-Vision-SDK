@@ -16,10 +16,11 @@ async function render(input,output){
   const page=await browser.newPage();
   page.setDefaultTimeout(15000);
   await page.setContent('<video muted preload="auto"></video><canvas width="960" height="720"></canvas>');
-  for(const name of ['dense-count','cluster-weights','cluster-boxes','mask-weights','parcel-masks','parcel-callouts']){
+  for(const name of ['dense-count','cluster-weights','cluster-boxes','mask-weights','parcel-masks','parcel-numbers','parcel-callouts']){
    await page.addScriptTag({path:path.join(__dirname,'../../warehouse',name+'.js')});
   }
   await page.evaluate(async src=>{
+   window.belt=parcelNumbers();window.overlay=parcelOverlay();
    const v=document.querySelector('video');
    await new Promise((ok,fail)=>{v.onloadeddata=ok;v.onerror=()=>fail(Error('Video decode failed'));v.src=src});
    if(v.videoWidth!==640||v.videoHeight!==480||Math.abs(v.duration-10)>.01)throw Error('Expected the 640x480 sorting excerpt');
@@ -28,6 +29,7 @@ async function render(input,output){
    '-an','-c:v','libx264','-preset','fast','-crf','17','-pix_fmt','yuv420p','-movflags','+faststart',output],
    {stdio:['pipe','ignore','inherit']});
   const done=once(encoder,'close');
+  const measurements=[];
   for(const [index,boxes] of side.frames.entries()){
    const jpg=await page.evaluate(async({index,boxes})=>{
     const v=document.querySelector('video'),canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d');
@@ -39,25 +41,36 @@ async function render(input,output){
     const small=document.createElement('canvas');small.width=small.height=304;
     const c=small.getContext('2d');c.drawImage(v,0,0,304,304);
     const pixels=c.getImageData(0,0,304,304).data;
-    const raw=boxes.map(([x,y,w,h])=>({x,y,w,h})).sort((a,b)=>a.x+a.w/2-b.x-b.w/2);
+    const ms=Math.round(index*1000/30);
+    const raw=belt.frame(boxes.map(([x,y,w,h])=>({x,y,w,h})).sort((a,b)=>a.x+a.w/2-b.x-b.w/2),ms,true,152);
     const owner=parcelMasks(pixels,304,304,raw),sx=960/304,sy=720/304;
     const screen=raw.map(b=>({x:b.x*sx,y:b.y*sy,w:b.w*sx,h:b.h*sy}));
     const contours=parcelContours(owner,304,304,screen,0,0,sx,sy);
-    drawParcelCallouts(ctx,screen.map((b,j)=>{
-     const zone=Math.min(2,Math.floor((b.x+b.w/2)/320));
-     return {...b,id:j+1,segment:true,volume:true,contour:contours[j],
-      faces:cartonFaces(pixels,304,304,raw[j],4,owner,j+1)?.map(([x,y])=>[x*sx,y*sy]),
-      color:['#82caff','#ffd36b','#56efd0'][zone],text:['Слева','По центру','Справа'][zone]};
-    }));
+    const items=screen.map((b,j)=>({...b,id:raw[j].id,segment:true,volume:true,contour:contours[j],
+      faces:cartonFaces(pixels,304,304,raw[j],4,owner,j+1)?.map(([x,y])=>[x*sx,y*sy])}));
+    const stable=overlay.frame(items,ms,960,['Слева','По центру','Справа'],['#82caff','#ffd36b','#56efd0']);
+    drawParcelCallouts(ctx,stable);
     ctx.fillStyle='#061728ed';ctx.fillRect(0,676,960,44);
     ctx.font='600 17px system-ui';ctx.fillStyle='#77e8d2';ctx.fillText('VISION SDK    /    СОРТИРОВКА',22,704);
-    ctx.fillStyle='#eff6ff';ctx.fillText('В кадре  '+boxes.length+'     ·     Номера внутри кадра',570,704);
-    return canvas.toDataURL('image/jpeg',.95).split(',')[1];
+    ctx.fillStyle='#eff6ff';ctx.fillText('В кадре  '+boxes.length+'     ·     Номера посылок',570,704);
+    const layout=stable.map(({id,x,y,w,h,display})=>[id,x+w/2,y+h/2,display.slot?.x,display.slot?.y]);
+    return [canvas.toDataURL('image/jpeg',.95).split(',')[1],layout];
    },{index,boxes});
-   if(!encoder.stdin.write(Buffer.from(jpg,'base64')))await once(encoder.stdin,'drain');
+   measurements.push(jpg[1]);
+   if(!encoder.stdin.write(Buffer.from(jpg[0],'base64')))await once(encoder.stdin,'drain');
   }
   encoder.stdin.end();
   assert.equal((await done)[0],0);
+  let pairs=0,jumps=0;
+  measurements.forEach((row,i)=>{
+   for(const [id,,,x,y] of row){
+    const prev=measurements[i-1]?.find(p=>p[0]===id);
+    if(!prev)continue;
+    pairs++;
+    if(x!==prev[3]||y!==prev[4])jumps++;
+   }
+  });
+  console.log({pairs,jumps});
  }finally{
   if(encoder&&encoder.exitCode===null)encoder.kill();
   await browser.close();

@@ -47,3 +47,39 @@ test('The callout dot sits on the projected lid when its box is offset',()=>{
  draw(ctx,[{...item,volume:false}],false);
  assert.equal(dots.length,1);
 });
+const {parcelOverlay}=require('../warehouse/parcel-callouts.js');
+const display=(o,boxes,ms)=>o.frame(boxes,ms,960,['L','C','R'],['blue','gold','green']);
+const parcel=(id,x,y=200)=>({id,x,y,w:100,h:80,contour:{id,x}});
+function slots(items){
+  for(const b of items){b.cx=b.x+b.w/2;b.width=200}
+  return new Map(placeParcelLabels(items,960,720).map(l=>[l.item.id,[l.x,l.y]]));
+}
+test('Display anchors survive crowding, changed order and zone flicker without modifying input',()=>{
+  const o=parcelOverlay(),a=parcel(1,269),b=parcel(2,450);
+  const old=slots(display(o,[a,b],0));
+  const raw=parcel(1,272),row=display(o,[b,raw,parcel(3,255)],33);
+  const next=slots(row);
+  assert.deepEqual(next.get(1),old.get(1));assert.deepEqual(next.get(2),old.get(2));
+  assert.equal(row[1].text,'L');assert.equal(row[1].x,269);
+  assert.equal(row[1].contour,a.contour);assert.equal(raw.x,272);
+  assert.equal(display(o,[parcel(1,315)],66)[0].x,315);
+  assert.equal(display(o,[parcel(1,315)],99)[0].text,'C');
+});
+test('No ghost parcels, stale slots or motion trails after seek and reset',()=>{
+  const o=parcelOverlay();
+  slots(display(o,[parcel(4,240)],100));
+  assert.deepEqual(display(o,[],133),[]);
+  assert.ok(display(o,[parcel(4,240)],166)[0].display.slot);
+  assert.equal(display(o,[parcel(4,240)],50)[0].display.slot,undefined);
+  slots(display(o,[parcel(4,240)],60));
+  assert.equal(display(o,[parcel(4,240)],550)[0].display.slot,undefined);
+  slots(display(o,[parcel(4,240)],600));o.reset();
+  assert.equal(display(o,[parcel(4,242)],605)[0].x,242);
+});
+test('One-frame depth fits never flash and a missing fit does not drop a stable lid',()=>{
+  const o=parcelOverlay(),a=parcel(1,210),faces=Array.from({length:8},(_,i)=>[220+i,230+i]);
+  const fit=ms=>display(o,[{...a,faces}],ms)[0].faces;
+  assert.equal(fit(0),null);assert.equal(fit(0),null);assert.equal(fit(33),null);
+  assert.deepEqual(fit(66),faces);
+  assert.deepEqual(display(o,[a],99)[0].faces,faces);
+});

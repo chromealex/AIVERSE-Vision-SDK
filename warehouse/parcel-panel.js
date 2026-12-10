@@ -16,9 +16,9 @@ const states=['Слева','По центру','Справа'],colors=['#82caff'
 let local,callback,localFile,analysis,request=0;
 const offline=el('Offline');
 const active=()=>offline.checked&&!!analysis;
-const belt=parcelNumbers();
+const belt=parcelNumbers(),overlay=parcelOverlay();
 function resetNumbers(){
-  belt.reset();
+  belt.reset();overlay.reset();
   el('Passes').textContent='Прошло: 0';
   el('Numbers').textContent='Видимые номера —';
 }
@@ -105,9 +105,10 @@ function paint(mediaTime){
   ctx.fillStyle='#08121b';ctx.fillRect(0,0,screen.width,screen.height);
   ctx.drawImage(contrast?small:video,ox,oy,dw,dh);
   let numbered=boxes;
+  const ms=Math.round(video.currentTime*1000);
   if(!contrast&&!dense&&!video.seeking){
     const vertical=el('Axis').value==='x',ratio=+el('Line').value/100;
-    numbered=belt.frame(boxes,Math.round(video.currentTime*1000),vertical,ratio*(vertical?w:h));
+    numbered=belt.frame(boxes,ms,vertical,ratio*(vertical?w:h));
     el('Passes').textContent='Прошло: '+belt.total;
     el('Numbers').textContent='Видимые номера '+(numbered.map(b=>'№'+b.id+(b.done?' ✓':'')).join(' · ')||'—');
     if(el('Overlay').checked){
@@ -122,13 +123,16 @@ function paint(mediaTime){
   if(numbered.length){
     const masks=!contrast&&el('Masks').checked?parcelMasks(pixels,w,h,numbered):null;
     const contours=masks?parcelContours(masks,w,h,numbered,ox,oy,dw/w,dh/h):[];
-    drawParcelCallouts(ctx,numbered.map((box,i)=>{
+    const items=numbered.map((box,i)=>{
       const state=Math.min(2,Math.floor(3*(box.x+box.w/2)/w));
       const corners=!contrast&&(masks||el('Volume').checked)?cartonFaces(pixels,w,h,box,4,masks,i+1):null;
       const faces=corners?.map(([x,y])=>[ox+x*dw/w,oy+y*dh/h]);
       return {faces,segment:clusterMode()&&!!contours[i],volume:el('Volume').checked,contour:contours[i],id:box.id,done:box.done,text:states[state],color:colors[state],
         x:ox+box.x*dw/w,y:oy+box.y*dh/h,w:box.w*dw/w,h:box.h*dh/h};
-    }),el('Overlay').checked);
+    });
+    const visible=contrast||video.seeking?items:overlay.frame(items,ms,dw,states,colors,ox);
+    if(video.paused)for(const b of visible)b.opacity=1;
+    drawParcelCallouts(ctx,visible,el('Overlay').checked);
   }
   const cal=dense?calibrateParcels(records.values(),source,Math.round(video.currentTime*1000),count,currentBoxCount):null;
   el('Count').textContent=(dense?'Оценка: ':'В кадре: ')+count+
