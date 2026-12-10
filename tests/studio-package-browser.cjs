@@ -3,7 +3,7 @@ const {chromium}=require('playwright');
 const {execFileSync}=require('node:child_process');
 const path=require('node:path');
 const assert=require('node:assert/strict');
-const zip=path.resolve(process.argv[2]||'packages/Vision-SDK-0.7.0.zip');
+const zip=path.resolve(process.argv[2]||'packages/Vision-SDK-0.7.1.zip');
 const html=execFileSync('python3',['-c',[
   'import sys,zipfile',
   'z=zipfile.ZipFile(sys.argv[1])',
@@ -25,6 +25,23 @@ const html=execFileSync('python3',['-c',[
   const frame=page.frameLocator('iframe'),cam=frame.frameLocator('[title=cameras]'),wh=frame.frameLocator('[title=warehouse]');
   await cam.locator('#play').waitFor();
   await cam.locator('#play').click();
+  assert.equal(await frame.locator('nav details').evaluate(el=>el.open),false);
+  await frame.locator('nav #models').click();
+  const models=frame.frameLocator('[title=models]');
+  await models.getByText('YOLO11s',{exact:true}).waitFor();
+  assert.equal(await models.locator('article').count(),6);
+  console.log('model inventory visible');
+  await frame.locator('nav #media').click();
+  const media=frame.frameLocator('[title=media]');
+  await media.locator('#players video').first().waitFor();
+  if(process.argv[3]){
+   for(const input of await media.locator('input[type=file]').all())await input.setInputFiles(path.resolve(process.argv[3]));
+   await media.locator('#play:enabled').click();
+   await media.locator('#pause').click();
+   assert.equal(await media.locator('#players video').count(),2);
+   console.log('two local videos loaded and played');
+  }
+  await frame.locator('nav summary').click();
   for(const [name,id] of [['parcels','#parcelLab'],['datasets','#dsCategory'],['forecast','#lanes'],
       ['layout','#floor'],['warehouse','#showroom canvas'],['parcels','#parcelLab'],['cameras','#play']]){
    await frame.locator('nav #'+name).click();

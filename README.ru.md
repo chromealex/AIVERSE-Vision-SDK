@@ -5,16 +5,30 @@
 
 [en](README.md) · [ru](README.ru.md) · [de](README.de.md) · [fr](README.fr.md) · [es](README.es.md) · [pt-BR](README.pt-BR.md) · [ja](README.ja.md) · [ko](README.ko.md) · [zh-CN](README.zh-CN.md)
 
-# Vision SDK 0.7.0 · Preview
+# Vision SDK 0.7.1 · Preview
 
-Vision SDK помогает проверить поток посылок и загруженность склада. Откройте видео конвейера, чтобы увидеть контуры и номера посылок, подсчитать пересечения линии и сверить результат вручную. Сопоставьте две синхронные записи одной зоны по четырём точкам на полу.
+**В пакете · детектор посылок, отдельные маски и оценка количества**
 
-В Studio можно размечать фотографии по своим категориям, сохранить набор в JSON, начертить план склада по кадру и получить прогноз на две минуты по данным CSV. Для других типов объектов нужны готовые детекции JSON. При перекрытиях возможны пропуски.
+`cluster-weights.js` · `mask-weights.js` · `dense-count.js`
 
-[Vision-SDK-0.7.0.zip](https://github.com/chromealex/AIVERSE-Vision-SDK/releases/download/v0.7.0/Vision-SDK-0.7.0.zip)
+**Внешние модели** · YOLO11s · RTMO · DINOv2 Small
+
+Vision SDK — инструменты компьютерного зрения для анализа видео, сопоставления объектов с разных камер и подготовки данных. Сравнивайте записи, проверяйте FPS и пропущенные кадры, находите один объект в двух ракурсах.
+
+Импортируйте детекции любых категорий из JSON с отметками времени. Обводите объекты на фото, создавайте категории и экспортируйте разметку. Встроенный детектор распознаёт посылки. Для автомобилей в примере использована внешняя модель.
+
+[Vision-SDK-0.7.1.zip](https://github.com/chromealex/AIVERSE-Vision-SDK/releases/download/v0.7.1/Vision-SDK-0.7.1.zip)
 
 Распакуйте ZIP в папку пользователя StudioPlugins. В Plugin Manager нажмите Reload installed, затем Open Vision SDK. Нужен общий загрузчик aiverse-panel-1. Обучение выполняется отдельно. 3D-сцена демонстрационная и не строится из видео.
 
 macOS / Linux · `~/.aiverse/StudioPlugins/vision-sdk/panel.json`
 
 Windows · `%LOCALAPPDATA%/AIVERSE/StudioPlugins/vision-sdk/panel.json`
+
+![Vehicle detections](docs/examples/vehicles.jpg)
+
+![Parcel contours](docs/examples/parcels.jpg)
+
+[Motorway A40](https://commons.wikimedia.org/wiki/File:Motorway_A40_-_on_bridge_above_the_traffic.webm) · Kathinka Engels, Sounds of Changes · [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) · resized frames with vehicle detections and English labels.
+
+[SLAM machine](https://commons.wikimedia.org/wiki/File:SLAM_machine_in_BRS2_Amazon_fulfilment_centre_in_Swindon_01.webm) · Marc Auledas Noguera (Auledas) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) · resized frame with parcel annotations.

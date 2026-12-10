@@ -5,13 +5,29 @@
 
 [en](README.md) · [ru](README.ru.md) · [de](README.de.md) · [fr](README.fr.md) · [es](README.es.md) · [pt-BR](README.pt-BR.md) · [ja](README.ja.md) · [ko](README.ko.md) · [zh-CN](README.zh-CN.md)
 
-# AIVERSE Vision SDK · Warehouse and Media Desk
+# AIVERSE Vision SDK
 
-Open **warehouse.html** for the warehouse demo or **index.html** for the standalone Media Desk in desktop Chrome. The standalone preview requires no build, analytics service or account.
+**Included · parcel detection, instance masks and dense counts**
+
+`cluster-weights.js` · `mask-weights.js` · `dense-count.js`
+
+**External models** · YOLO11s · RTMO · DINOv2 Small
+
+Vision SDK is a computer vision toolkit for video analysis, multi-camera matching and dataset annotation. Compare recordings, inspect frame rate and dropped frames, and match objects across two views.
+
+Import timestamped detections for any category as JSON. Draw outlines on photos, create classes and export annotations. The built-in detector covers parcels. The traffic example uses an external model.
+
+![Vehicle detections](docs/examples/vehicles.jpg)
+
+![Parcel contours](docs/examples/parcels.jpg)
+
+[Motorway A40](https://commons.wikimedia.org/wiki/File:Motorway_A40_-_on_bridge_above_the_traffic.webm) · Kathinka Engels, Sounds of Changes · [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) · resized frames with vehicle detections and English labels.
+
+[SLAM machine](https://commons.wikimedia.org/wiki/File:SLAM_machine_in_BRS2_Amazon_fulfilment_centre_in_Swindon_01.webm) · Marc Auledas Noguera (Auledas) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) · resized frame with parcel annotations.
 
 ## Independent Studio panel · preview
 
-[Download Vision SDK 0.7.0](https://github.com/chromealex/AIVERSE-Vision-SDK/releases/download/v0.7.0/Vision-SDK-0.7.0.zip). Extract the ZIP into the StudioPlugins user directory. Open Plugin Manager, click Reload installed, then Open Vision SDK. Requires the generic aiverse-panel-1 loader. Training is separate. The 3D demo is independent of the video. Older Studio builds without the panel loader cannot open this package. The UI is in Russian. WebGL and gzip support are required. The first 3D load can take more than 30 seconds.
+[Download Vision SDK 0.7.1](https://github.com/chromealex/AIVERSE-Vision-SDK/releases/download/v0.7.1/Vision-SDK-0.7.1.zip). Extract the ZIP into the StudioPlugins user directory. Open Plugin Manager, click Reload installed, then Open Vision SDK. Requires the generic aiverse-panel-1 loader. Training is separate. The 3D demo is independent of the video. Older Studio builds without the panel loader cannot open this package. The UI is in Russian. WebGL and gzip support are required. The first 3D load can take more than 30 seconds.
 
 - macOS and Linux · `~/.aiverse/StudioPlugins/vision-sdk/panel.json`
 - Windows · `%LOCALAPPDATA%/AIVERSE/StudioPlugins/vision-sdk/panel.json`
@@ -20,14 +36,15 @@ Keep `panel.html` beside the manifest. Verify the SHA-256 from the release befor
 
 | Task | Input and result |
 | --- | --- |
+| Video and metrics | Open two local videos, synchronize playback and inspect frame rate, drift, buffer and dropped frames. |
 | Camera comparison | Align two synchronized recordings with four shared floor points. Review shared session numbers and uncertain matches. Other categories require JSON detections. |
-| Parcels | Inspect contours, temporary IDs and line crossings in a local video. Check counts manually or load a precomputed analysis. Occlusion and skipped frames can lose events. |
+| Example · Parcels | Inspect contours, temporary IDs and line crossings in a local video. Check counts manually or load a precomputed analysis. Occlusion and skipped frames can lose events. |
 | Datasets | Outline objects in photos, create classes and export annotations as JSON. Model training runs separately. |
-| Aisle occupancy | Compare a two-minute forecast against recorded counts for four aisles from a CSV. |
-| Warehouse layout | Trace shelves and aisles on a paused overhead frame. Heights are illustrative. |
-| 3D warehouse | Inspect a sample warehouse with selectable cameras, lighting and roof. The 3D scene is independent of the video. |
+| Example · Aisle occupancy | Compare a two-minute forecast against recorded counts for four aisles from a CSV. |
+| Example · Warehouse layout | Trace shelves and aisles on a paused overhead frame. Heights are illustrative. |
+| Example · 3D warehouse | Inspect a sample warehouse with selectable cameras, lighting and roof. The 3D scene is independent of the video. |
 
-Build from this checkout with `python3 -B scripts/studio_package.py`. The two committed HTML pages and the logo are the inputs. No Studio checkout is required. Run `node tests/studio-package-browser.cjs packages/Vision-SDK-0.7.0.zip path/to/conveyor.mp4` with Playwright and Chrome for a smoke test.
+Build from this checkout with `python3 -B scripts/studio_package.py`. The media desk, camera and example pages, and the logo are the inputs. No Studio checkout is required. Run `node tests/studio-package-browser.cjs packages/Vision-SDK-0.7.1.zip path/to/conveyor.mp4` with Playwright and Chrome for a smoke test.
 
 ## Multi-camera observations
 

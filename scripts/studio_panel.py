@@ -51,6 +51,8 @@ SHELL = """<!doctype html><meta charset="utf-8"><title>Vision SDK</title>
 nav{display:flex;flex-direction:column;gap:6px;padding:12px 9px;border-right:1px solid #303a47}
 header{display:flex;align-items:center;gap:9px;padding:5px 8px 17px;font-size:16px;font-weight:650}
 header svg{width:26px;height:26px}button{font:inherit;background:transparent;border:0;border-radius:6px;text-align:left;color:#b7c6db;cursor:pointer;padding:11px 10px}
+summary{cursor:pointer;color:#afbdd2;padding:12px 9px}details{border-top:1px solid #344050;margin-top:8px}details button{display:block;width:100%}
+@media(max-width:850px){details{margin:0;border:0}details[open]{display:flex}details[open] button{width:auto;display:inline-block}}
 button:hover{background:#1b2737}button[aria-pressed=true]{color:white;background:#225985}
 main{display:grid;grid-template-rows:auto minmax(0,1fr);min-height:0}section{padding:12px 18px;background:#1a222f}p{font-size:13px;margin:6px 0 0;color:#b6c8dc;line-height:1.55;max-width:96ch}iframe{border:0;width:100%;height:100%;display:block}iframe[hidden],#status[hidden]{display:none}
 @media(max-width:850px){body{grid-template-columns:100%;grid-template-rows:auto minmax(0,1fr)}nav{flex-direction:row;overflow-x:auto;white-space:nowrap;padding:5px}header{padding:4px}section{padding:8px 12px;max-height:105px;overflow:auto}}
@@ -58,7 +60,48 @@ main{display:grid;grid-template-rows:auto minmax(0,1fr);min-height:0}section{pad
 <nav aria-label="Инструменты"><header>__LOGO__Vision SDK</header></nav>
 <main><section aria-live="polite"><strong></strong><p></p></section><div id="status" role="status">Vision SDK…</div></main>
 <script>
-const tools=[["cameras", "Сведение камер", "Загрузите две записи одной зоны. Отметьте четыре общие точки пола и настройте сдвиг времени. Сверяйте общие номера и проверяйте спорные совпадения. Для других категорий загрузите детекции JSON."], ["parcels", "Посылки", "Откройте видео конвейера и выберите линию подсчёта. Номера и контуры помогают проверить проходы. При перекрытиях возможны пропуски. Для покадрового просмотра подключите готовый анализ JSON."], ["datasets", "Датасеты", "Добавьте фотографии или папку, создайте категории и обведите объекты. Сохраните разметку в JSON. Дообучение модели выполняется отдельно."], ["forecast", "Загрузка проходов", "Импортируйте поминутные значения из CSV по четырём проходам. Сравните прогноз на две минуты с фактической загрузкой и оцените ошибку."], ["layout", "План склада", "Остановите видео на кадре с видом сверху. Нарисуйте стеллажи и проходы, затем проверьте схему в объёме. Высота условная."], ["warehouse", "Склад в 3D", "Осмотрите демонстрационный склад с разных ракурсов. Переключайте крышу и освещение. Сцена иллюстративная и не зависит от загруженного видео."]];
+const tools=[
+  [
+    "models",
+    "Модели",
+    "Состав установленного пакета и отдельные модели, использованные в примерах. Внешние веса не загружаются автоматически."
+  ],
+  [
+    "media",
+    "Видео и метрики",
+    "Загрузите одно или два локальных видео. Сравните записи, проверьте синхронизацию, частоту кадров, пропуски и буфер воспроизведения."
+  ],
+  [
+    "cameras",
+    "Сведение камер",
+    "Сопоставляйте объекты разных категорий на двух записях. Загрузите детекции JSON, укажите четыре общие точки и сдвиг времени. В демо показаны синтетические данные."
+  ],
+  [
+    "datasets",
+    "Датасеты",
+    "Добавьте фотографии или папку, создайте категории и обведите объекты. Сохраните разметку в JSON. Дообучение модели выполняется отдельно."
+  ],
+  [
+    "parcels",
+    "Посылки",
+    "Откройте видео конвейера и выберите линию подсчёта. Номера и контуры помогают проверить проходы. При перекрытиях возможны пропуски. Для покадрового просмотра подключите готовый анализ JSON."
+  ],
+  [
+    "forecast",
+    "Загрузка проходов",
+    "Импортируйте поминутные значения из CSV по четырём проходам. Сравните прогноз на две минуты с фактической загрузкой и оцените ошибку."
+  ],
+  [
+    "layout",
+    "План склада",
+    "Остановите видео на кадре с видом сверху. Нарисуйте стеллажи и проходы, затем проверьте схему в объёме. Высота условная."
+  ],
+  [
+    "warehouse",
+    "Склад в 3D",
+    "Осмотрите демонстрационный склад с разных ракурсов. Переключайте крышу и освещение. Сцена иллюстративная и не зависит от загруженного видео."
+  ]
+];
 function select(key){
  const [,title,hint]=tools.find(t=>t[0]===key);
  document.querySelector('strong').textContent=title;
@@ -66,13 +109,16 @@ function select(key){
  for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-pressed',String(b.id===key));
  current=key;show();
 }
+const examples=document.createElement('details');
+examples.innerHTML='<summary>Примеры</summary>';
 for(const [id,title] of tools){
- const b=document.createElement('button');b.textContent=title;b.id=id;b.onclick=()=>select(id);document.querySelector('nav').append(b);
+ const b=document.createElement('button');b.textContent=title;b.id=id;b.onclick=()=>select(id);( ['models','media','cameras','datasets'].includes(id)?document.querySelector('nav'):examples ).append(b);
 }
+document.querySelector('nav').append(examples);
 const assets=__ASSETS__,views=new Map();
 let current='cameras';
 function show(){
- const key=current==='cameras'?'cameras':'warehouse';
+ const key=['models','cameras','media'].includes(current)?current:'warehouse';
  for(const [id,frame] of views){
   frame.hidden=id!==key;
   frame.contentWindow.postMessage(frame.hidden?'pause':current,'*');
@@ -105,6 +151,19 @@ def build(root):
         pos = text.rindex('</html>')
         page = (text[:pos] + adapter + text[pos:]).encode()
         pages[key] = base64.b64encode(gzip.compress(page, mtime=0)).decode()
+    media = (root / 'index.html').read_text(encoding='utf-8')
+    media = media.replace('<link rel="stylesheet" href="style.css">',
+                          '<style>' + (root / 'style.css').read_text(encoding='utf-8') +
+                          'header,.camera,.record,form,main>p:first-of-type{display:none!important}</style>')
+    for js in ('media.js', 'desk.js'):
+        media = media.replace(f'<script defer src="{js}"></script>', '')
+        media = media.replace('</body>', '<script>' + (root / js).read_text(encoding='utf-8') + '</script></body>')
+    media = media.replace('</body>', """<script>
+addEventListener('message',e=>{if(e.source===parent&&e.data==='pause')pauseBoth()})
+</script></body>""")
+    pages['media'] = base64.b64encode(gzip.compress(media.encode(), mtime=0)).decode()
+    inventory = (root / 'studio' / 'models.html').read_bytes()
+    pages['models'] = base64.b64encode(gzip.compress(inventory, mtime=0)).decode()
     logo = (root / 'docs/brand/icon-on-dark.svg').read_text(encoding='utf-8')
     data = SHELL.replace('__LOGO__', logo).replace('__ASSETS__', json.dumps(pages, separators=(',', ':'))).encode()
     if len(data) > 1024**2:

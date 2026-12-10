@@ -1,0 +1,17 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><title>Vision SDK · Модели</title>
+<style>
+body{background:#0d141e;color:#ecf4ff;font:15px/1.5 system-ui;margin:0;padding:16px 24px 32px}
+main{max-width:980px}h2{font-size:14px;color:#67dfc4;letter-spacing:.04em;margin:15px 0 6px}
+article{border-bottom:1px solid #263749;padding:13px 0;display:grid;grid-template-columns:minmax(195px,31%) 1fr;gap:12px}
+p{margin:0;color:#b9cbdf}small{color:#8fa4bf;display:block;margin-top:3px}aside{margin-top:24px;color:#b9cbdf}
+@media(max-width:600px){article{display:block}p{margin-top:6px}}
+</style>
+<main><h2>В пакете · работает локально</h2>
+<article><b>Детектор посылок<small>cluster-weights.js</small></b><p>Находит отдельные посылки в плотных группах. Возвращает рамки объектов.</p></article>
+<article><b>Сегментация посылок<small>mask-weights.js</small></b><p>Строит отдельную маску внутри каждой найденной области. Соседние предметы могут сливаться.</p></article>
+<article><b>Оценка количества<small>dense-count.js</small></b><p>Оценивает число посылок по всему кадру. Этот режим не выдаёт индивидуальные номера.</p></article>
+<h2>Внешние модели · запускались отдельно</h2>
+<article><b>YOLO11s</b><p>Детекция транспорта на дорожных записях и поездов. Не определяет марку и цвет.</p></article>
+<article><b>RTMO</b><p>Оценка поз нескольких людей по видимым суставам без установления личности.</p></article>
+<article><b>DINOv2 Small</b><p>Извлечение признаков для отдельной обработки видео с посылками. Требуется дополнительный детектор.</p></article>
+<aside>Для других категорий загрузите результаты детекции в JSON через «Сведение камер». Создание категории в «Датасетах» сохраняет разметку. Обучение выполняется отдельно.</aside></main></html>
