@@ -17,7 +17,29 @@ def build():
     page = page.replace('<div id="demo">',read('warehouse/space.html')+'<div id="demo">')
     page=page.replace('<div id="demo">','<div id="demo"><details><summary>Parcel counter · Подсчёт посылок</summary>'+read('warehouse/parcel-panel.html')+'</details>')
     parcel='\n'.join(read('warehouse/'+name+'.js') for name in
-                     ['parcels','parcel-count','dense-count','count-calibration','parcel-numbers','parcel-callouts','parcel-panel'])
+                     ['parcels','cluster-weights','cluster-boxes','parcel-count','dense-count','count-calibration','parcel-numbers','parcel-callouts','parcel-panel'])
+    # Lossless signed varints leave room for the second model in Studio.
+    tree_line=next(line for line in parcel.splitlines() if line.startswith('const parcelTrees='))
+    packed=bytearray()
+    for tree in json.loads(tree_line.split('=',1)[1].rstrip(';')):
+        for value in [len(tree),*tree]:
+            n=2*value if value>=0 else -2*value-1
+            while n>=128:
+                packed.append(128+(n&127))
+                n>>=7
+            packed.append(n)
+    decoder='''const parcelTrees=(()=>{
+      const bytes=atob('%s'),trees=[];
+      let i=0;
+      function read(){
+        let n=0,s=0,b;
+        do{b=bytes.charCodeAt(i++);n|=(b&127)<<s;s+=7}while(b&128);
+        return (n>>>1)^-(n&1);
+      }
+      while(i<bytes.length)trees.push(Array.from({length:read()},read));
+      return trees;
+    })();'''%base64.b64encode(packed).decode()
+    parcel=parcel.replace(tree_line,decoder)
     # Keep the isolated Studio panel within its 1 MiB package limit.
     parcel=subprocess.check_output([str(root/'node_modules/.bin/esbuild'),'--minify','--charset=utf8',
                                     '--legal-comments=none'],input=parcel,cwd=root,text=True)

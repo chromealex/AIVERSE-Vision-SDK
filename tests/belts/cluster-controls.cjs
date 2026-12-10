@@ -1,0 +1,26 @@
+const {execFileSync}=require('node:child_process');
+const path=require('node:path'),fs=require('node:fs'),assert=require('node:assert/strict');
+const [root,mode,out]=process.argv.slice(2);
+assert.ok(['train','audit'].includes(mode));
+const size=304*304*3;
+const model=mode==='audit'?require('./cluster-model.cjs'):null;
+const reports=[];
+if(!model)fs.writeFileSync(out,'');
+for(const file of ['Heathrow.ogv','Krispy_Kreme.ogv','Conveyor.webm','Ramgoolam.webm']){
+  const frames=execFileSync('ffmpeg',['-v','error','-i',path.join(root,'Extra',file),
+    '-vf','fps='+(model?1:2)+',scale=304:304','-pix_fmt','rgb24','-f','rawvideo','-'],{maxBuffer:80000000});
+  assert.equal(frames.length%size,0);
+  if(!model){fs.appendFileSync(out,frames);continue}
+  const errors=[];
+  for(let i=0;i<frames.length/size;i++){
+    const boxes=model.beltParcels(frames.subarray(i*size,(i+1)*size),304,304,3);
+    if(boxes.length)errors.push({second:i+.5,boxes});
+  }
+  reports.push({file,frames:frames.length/size,errors});
+}
+if(model){
+  fs.writeFileSync(out,JSON.stringify(reports,null,2)+'\n');
+  console.table(reports.map(r=>({file:r.file,frames:r.frames,falseFrames:r.errors.length})));
+  assert.equal(reports.reduce((n,r)=>n+r.frames,0),174);
+  assert.ok(reports.every(r=>!r.errors.length));
+}

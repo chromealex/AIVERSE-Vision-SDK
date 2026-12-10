@@ -25,11 +25,12 @@ el('Line').oninput=el('Axis').onchange=el('Reset').onclick=newRun;
 const actual=el('Actual'),save=el('Save'),records=new Map();
 let source='',frame=null,localId=0;
 const denseMode=()=>el('Dense').checked&&camera.value!=='contrast';
+const clusterMode=()=>el('Cluster').checked&&camera.value!=='contrast';
 function summary(){
   let exact=0,error=0,under=0,over=0,lightError=0;
   let n=0,paired=0,baseError=0,calError=0;
   for(const row of records.values()){
-    if(row.dense!==denseMode())continue;
+    if(row.dense!==denseMode()||row.cluster!==clusterMode())continue;
     n++;
     const diff=row.automatic-row.actual;
     if(row.cal?.value!=null){
@@ -39,16 +40,16 @@ function summary(){
     under+=Number(diff<0);over+=Number(diff>0);
   }
   el('Export').disabled=!records.size;
-  el('Summary').textContent=n?'Совпадения '+exact+' из '+n+' · Занижено '+under+' · Завышено '+over+' · Средняя абсолютная ошибка '+(error/n).toFixed(2)+(denseMode()?'':' · С поправкой '+(lightError/n).toFixed(2)):'Поставьте видео на паузу и укажите число видимых посылок.';
+  el('Summary').textContent=n?'Совпадения '+exact+' из '+n+' · Занижено '+under+' · Завышено '+over+' · Средняя абсолютная ошибка '+(error/n).toFixed(2)+(denseMode()||clusterMode()?'':' · С поправкой '+(lightError/n).toFixed(2)):'Поставьте видео на паузу и укажите число видимых посылок.';
   if(paired)el('Summary').textContent+=' · На '+paired+' проверенных кадрах ошибка до и после калибровки '+(baseError/paired).toFixed(2)+' → '+(calError/paired).toFixed(2);
 }
 function review(count,adjusted=count,cal=null){
   const valid=count!==undefined&&source&&video.paused&&!video.seeking&&video.readyState>=2;
-  const ms=Math.round(video.currentTime*1000),key=source+'@'+ms+'@'+denseMode();
+  const ms=Math.round(video.currentTime*1000),key=source+'@'+ms+'@'+denseMode()+'@'+clusterMode();
   actual.disabled=!valid;
   if(!valid||frame?.key!==key)actual.value=valid?(records.get(key)?.actual??''):'';
-  frame=valid?{key,source,ms,automatic:count,adjusted,dense:denseMode(),cal}:null;
-  el('Estimate').textContent=denseMode()?(frame?(cal?.value!=null?'Сверок для поправки · '+cal.n:'Калибровка · '+(cal?.n??0)+' из 6 более ранних кадров'):'') : !frame?'На паузе появится вторая оценка с поправкой на освещение.':
+  frame=valid?{key,source,ms,automatic:count,adjusted,dense:denseMode(),cluster:clusterMode(),cal}:null;
+  el('Estimate').textContent=clusterMode()?'Рамки плотной укладки · проверьте границы соседних коробок.':denseMode()?(frame?(cal?.value!=null?'Сверок для поправки · '+cal.n:'Калибровка · '+(cal?.n??0)+' из 6 более ранних кадров'):'') : !frame?'На паузе появится вторая оценка с поправкой на освещение.':
     'По рамкам '+count+' · С поправкой на свет '+adjusted+(count===adjusted?'':' · Оценки расходятся, проверьте вручную.');
   save.textContent=frame&&records.has(key)?'Обновить':'Сверить';
   save.disabled=!frame||actual.value===''||!actual.validity.valid;
@@ -61,7 +62,7 @@ save.onclick=()=>{
 };
 el('Export').onclick=()=>{
   const rows=['source,time_ms,automatic,actual,difference,light_count,light_difference,mode,calibration_samples,calibrated,calibrated_difference,estimate_method'];
-  for(const r of records.values())rows.push([r.source,r.ms,r.automatic,r.actual,r.automatic-r.actual,r.dense?'':r.adjusted,r.dense?'':r.adjusted-r.actual,r.dense?'dense':'boxes',r.cal?.n??'',r.cal?.value??'',r.cal?.value==null?'':r.cal.value-r.actual,r.cal?.value==null?'':r.cal.method||'regression'].join(','));
+  for(const r of records.values())rows.push([r.source,r.ms,r.automatic,r.actual,r.automatic-r.actual,r.dense||r.cluster?'':r.adjusted,r.dense||r.cluster?'':r.adjusted-r.actual,r.dense?'dense':r.cluster?'cluster':'boxes',r.cal?.n??'',r.cal?.value??'',r.cal?.value==null?'':r.cal.value-r.actual,r.cal?.value==null?'':r.cal.method||'regression'].join(','));
   const a=document.createElement('a');
   a.href=URL.createObjectURL(new Blob([rows.join('\r\n')+'\r\n'],{type:'text/csv'}));
   a.download='parcel-counts.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);
@@ -85,7 +86,7 @@ function paint(){
   const contrast=camera.value==='contrast';
   if(!contrast&&video.readyState<2)return;
   const dense=denseMode();
-  const [w,h]=contrast?[360,202]:dense?[304,304]:beltRaster(video.videoWidth,video.videoHeight);
+  const [w,h]=contrast?[360,202]:dense||clusterMode()?[304,304]:beltRaster(video.videoWidth,video.videoHeight);
   if(small.width!==w||small.height!==h){small.width=w;small.height=h}
   if(contrast){
     const value=Number(el('Shade').value);
@@ -94,7 +95,7 @@ function paint(){
     el('Value').textContent=value+' / 255 · лента 90 / 255';
   }else sample.drawImage(video,0,0,w,h);
   const pixels=sample.getImageData(0,0,w,h).data;
-  const boxes=dense?[]:beltParcels(pixels,w,h);
+  const boxes=dense?[]:clusterMode()?clusterParcels(pixels,w,h):beltParcels(pixels,w,h);
   const count=dense?denseParcelCount(pixels,w,h):boxes.length;
   const ratio=contrast?w/h:video.videoWidth/video.videoHeight;
   const dw=Math.min(screen.width,screen.height*ratio),dh=dw/ratio;
@@ -129,7 +130,7 @@ function paint(){
   el('Count').textContent=(dense?'Оценка: ':'В кадре: ')+count+
     (cal?.value!=null?(cal.method==='boxes'?' · Резерв по рамкам: ':' · После калибровки: ')+cal.value:'');
   if(contrast)return;
-  review(count,!dense&&video.paused&&!video.seeking?parcelLightCount(pixels,w,h,4,count):count,cal);
+  review(count,!dense&&!clusterMode()&&video.paused&&!video.seeking?parcelLightCount(pixels,w,h,4,count):count,cal);
   seek.value=video.currentTime;el('Time').textContent=clock(video.currentTime)+' / '+clock(video.duration);
 }
 function tick(){paint();if(!video.paused)callback=video.requestVideoFrameCallback(tick)}
@@ -186,7 +187,10 @@ el('File').onchange=e=>{
   camera.value='';load(file);
 };
 play.onclick=()=>video.paused?video.play().catch(()=>{message.textContent='Воспроизведение недоступно'}):video.pause();
-el('Dense').onchange=()=>{modeUI();review();paint()};
+for(const id of ['Dense','Cluster'])el(id).onchange=()=>{
+  if(el(id).checked)el(id==='Dense'?'Cluster':'Dense').checked=false;
+  modeUI();review();paint();
+};
 el('Overlay').onchange=()=>{el('Volume').disabled=!el('Overlay').checked;paint()};
 el('Volume').onchange=paint;
 el('Speed').onchange=e=>video.playbackRate=Number(e.target.value);

@@ -73,7 +73,35 @@ For local playback, pausing and tracing tests, download a clip from Wikimedia Co
 
 For forecast evaluation, import either `warehouse.csv` or `warehouse_staffed.csv` from the Simulation SDK examples. The history table compares the mean absolute error of completed two-minute forecasts against using the latest available count. Video playback and forecast evaluation use independent inputs.
 
-## Conveyor demo (0.5.10)
+## Conveyor demo (0.5.11)
+
+Select **Плотная укладка · рамки** for experimental parcel boxes on crowded belts. The default belt detector remains unchanged. **Общая оценка** retains the separate aggregate estimate. Manual reviews and CSV exports distinguish all three modes. The cluster model processes a 304 × 304 raster and restores the source aspect ratio for display. It uses a frame texture check, a small quantized convolutional network trained on Package-Seg training polygons converted to boxes, and overlap suppression. A rejected frame can hide real parcels. Use manual review for counts.
+
+Results compare 0.5.10 default boxes to 0.5.11 cluster boxes at one-to-one IoU ≥ 0.5. The proximity subset uses the same three-pixel criterion as dense-test.cjs.
+
+| Test images | Labeled parcels | Matched before → after | Unmatched predictions before → after |
+|---|---:|---:|---:|
+| All 292 | 2,389 | 23 → 158 | 120 → 120 |
+| 245 close-packed | 2,164 | 21 → 136 | 107 → 90 |
+| 180 with eight or more | 1,806 | 20 → 102 | 91 → 61 |
+
+Recall is still only 6.6% overall. Unmatched predictions increased on 74 images and decreased on 72. At 1 fps the new mode produced zero boxes across 174 frames from four nonparcel videos. Training used those same videos at 2 fps, so this is a regression check on familiar scenes. Default boxes were identical across 413 frames including one remaining control error.
+
+Use the Package-Seg attribution and preparation steps below. With train and val RGB files and feature JSON in $D, test rasters in $P and the original video directory in $V, reproduce with Python 3.10, NumPy, SciPy, PyTorch 2.5.1, FFmpeg and Node. Only load a checkpoint you produced locally. The distributed JavaScript includes folded batch normalization and per-channel quantization. The panel runs offline.
+
+```sh
+node tests/belts/cluster-controls.cjs "$V" train "$D/neg.rgb"
+node tests/belts/dense-features.cjs "$D" neg
+python3 tests/belts/cluster-gate.py "$D" "$D"
+python3 tests/belts/cluster-train.py /path/to/package-seg.zip "$D" "$D"
+python3 tests/belts/cluster-export.py "$D/cluster.pt" warehouse/cluster-weights.js
+node tests/belts/cluster-controls.cjs "$V" audit "$D/controls.json"
+node tests/belts/package-seg.cjs "$P" warehouse/parcels.js "$D/standard.json"
+node tests/belts/package-seg.cjs "$P" tests/belts/cluster-model.cjs "$D/cluster.json"
+node tests/belts/cluster-check.cjs "$P/test.json" "$D/standard.json" "$D/cluster.json" "$D/comparison.json"
+```
+
+### Parcel material check (0.5.10)
 
 A second filter checks each candidate, its surrounding belt and the full frame. It keeps low-chroma, highly textured or near-flat scenes when material evidence is unreliable. The regularized logistic model uses color and contrast statistics from labeled belt crops, a printed-sleeve frame from held.mp4, Package-Seg training crops (including red/blue channel swaps) and nonparcel samples. The four negative videos also supplied hard negatives at 2 fps. The following 1 fps results are regression checks on familiar footage. The thresholds were selected during review, so these numbers do not estimate accuracy on unseen cameras.
 
