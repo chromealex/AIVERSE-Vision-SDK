@@ -1,22 +1,29 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {beltParcels}=require('../warehouse/parcels.js');
-function frame(rects){
- const pixels=new Uint8ClampedArray(540*304*4);
- for(const [x,y,w,h] of rects)for(let i=x;i<x+w;i++)for(let j=y;j<y+h;j++)pixels.set([215,170,135,255],4*(540*j+i));
+const {beltParcels,beltRaster}=require('../warehouse/parcels.js');
+function frame(rects,shade=20,w=360,h=202){
+ const pixels=new Uint8ClampedArray(w*h*4).fill(90);
+ for(const [x,y,a,b] of rects)for(let j=y;j<y+b;j++)pixels.fill(shade,(w*j+x)*4,(w*j+x+a)*4);
+ for(let i=3;i<pixels.length;i+=4)pixels[i]=255;
  return pixels;
 }
-test('Empty belts and out-of-zone packaging do not count',()=>{
- for(const profile of ['SLAM','SICK','Fanuc'])assert.deepEqual(beltParcels(frame([[100,12,100,60]]),profile),[]);
- assert.throws(()=>beltParcels(frame([]),'other'));
+test('Empty gray belt and indistinguishable packaging have no borders',()=>{
+ for(const data of [frame([]),frame([[75,47,45,21]],90)])assert.deepEqual(beltParcels(data,360,202),[]);
+ assert.throws(()=>beltParcels(new Uint8Array(10),360,202));
 });
-test('Separate packages have independent belt states',()=>{
- const img=frame([[180,222,31,16],[252,222,32,14],[320,222,30,14]]);
- const boxes=beltParcels(img,'SICK');
- assert.deepEqual(boxes.map(b=>b.state),[2,1,0]);
- assert.deepEqual(beltParcels(img,'SICK'),boxes);
+test('Dark packaging at different heights needs no camera profile',()=>{
+ for(const shade of [0,15,32])for(const y of [24,75,120]){
+  const boxes=beltParcels(frame([[80,y,50,24]],shade),360,202);
+  assert.equal(boxes.length,1);
+  const b=boxes[0];assert.ok(b.x<=105&&b.x+b.w>=105&&b.y<=y+12&&b.y+b.h>=y+12);
+ }
 });
-test('SICK slanted tray link is not a parcel',()=>{
- const img=frame(Array.from({length:24},(_,i)=>[222+i,216+Math.floor(i*.75),1,10]));
- assert.equal(beltParcels(img,'SICK').length,0);
+test('Separated cartons on the same gray belt count twice',()=>{
+ const pixels=frame([[50,75,44,18],[190,75,47,20]]);
+ assert.equal(beltParcels(pixels,360,202).length,2);
+});
+test('Portrait and landscape sampling preserve orientation',()=>{
+ assert.deepEqual(beltRaster(270,480),[170,304]);
+ assert.deepEqual(beltRaster(854,480),[360,202]);
+ assert.deepEqual(beltRaster(1920,1080),[360,202]);
 });

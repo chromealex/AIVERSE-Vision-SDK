@@ -7,7 +7,7 @@ const path=require('node:path'),{pathToFileURL}=require('node:url');
   const p=await b.newPage({viewport:{width:1080,height:950}});
   const errors=[];p.on('pageerror',e=>errors.push(e.message));
   await p.goto(pathToFileURL(path.join(dir,'Parcel-Demo.html')).href);
-  for(const [name,time] of [['SLAM',2.5],['SICK',5],['Fanuc',5]]){
+  for(const [name,time] of [['SLAM',2.5],['SICK',5],['Fanuc',5],['SLAM-2',2],['Fanuc-2',2]]){
    await p.selectOption('#beltCamera',name);
    await p.waitForFunction(()=>!document.querySelector('#beltPlay').disabled);
    await p.click('#beltPlay');
@@ -21,15 +21,20 @@ const path=require('node:path'),{pathToFileURL}=require('node:url');
    await screen.screenshot({path:path.join(dir,name+'-preview.png')});
    const before=await screen.evaluate(c=>c.toDataURL());
    await p.uncheck('#beltOverlay');
-   assert.ok(before!==await screen.evaluate(c=>c.toDataURL()));
+   if(!/ 0$/.test(await p.locator('#beltCount').innerText()))assert.ok(before!==await screen.evaluate(c=>c.toDataURL()));
    await p.check('#beltOverlay');
+  }
+  await p.selectOption('#beltCamera','contrast');
+  for(const [shade,expected] of [[15,1],[32,1],[90,0]]){
+   await p.locator('#beltShade').evaluate((e,v)=>{e.value=v;e.dispatchEvent(new Event('input'))},shade);
+   assert.equal(await p.locator('#beltCount').innerText(),'В кадре: '+expected);
   }
   await p.goto(pathToFileURL(path.resolve('warehouse.html')).href);
   await p.locator('#demo details summary').first().click();
-  for(const name of ['SLAM','SICK','Fanuc']){
-   await p.setInputFiles('#beltFile',path.join(dir,name+'.webm'));
+  for(const name of ['SLAM.webm','SICK.webm','Fanuc.webm','Extra/SLAM-2.webm','Extra/Fanuc-2.webm','Extra/Heathrow.mp4','Extra/Ramgoolam.webm','Extra/Krispy_Kreme.mp4','Extra/Conveyor.webm','Extra/Docks-1.webm','Extra/Docks-2.webm']){
+   await p.setInputFiles('#beltFile',path.join(dir,name));
    await p.waitForFunction(()=>!document.querySelector('#beltPlay').disabled);
-   assert.equal(await p.inputValue('#beltCamera'),name);
+   assert.equal(await p.inputValue('#beltCamera'),'');
    await p.click('#beltPlay');
    await p.waitForFunction(()=>document.querySelector('#beltVideo').currentTime>.4);
    console.log('Original',name,await p.locator('#beltCount').innerText());

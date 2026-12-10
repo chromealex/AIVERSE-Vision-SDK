@@ -73,19 +73,28 @@ For local playback, pausing and tracing tests, download a clip from Wikimedia Co
 
 For forecast evaluation, import either `warehouse.csv` or `warehouse_staffed.csv` from the Simulation SDK examples. The history table compares the mean absolute error of completed two-minute forecasts against using the latest available count. Video playback and forecast evaluation use independent inputs.
 
-## Conveyor demo (0.4.1)
+## Conveyor demo (0.5.0)
 
-Open **Parcel counter** in warehouse.html in current desktop Chrome. Select the matching BRS2 camera, then open a local clip. The names SLAM.webm, SICK.webm and Fanuc.webm select the corresponding profile automatically. Choose the profile before opening a file with a different name. The live overlay is computed from camera-specific belt regions and packaging colors on each displayed frame. Labels refer to the entry, work area and exit. They cannot establish a successful scan or a completed sort.
+Open **Parcel counter** in warehouse.html and load a local video. The sample selector in Parcel-Demo.html only switches clips. One offline model processes the entire image without a camera name, per-view coordinates or a preselected direction. Labels indicate the left, middle or right of the image. They do not establish progress through a sorting machine. The counter reports visible parcels in a single frame, independently of aisle forecasts.
 
-The counter reports visible parcels in the calibrated portion of the current frame. It does not accumulate unique items or supply the aisle occupancy forecast. Changing viewpoints, glare, overlapping mailers, red work lights and narrow parcels can cause incorrect counts. Use the three sources above with their original framing.
+The model scores packaging appearance and contrast with surrounding belt material. It groups adjacent positive samples into boxes. Small, touching, reflective and partly hidden packages remain difficult. The contrast example has one 50 × 24 rectangle on a gray background at 90/255. Levels 0, 15 and 32 produced one box, while 56 and 90 produced none. This is a synthetic illustration, not a threshold guaranteed on real dark mailers.
 
-For an offline demonstration with the three clips embedded, place the original samples in a directory under the short names above. Create a smaller Fanuc playback copy and build the local demo with the following commands.
+### Reproduce the demo and checks
+
+Use SLAM.webm, SICK.webm and Fanuc.webm from the sources above. Add the 480p Wikimedia versions of [SLAM-2](https://commons.wikimedia.org/wiki/File:SLAM_machine_in_BRS2_Amazon_fulfilment_centre_in_Swindon_02.webm) and [Fanuc-2](https://commons.wikimedia.org/wiki/File:Fanuc_robot_sorting_in_BRS2_Amazon_fulfilment_centre_in_Swindon_02.webm) under samples/Extra with those short names and .webm extensions. Both are by Marc Auledas Noguera under CC BY 4.0. Other test sources are listed in tests/belts/SOURCES.txt. Browser tests use local MP4 copies of the two OGV clips. FFmpeg checks use the originals.
 
 ```sh
 ffmpeg -i samples/Fanuc.webm -vf scale=960:540 -c:v libx264 -preset veryfast -crf 20 -an -movflags +faststart samples/Fanuc.mp4
+for n in Heathrow Krispy_Kreme; do
+  ffmpeg -i samples/Extra/$n.ogv -vf scale=720:-2,setsar=1 -c:v libx264 -crf 21 -preset veryfast -an -movflags faststart samples/Extra/$n.mp4
+done
 python3 parcel_demo.py samples samples/Fanuc.mp4
 node tests/parcels-browser.cjs samples
-node tests/check-belts.cjs samples
+python3 tests/belts/frames.py samples /tmp/belt-frames
+node tests/check-belts.cjs /tmp/belt-frames
+node tests/belts/scan.cjs samples/Extra
 ```
 
-The Chrome test exercises playback, seeking, toggling overlays and local imports. The FFmpeg comparison processes 3,079 original frames. Manual counts matched on 11 of 12 calibration frames and 7 of 12 additional frames from the same clips. Across these 24 frames, the mean absolute count error was 0.375 parcels. Matching counts do not verify box placement. The sample is too small to estimate production accuracy.
+The check uses four separate frames per clip at approximately 18%, 43%, 68% and 93%. Manual counts matched 11 of 20 parcel frames, with a mean absolute error of 0.55 parcels. Fourteen of 16 negative controls had no boxes. The two distant loading dock views have no reliable manual counts. The one-frame-per-second sweep processed 285 samples across the eight additional clips. False positives occurred in 7/57 Heathrow, 0/16 Ramgoolam, 23/93 Krispy Kreme and 1/8 animated conveyor samples. Counts alone do not measure box alignment.
+
+Training and review use different frames from the same clips. These numbers do not estimate accuracy on unseen cameras. For reproducibility, tests/belts/labels.json stores raster dimensions, a vertical crop offset and per-frame training rectangles in that crop. These annotations are never loaded during playback. To regenerate the embedded model, run `node tests/belts/train.cjs /tmp/belt-frames` followed by `python3 package.py`. The checked-in model is ready to use.
