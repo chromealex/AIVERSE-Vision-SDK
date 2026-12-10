@@ -61,16 +61,20 @@ def nested(pose, existing):
     return min(xs)-size/2 <= x <= max(xs)+size/2 and min(ys)-size/2 <= y <= max(ys)+size/2
 
 
-def expanded(im,base,fraction=.40,pool=None,mirror_check=False):
+def expanded(im,base,fraction=.40,pool=None,mirror_check=False,parallel_tiles=False):
     side=round(fraction*max(im.size))
     extra=[]
     retry=[]
     parts=list(candidate_tiles(im,side))
     # Keep tile order fixed so equal-confidence duplicates resolve identically.
-    prepared=pool.map(prepare,(part for _,_,part in parts)) if pool else (None for _ in parts)
-    for (x,y,part),tensor in zip(parts,prepared):
+    if parallel_tiles:
+        results=pool.map(estimate,(part for _,_,part in parts))
+    else:
+        prepared=pool.map(prepare,(part for _,_,part in parts)) if pool else (None for _ in parts)
+        results=(estimate(part,prepared=tensor) for (_,_,part),tensor in zip(parts,prepared))
+    for (x,y,part),predictions in zip(parts,results):
         pending=[]
-        for q in estimate(part,prepared=tensor):
+        for q in predictions:
             conf,p,_=q
             if conf<.4: continue
             if not any(j in p for j in (11,12)):continue
@@ -94,7 +98,7 @@ def expanded(im,base,fraction=.40,pool=None,mirror_check=False):
 def counts(poses,boxes):
     assigned=associate([{'box':b} for b in boxes],poses)
     return sum(bool(p) for p in assigned)
-def run(key,out,log,fraction=.40,verify_moderate=False,coreml=False,pool=None,steady=False,mirror_check=False):
+def run(key,out,log,fraction=.40,verify_moderate=False,coreml=False,pool=None,steady=False,mirror_check=False,parallel_tiles=False):
     w,h=(854,480) if key=='new' else ((1280,720) if key.startswith('dock') else (720,1280))
     p=subprocess.Popen(['ffmpeg','-nostdin','-loglevel','error','-i',str(root/'Runtime'/(key+'.mp4')),'-f','rawvideo','-pix_fmt','rgb24','-'],stdout=subprocess.PIPE)
     encoder=subprocess.Popen(['ffmpeg','-nostdin','-loglevel','error','-f','rawvideo','-s',f'{w}x{h}','-pix_fmt','rgb24','-r','12','-i','-','-c:v','libx264','-preset','veryfast','-crf','15','-pix_fmt','yuv420p','-movflags','+faststart','-y',str(out/(key+'.mp4'))],stdin=subprocess.PIPE)
@@ -109,9 +113,9 @@ def run(key,out,log,fraction=.40,verify_moderate=False,coreml=False,pool=None,st
             t=time.perf_counter()
             _,base=infer(im)
             u=time.perf_counter()
-            tiled,dupes=expanded(im,base,fraction,pool,mirror_check)
+            tiled,dupes=expanded(im,base,fraction,pool,mirror_check,parallel_tiles)
             v=time.perf_counter()
-            report={'mirror_check':mirror_check,'provider':'coreml' if coreml else 'cpu','fraction':fraction,'verify_moderate':verify_moderate,'key':key,'i':i,'raw_ms':round(1000*(u-t),2),'total_ms':round(1000*(v-t),2),'duplicates_removed':dupes,'before':len(base),'after':len(tiled)}
+            report={'parallel_tiles':parallel_tiles,'mirror_check':mirror_check,'provider':'coreml' if coreml else 'cpu','fraction':fraction,'verify_moderate':verify_moderate,'key':key,'i':i,'raw_ms':round(1000*(u-t),2),'total_ms':round(1000*(v-t),2),'duplicates_removed':dupes,'before':len(base),'after':len(tiled)}
             if manual is not None:
                 report.update(reference=len(manual),baseline_matches=counts(base,manual),tile_matches=counts(tiled,manual))
             if rows:
@@ -172,7 +176,11 @@ if __name__=='__main__':
     parser.add_argument('--coreml',action='store_true',help='Use Core ML for static RTMO layers on Mac')
     parser.add_argument('--steady-overlay',action='store_true',
                         help='Place callouts near each pose with a three-frame display filter')
+    parser.add_argument('--parallel-tiles',action='store_true',
+                        help='Run independent tile estimates concurrently with Core ML')
     args=parser.parse_args()
+    if args.parallel_tiles and not args.coreml:
+        parser.error('--parallel-tiles requires --coreml')
     root=args.assets.resolve()
     out=args.out.resolve()
     if src==out or src in out.parents:parser.error('Use a folder outside the source tree')
@@ -186,7 +194,7 @@ if __name__=='__main__':
     with pool_context as pool, (out/"frames.jsonl").open("w") as log:
         for key in ["dock-1","dock-2","new","empty","shop"]:
             tick=time.perf_counter()
-            overlays[key]=run(key,out,log,args.fraction,args.verify_moderate,args.coreml,pool,args.steady_overlay,args.mirror_check)
+            overlays[key]=run(key,out,log,args.fraction,args.verify_moderate,args.coreml,pool,args.steady_overlay,args.mirror_check,args.parallel_tiles)
             elapsed[key]=time.perf_counter()-tick
             print("Finished",key,flush=True)
     timing=dict(startup=ready-started, clips=elapsed, wall=time.perf_counter()-started)

@@ -31,7 +31,7 @@ def compare(raw, steady, verify):
             raise ValueError('Expected original and stabilized video in that order')
         # All recognition counts and joint scores must still match.
         def measured(r):
-            return {k:v for k,v in r.items() if not k.endswith('_ms') and k not in ('steady_overlay','badges')}
+            return {k:v for k,v in r.items() if not k.endswith('_ms') and k not in ('steady_overlay','badges','parallel_tiles')}
         if measured(a) != measured(b):
             raise ValueError(f"Different inference at {a['key']} frame {a['i']}")
     for key in LENGTHS:

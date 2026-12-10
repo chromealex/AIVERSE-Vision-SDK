@@ -25,6 +25,7 @@ def audit(rows):
     scales = set()
     verification = set()
     mirror_modes = set()
+    parallel_modes = set()
     providers = set()
     per_clip = {}
     group_sizes = {}
@@ -37,6 +38,10 @@ def audit(rows):
         if provider not in ('cpu', 'coreml'):
             raise ValueError('Unknown pose backend')
         providers.add(provider)
+        parallel = row.get('parallel_tiles', False)
+        if type(parallel) is not bool or (parallel and provider != 'coreml'):
+            raise ValueError('Invalid parallel tile mode')
+        parallel_modes.add(parallel)
         scales.add(row.get('fraction', .40))
         mode = row.get('verify_moderate', False)
         if type(mode) is not bool:
@@ -95,6 +100,8 @@ def audit(rows):
                 metrics[field] += value
     if len(mirror_modes) != 1:
         raise ValueError('Mixed or missing mirror modes')
+    if len(parallel_modes) != 1:
+        raise ValueError('Mixed or missing parallel tile modes')
     if len(providers) != 1:
         raise ValueError('Mixed or missing execution providers')
     if seen != expected or len(verification) != 1 or len(scales) != 1 or not scales <= {.25, .40}:
@@ -110,7 +117,7 @@ def audit(rows):
                   jointAccuracy=all(m['pck10'] >= .90 for m in per_clip.values() if m['joints']),
                   emptyControl=total['falseFrames'] == 0,
                   renderAtPlaybackRate=all(m['renderedFps'] >= 12 for m in per_clip.values()))
-    return dict(mirror_check=mirror_modes.pop(), groupSizes=group_sizes, provider=providers.pop(), fraction=scales.pop(), verify_moderate=verification.pop(), clips=per_clip, total=total, checks=checks,
+    return dict(parallel_tiles=parallel_modes.pop(), mirror_check=mirror_modes.pop(), groupSizes=group_sizes, provider=providers.pop(), fraction=scales.pop(), verify_moderate=verification.pop(), clips=per_clip, total=total, checks=checks,
                 passedSampleChecks=all(checks.values()), precision=None,
                 limitations=['Partial figure labels', 'Familiar clips', 'Decode and encode excluded'])
 

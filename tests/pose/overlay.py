@@ -1,7 +1,7 @@
 from PIL import Image, ImageFont, ImageDraw
 import numpy as np
 import nearby
-from statistics import mean
+from math import floor, ceil
 links=[(5,6),(5,7),(7,9),(6,8),(8,10),(5,11),(6,12),(11,12),(11,13),(13,15),(12,14),(14,16)]
 fonts=[ImageFont.truetype('/System/Library/Fonts/Supplemental/Arial Bold.ttf',20)]
 def center(q):return np.array(list(q[1].values())).mean(axis=0)
@@ -15,15 +15,34 @@ def badge_slots(w, h, count):
  return [(round(12+step*k),y,width) for k in range(count)]
 
 
+def layer_bounds(points, layout, w, h):
+ # Bound only the supersampled drawing. Recognition still gets the entire frame.
+ if not points:
+  return 0,0,1,1
+ if layout is None:
+  return 0,0,w,h
+ coords=[xy for pose in points for xy in pose.values()]
+ for _,_,x,y in layout:
+  coords.extend([(x,y),(x+nearby.WIDTH,y+nearby.HEIGHT)])
+ xs,ys=zip(*coords)
+ # Keep the existing 3px antialias margin beyond each 4px joint marker.
+ return (max(0,floor(min(xs))-9),max(0,floor(min(ys))-9),
+         min(w,ceil(max(xs))+10),min(h,ceil(max(ys))+10))
+
+
 def render(im,points,*,steady=False,layout=None):
  candidates=[(None,p,[(p[i],p[j]) for i,j in links if i in p and j in p]) for p in points]
  poses=candidates if steady else sorted(candidates,key=lambda q:center(q)[0])
  w,h=im.size
  ink='#071827'
  scale=3
- canvas=Image.new('RGBA',(w*scale,h*scale))
+ if steady and layout is None:layout=[]
+ if layout is not None:
+  nearby.place([q[1] for q in poses],w,h,layout)
+ ox,oy,right,bottom=layer_bounds(points,layout,w,h)
+ canvas=Image.new('RGBA',((right-ox)*scale,(bottom-oy)*scale))
  d=ImageDraw.Draw(canvas)
- def p(t):return tuple(round(i*scale) for i in t)
+ def p(t):return tuple(round(i*scale)-origin*scale for i,origin in zip(t,(ox,oy,ox,oy)))
  def line(x,y,c,size):
   d.line((p(x),p(y)),fill=c,width=round(size*scale))
  def dot(x,y,r,c,outline=None):
@@ -37,10 +56,7 @@ def render(im,points,*,steady=False,layout=None):
  gap=10
  last=-width
  assert width>=100 or steady
- if steady and layout is None:layout=[]
- if layout is not None:
-  nearby.place([q[1] for q in poses],w,h,layout)
-  width=nearby.WIDTH
+ if layout is not None:width=nearby.WIDTH
  tags=[]
  for k,q in enumerate(poses):
   _,joints,edges=q
@@ -69,6 +85,7 @@ def render(im,points,*,steady=False,layout=None):
   d.text(p((x+(56+width)/2,y+18)),(f'Суставы {count}/12' if width>=166 else f'{count}/12'),font=font,fill='white',anchor='mm')
  if tags:
   box=canvas.getbbox()
+  box=tuple(v+a*scale for v,a in zip(box,(ox,oy,ox,oy)))
   rect=(max(0,box[0]//scale-3),max(0,box[1]//scale-3),min(w,box[2]//scale+4),min(h,box[3]//scale+4))
   overlay=canvas.crop(p(rect)).resize((rect[2]-rect[0],rect[3]-rect[1]),Image.Resampling.LANCZOS)
   im.paste(overlay,rect[:2],overlay)
