@@ -41,7 +41,21 @@ function render() {
   get('notice').textContent = time(minute+2)+' forecast · '+(hot.length?'At least 80% occupied: '+hot.join(', '):'All aisles below 80%');
   get('total').textContent = rows.reduce((v,r)=>v+r.current,0)+' / 40 spaces occupied';
   const error = rows.reduce((v,r)=>v+Math.abs(r.current-r.prior),0)/4;
-  get('error').textContent = 'Mean absolute error: '+error.toFixed(2)+' robots';
+  get('error').textContent = 'Error this minute: '+error.toFixed(2)+' spaces per aisle';
+  const result = backtest(counts, minute);
+  const verdict = result.trend === result.unchanged ? 'Both methods tied.' :
+    result.trend < result.unchanged ? 'The trend was closer.' : 'The last count was closer.';
+  get('comparison').textContent = result.n+' completed aisle forecasts through '+time(minute)+
+    '. Average error: '+result.trend.toFixed(2)+' spaces with the trend, '+
+    result.unchanged.toFixed(2)+' using the last count. '+verdict;
+  get('trendMae').textContent = result.trend.toFixed(2);
+  get('lastMae').textContent = result.unchanged.toFixed(2);
+  get('errorsByAisle').replaceChildren(...result.perAisle.map((score,i)=>{
+    const row = document.createElement('tr');
+    row.innerHTML = '<th scope="row">'+'ABCD'[i]+'</th><td>'+score.trend.toFixed(2)+
+      '</td><td>'+score.unchanged.toFixed(2)+'</td>';
+    return row;
+  }));
   get('next').disabled = minute===Number(get('minute').max);
   if (minute===Number(get('minute').max)) stopClock();
 }

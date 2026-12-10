@@ -8,6 +8,12 @@ p,small,footer,summary{color:#adc1d9}p{margin:4px 0 16px}button,.link{cursor:poi
 button:hover,.link:hover{border-color:#72ddd8}button:disabled{opacity:.5;cursor:default}#play{background:#75e3d7;color:#102334;font-weight:650;min-width:100px}
 nav{justify-content:flex-start;margin:14px 0}#clock{margin-left:auto;font:bold 20px monospace}
 #notice{border-left:3px solid #f1bd72;padding:11px 15px;background:#232c38;color:#ffdc9a;margin-bottom:12px}
+#history{border-top:1px solid #31445b;margin:18px 0;padding-top:12px}
+#history h2{font-size:18px;margin:0 0 6px}
+#history table{border-collapse:collapse;width:100%;max-width:620px;font-size:14px}
+#history th,#history td{padding:5px 8px;text-align:right;border-bottom:1px solid #31445b}
+#history th:first-child{text-align:left}
+#history tfoot{color:#77e1d6;font-weight:bold}
 #lanes{border:1px solid #31445b;border-radius:12px;overflow:hidden;background:#152233}
 .lane{display:grid;grid-template-columns:58px minmax(0,1fr) 64px 76px 95px;align-items:center;gap:16px;padding:14px 18px;border-bottom:1px solid #304253}
 .lane:last-child{border:0}.labels{color:#a7bfd9;font-size:12px;background:#1a293c}.lane b{font-size:19px}.lane strong{font-size:22px;color:#74e0cf}.lane .hot{color:#ffbd70}
@@ -31,7 +37,16 @@ footer{font-size:13px;margin:12px 0 20px}input{width:100%;accent-color:#70dbd3}d
 <small>¹ The forecast made two minutes ago for the current minute. Compare it with Now.</small>
 <nav><button id="sampleCounts">Simulation SDK sample</button><button id="defaultCounts">Default series</button><label class="link">Import CSV<input hidden type="file" id="csv" accept=".csv,text/csv"></label></nav>
 <p role="status" id="csvStatus">CSV: minute,A,B,C,D · 8–60 rows · minutes start at 0 · counts from 0 to 10.</p>
-<details><summary>How the forecast works</summary><p>Each symbol represents one occupied space. Positions are schematic. Inputs are aggregate aisle counts. We extend the average change over the last three minutes by two minutes, round to a whole robot and limit the result to 0–10. Amber means at least 80% projected occupancy. The error is the average absolute difference across the four aisles for this minute. No cameras or video analysis are involved.</p></details>
+<section id="history" aria-labelledby="historyTitle">
+<h2 id="historyTitle">How accurate were the forecasts?</h2>
+<p id="comparison"></p>
+<details><summary>Mean absolute error by aisle</summary>
+<table><thead><tr><th scope="col">Aisle</th><th scope="col">Trend</th><th scope="col">Last count</th></tr></thead>
+<tbody id="errorsByAisle"></tbody>
+<tfoot><tr><th scope="row">All aisles</th><td id="trendMae"></td><td id="lastMae"></td></tr></tfoot></table>
+<p>Lower is better. Each entry is the average number of spaces the forecast missed by. Both methods use only counts available two minutes before the observed result. Last count assumes occupancy stays unchanged.</p></details>
+</section>
+<details><summary>How the forecast works</summary><p>Each symbol represents one occupied space. Positions are schematic. Inputs are aggregate aisle counts. We extend the average change over the last three minutes by two minutes, round to a whole robot and limit the result to 0–10. Amber means at least 80% projected occupancy. The current error averages the four absolute differences for this minute. The history starts at 09:05, the first minute with a completed forecast. No cameras or video analysis are involved.</p></details>
 <details><summary>Warehouse footage for reference</summary><p>External videos are for context only. They are not inputs to this forecast. Open in a browser and check usage rights before reuse.</p>
 <a target="_blank" rel="noopener noreferrer" href="https://www.youtube.com/watch?v=bkN8MYG4i8Q">UniPharma · Locus Robotics</a> · <a target="_blank" rel="noopener noreferrer" href="https://www.youtube.com/watch?v=pSHH6YqK8Cw">UPS · Geekplus</a> · <a target="_blank" rel="noopener noreferrer" href="https://www.neointralogistics.com/en/videos">Conrad Electronic · NEO</a></details></div>
 <iframe hidden id="desk" title="Media desk" sandbox="allow-scripts allow-downloads"></iframe>
