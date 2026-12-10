@@ -57,6 +57,24 @@ function largeCartons(data,w,h,c){
   }
   light[y*W+x]=total/16;kraft[y*W+x]=+(hits>=11);
  }
+ // The dominant sustained light-to-shadow transition is the fold
+ // of a carton. Only cut at a weaker return to another lit face.
+ const cuts=[];
+ let slope=0;
+ for(let x=2;x<W-2;x++){
+  let first=0,last=0,hits=0,sign=0;
+  for(let i=x;i<kraft.length;i+=W){
+   const diff=light[i+2]-light[i-2],s=Math.sign(diff);
+   if(!kraft[i-2]||!kraft[i+2]||Math.abs(diff)<18)continue;
+   if(i-last>W*3||sign!==s){hits=0;first=i}
+   sign=s;last=i;
+   if(++hits===7)cuts.push([first,sign]);
+   if(hits>=7)slope+=sign;
+  }
+ }
+ for(const [a,s] of cuts)if(s*slope < -4){
+  for(let i=Math.max(a-16*W,a%W);i<Math.min(kraft.length,a+28*W);i+=W)kraft[i]=0;
+ }
  const boxes=[];
  for(let k=0;k<kraft.length;k++)if(kraft[k]){
   let stack=[k],l=W,t=H,r=0,b=0,n=0;kraft[k]=0;

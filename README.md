@@ -360,7 +360,13 @@ The reference in `tests/belts/parcel-passes.json` marks inclusive zero-based fra
 | Clip | Reviewed passes | Lightweight matches | Offline matches | Extra events (light / offline) |
 | --- | ---: | ---: | ---: | ---: |
 | SLAM | 12 | 10 | 2 | 0 / 0 |
-| Cartons | 5 | 1 | 0 | 0 / 0 |
+| Cartons | 3 | 3 | 0 | 0 / 0 |
+
+The original Cartons review overcounted by two. A vertical slice of the centre column over all 402 frames shows three moving cartons. To inspect it, run `ffmpeg -i cartons.mp4 -vf "scale=360:202,format=rgb24,crop=1:202:180:0,transpose=2,tile=1x402" -frames:v 1 centre.png`. Each output row is one successive frame. The previous lightweight detector found one of these three passes.
+
+The lightweight detector now separates broad kraft faces at sustained reverse brightness steps. When a single silhouette covers two previously separate large cartons, numbering retains the last separate boxes for up to the normal 450 ms timeout. Repeated folds, long occlusions and mixed lighting still cause errors. On the eight Cartons development frames in `external.cjs`, matches at IoU ≥ 0.5 rose from 3/14 to 6/14 and unmatched predictions fell from 4 to 2. Only 3/8 counts were exact. The other 24 sorting samples retained their totals and matches. On the 413 one-second samples from `parcel-audit.cjs` no boxes changed, including the existing false positive on one of 174 negative frames.
+
+With Playwright and Chrome installed, run `node tests/parcel-passes-browser.cjs /path/to/cartons.mp4 1` and repeat with `0.25`. This checks displayed count changes against the three time windows at 50 source fps. Browser frame cadence can change the visible IDs and counts across runs. IDs only apply within a single run. Two of three normal-speed runs counted all three cartons. One missed the middle carton with 139 display updates for 402 source frames. Both quarter-speed runs counted all three. The browser check remains an open release gate.
 
 With every twentieth display callback, sampling only displayed rows lost both offline SLAM events. Replay preserved both. The large deficit on crowded cartons remains a release blocker. This check is separate from frame-level mask and count evaluations.
 

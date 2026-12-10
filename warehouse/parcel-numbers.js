@@ -30,6 +30,16 @@ function parcelNumbers(){
         p={id:next++,side:0,done:false};
         active.push(p);
       }
+      // A joined silhouette can swallow both carton centres. Keep the
+      // previous separate geometry until the detector resolves them.
+      // Minimum broad face is 330 cells of 4 x 4 pixels in largeCartons.
+      const covers=a=>Math.abs(a.x+a.w/2-box.x-box.w/2)<=box.w*.56&&
+        Math.abs(a.y+a.h/2-box.y-box.h/2)<=box.h*.56;
+      if(p.box&&p.box.w*p.box.h>=5280&&covers(p.box)&&active.some(q=>q!==p&&q.ms===p.ms&&!used.has(q)&&
+          q.box&&q.box.w*q.box.h>=5280&&covers(q.box)&&box.w*box.h>1.5*p.box.w*p.box.h&&
+          (Math.abs(q.box.x-p.box.x+(q.box.w-p.box.w)/2)>.4*(q.box.w+p.box.w)||
+           Math.abs(q.box.y-p.box.y+(q.box.h-p.box.h)/2)>.4*(q.box.h+p.box.h))))
+        return {...box,id:p.id,done:p.done};
       p.ms=ms;p.box=box;
       const length=vertical?box.w:box.h;
       const offset=(vertical?box.x:box.y)+length/2-line;

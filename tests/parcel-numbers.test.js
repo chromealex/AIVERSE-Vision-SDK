@@ -36,3 +36,14 @@ test('Short gaps keep the ID, long gaps expire it, seek and reset clear totals',
  assert.equal(belt.total,0);
  belt.reset();assert.equal(belt.frame([box(1)],100,true,50)[0].id,1);
 });
+test('A joined carton silhouette cannot steal the next carton’s crossing',()=>{
+ const belt=parcelNumbers(),carton=(x,w=100)=>({x,y:45,w,h:92});
+ const show=(t,boxes)=>belt.frame(boxes,t,true,125);
+ assert.deepEqual(show(0,[carton(0),carton(108)]).map(b=>b.id),[1,2]);
+ for(const t of [20,40,60])show(t,[carton(0,200)]);
+ assert.equal(belt.total,0);
+ const [right]=show(80,[carton(55,110)]);
+ assert.equal(right.id,2);
+ assert.equal(right.done,true);
+ assert.equal(belt.total,1);
+});

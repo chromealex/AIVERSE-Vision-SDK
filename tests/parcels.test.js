@@ -77,3 +77,22 @@ test('Guide paint must continue into the belt, yellow wrapping alone is valid',(
   assert.equal(conveyorPaint(data,w,h,c,b),false);
  }
 });
+test('Overlapping kraft fronts separate across a soft shadow in either orientation',()=>{
+ for(const mirrored of [false,true])for(const pair of [false,true]){
+  const pixels=frame([]);
+  for(let y=42;y<169;y++)for(let x=50;x<310;x++){
+   if(!pair&&x>=182)continue;
+   if(pair&&(x<182?y<65:y>145))continue;
+   // Soft folds stay connected at the detector's four-pixel sampling scale.
+   const shadow=Math.max(0,Math.min(1,(x-120)/16,(192-x)/16));
+   const g=Math.round(170-35*shadow+Math.max(-35,Math.min(0,(266-x)*2)));
+   pixels.set([g+13,g,g-10,255],(y*360+(mirrored?359-x:x))*4);
+  }
+  const boxes=beltParcels(pixels,360,202);
+  assert.equal(boxes.length,pair?2:1);
+  for(const x of pair?[110,245]:[110]){
+   const centre=mirrored?359-x:x;
+   assert.equal(boxes.filter(b=>b.x<=centre&&b.x+b.w>centre&&b.y<=100&&b.y+b.h>100).length,1);
+  }
+ }
+});
