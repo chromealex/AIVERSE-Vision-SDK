@@ -72,7 +72,7 @@ def generate(out, original=None):
         pairs=[r for r in rows if 'reference' in r or 'tiles' in r]
         for r in pairs:
             assert (out/f"{key}-{r['i']}.jpg").stat().st_size>10000
-        data[key]=dict(parallel_grid=report["parallel_grid"],retail_grid=report["retail_grid"],confirm_nearby=report["confirm_nearby"],fast_batches=report["fast_batches"],small_poses=report["small_poses"],batch_tiles=report["batch_tiles"],mirror_check=report["mirror_check"],provider=report["provider"],verify_moderate=report["verify_moderate"],audit=report["clips"][key],fraction=report["fraction"],decoded=n,before_hist=dict(Counter(r['before'] for r in rows)),
+        data[key]=dict(compact_grid=report["compact_grid"],parallel_grid=report["parallel_grid"],retail_grid=report["retail_grid"],confirm_nearby=report["confirm_nearby"],fast_batches=report["fast_batches"],small_poses=report["small_poses"],batch_tiles=report["batch_tiles"],mirror_check=report["mirror_check"],provider=report["provider"],verify_moderate=report["verify_moderate"],audit=report["clips"][key],fraction=report["fraction"],decoded=n,before_hist=dict(Counter(r['before'] for r in rows)),
             after_hist=dict(Counter(r['after'] for r in rows)),duplicates_removed=total('duplicates_removed'),
             manual=total('reference'),before=total('baseline_matches'),after=total('tile_matches'),
             points=points('tiles','reference'),hits_before=points('baseline','correct'),hits_after=points('tiles','correct'),

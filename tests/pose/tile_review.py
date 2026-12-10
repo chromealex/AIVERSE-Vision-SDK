@@ -226,6 +226,8 @@ def confirmed_frames(stream, supplement=None, coordinator=None):
             if supplement is not None:
                 if getattr(supplement,'grid_pool',None) is not None:
                     report['parallel_grid'] = True
+                if getattr(supplement,'compact_grid',False):
+                    report['compact_grid'] = True
                 before = result
                 grid_start = time.perf_counter()
                 if task is None:
@@ -396,11 +398,15 @@ if __name__=='__main__':
     parser.add_argument('--confirm-nearby',action='store_true',
                         help='Confirm weak current poses using adjacent frames of this clip')
     parser.add_argument('--retail-detector',type=Path,help='Optional overlapping full-image tiles on the five fixed evaluation clips')
+    parser.add_argument('--compact-grid',action='store_true',
+                        help='Use wider overlapping tiles for the secondary scan only')
     parser.add_argument('--parallel-grid',action='store_true',
                         help='Use the existing Core ML worker pool for independent retail tiles')
     parser.add_argument('--prefetch-grid',action='store_true',
                         help='Scan the pending image while processing the next full frame')
     args=parser.parse_args()
+    if args.compact_grid and not args.retail_detector:
+        parser.error('--compact-grid requires --retail-detector')
     if args.prefetch_grid and not args.parallel_grid:
         parser.error('--prefetch-grid requires --parallel-grid')
     if args.parallel_grid and not (args.coreml and args.retail_detector):
@@ -423,7 +429,7 @@ if __name__=='__main__':
     supplement=None
     if args.retail_detector:
         from retail_pose import RetailPose
-        supplement=RetailPose(root,args.retail_detector,args.coreml)
+        supplement=RetailPose(root,args.retail_detector,args.coreml,compact_grid=args.compact_grid)
     ready=time.perf_counter()
     elapsed={}
     overlays={}

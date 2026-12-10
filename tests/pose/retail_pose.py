@@ -67,7 +67,8 @@ def joints(xx, yy, transform, size):
 
 
 class RetailPose:
-    def __init__(self, assets, detector, coreml=False):
+    def __init__(self, assets, detector, coreml=False, *, compact_grid=False):
+        self.compact_grid = compact_grid
         self.grid_pool = None
         self.detector = session(detector, DETECTOR, coreml)
         self.pose = session(assets/'Runtime/rtm.zip', JOINTS)
@@ -98,7 +99,10 @@ class RetailPose:
         """Scan the whole frame in overlapping tiles at twice the linear scale or more."""
         from tile_review import candidate_tiles
         width,height = image.size
-        side = min(width,height,max(1,round(max(image.size)*.25)))
+        # For 16:9 video this changes only the secondary scan from 5 × 3
+        # to 4 × 2 tiles. Keep the same overlap and include every edge.
+        fraction = .32 if getattr(self, 'compact_grid', False) else .25
+        side = min(width,height,max(1,round(max(image.size)*fraction)))
         tiles = candidate_tiles(image,side)
         pool = getattr(self, 'grid_pool', None)
         if pool is None:
