@@ -96,7 +96,9 @@ def build():
     launcher='<button id="tour3">Warehouse 3D</button>'
     runtime='<script>/*'+license_text+'*/\n'+js+'</script>'
     page=page.replace('</head>',extra+'</head>').replace('<button id="space">',launcher+'<button id="space">').replace('</header>','</header>'+scene).replace('</body>',runtime+'</body>')
-    return page.replace('/*forecast*/', read('warehouse/forecast.js')).replace('/*view*/',view)
+    forecast=subprocess.check_output([str(root/'node_modules/.bin/esbuild'),'--minify','--charset=utf8',
+                                      '--legal-comments=none'],input=read('warehouse/forecast.js'),cwd=root,text=True)
+    return page.replace('/*forecast*/', forecast).replace('/*view*/',view)
 def camera_panel():
     page = read('multi-camera.html')
     for name in ('parcels', 'parcel-numbers', 'multi-camera', 'multi-view'):

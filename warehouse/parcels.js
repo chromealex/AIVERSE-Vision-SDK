@@ -186,17 +186,45 @@ function nonParcelMaterial(data,w,h,c,b){
   return score < -1.25;
 }
 
+// Pack tree nodes into one table. Negative offsets encode leaf scores.
+const parcelTable=(()=>{
+  const nodes=[],roots=[];
+  function add(t,i){
+    if(t[i]<0){
+      if(t[i+1]>=1024)throw Error('Parcel leaf score out of range');
+      return t[i+1]-1024;
+    }
+    const k=nodes.length;
+    nodes.push(t[i],t[i+1],0,0);
+    nodes[k+2]=add(t,i+3);
+    nodes[k+3]=add(t,t[i+2]);
+    return k;
+  }
+  for(const tree of parcelTrees)roots.push(add(tree,0));
+  while(roots.length%4)roots.push(-1024); // neutral padding for future models
+  return {nodes:Int32Array.from(nodes),roots:Int32Array.from(roots)};
+})();
 function beltParcels(data,w,h,channels=4){
   if(data.length!==w*h*channels||!w||!h)throw Error('Invalid conveyor frame');
+  const {nodes:n,roots:r}=parcelTable;
   const at=packagingSamples(data,w,h,channels),features=new Uint8ClampedArray(54);
   const cols=Math.ceil(w/2),rows=Math.ceil(h/2),mask=new Uint8Array(cols*rows);
   for(let y=0;y<h;y+=2)for(let x=0;x<w;x+=2){
     at(x,y,features);
     let score=0;
-    for(const tree of parcelTrees){
-      let j=0;
-      while(tree[j]>=0)j=features[tree[j]]<tree[j+1]?j+3:tree[j+2];
-      score+=tree[j+1];
+    for(let i=0;i<r.length;i+=4){
+      // Interleave four independent traversals without changing the score.
+      let j0=r[i];
+      let j1=r[i+1];
+      let j2=r[i+2];
+      let j3=r[i+3];
+      do{
+        if(j0>=0)j0=n[j0+2+(features[n[j0]]>=n[j0+1])];
+        if(j1>=0)j1=n[j1+2+(features[n[j1]]>=n[j1+1])];
+        if(j2>=0)j2=n[j2+2+(features[n[j2]]>=n[j2+1])];
+        if(j3>=0)j3=n[j3+2+(features[n[j3]]>=n[j3+1])];
+      }while(j0>=0||j1>=0||j2>=0||j3>=0);
+      score+=j0+j1+j2+j3+4096;
     }
     if(score>950)mask[(y>>1)*cols+(x>>1)]=1;
   }

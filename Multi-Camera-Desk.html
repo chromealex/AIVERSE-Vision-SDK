@@ -76,6 +76,24 @@ function largeCartons(data,w,h,c){
   }
   light[y*W+x]=total/16;kraft[y*W+x]=+(hits>=11);
  }
+ // The dominant sustained light-to-shadow transition is the fold
+ // of a carton. Only cut at a weaker return to another lit face.
+ const cuts=[];
+ let slope=0;
+ for(let x=2;x<W-2;x++){
+  let first=0,last=0,hits=0,sign=0;
+  for(let i=x;i<kraft.length;i+=W){
+   const diff=light[i+2]-light[i-2],s=Math.sign(diff);
+   if(!kraft[i-2]||!kraft[i+2]||Math.abs(diff)<18)continue;
+   if(i-last>W*3||sign!==s){hits=0;first=i}
+   sign=s;last=i;
+   if(++hits===7)cuts.push([first,sign]);
+   if(hits>=7)slope+=sign;
+  }
+ }
+ for(const [a,s] of cuts)if(s*slope < -4){
+  for(let i=Math.max(a-16*W,a%W);i<Math.min(kraft.length,a+28*W);i+=W)kraft[i]=0;
+ }
  const boxes=[];
  for(let k=0;k<kraft.length;k++)if(kraft[k]){
   let stack=[k],l=W,t=H,r=0,b=0,n=0;kraft[k]=0;
@@ -187,17 +205,45 @@ function nonParcelMaterial(data,w,h,c,b){
   return score < -1.25;
 }
 
+// Pack tree nodes into one table. Negative offsets encode leaf scores.
+const parcelTable=(()=>{
+  const nodes=[],roots=[];
+  function add(t,i){
+    if(t[i]<0){
+      if(t[i+1]>=1024)throw Error('Parcel leaf score out of range');
+      return t[i+1]-1024;
+    }
+    const k=nodes.length;
+    nodes.push(t[i],t[i+1],0,0);
+    nodes[k+2]=add(t,i+3);
+    nodes[k+3]=add(t,t[i+2]);
+    return k;
+  }
+  for(const tree of parcelTrees)roots.push(add(tree,0));
+  while(roots.length%4)roots.push(-1024); // neutral padding for future models
+  return {nodes:Int32Array.from(nodes),roots:Int32Array.from(roots)};
+})();
 function beltParcels(data,w,h,channels=4){
   if(data.length!==w*h*channels||!w||!h)throw Error('Invalid conveyor frame');
+  const {nodes:n,roots:r}=parcelTable;
   const at=packagingSamples(data,w,h,channels),features=new Uint8ClampedArray(54);
   const cols=Math.ceil(w/2),rows=Math.ceil(h/2),mask=new Uint8Array(cols*rows);
   for(let y=0;y<h;y+=2)for(let x=0;x<w;x+=2){
     at(x,y,features);
     let score=0;
-    for(const tree of parcelTrees){
-      let j=0;
-      while(tree[j]>=0)j=features[tree[j]]<tree[j+1]?j+3:tree[j+2];
-      score+=tree[j+1];
+    for(let i=0;i<r.length;i+=4){
+      // Interleave four independent traversals without changing the score.
+      let j0=r[i];
+      let j1=r[i+1];
+      let j2=r[i+2];
+      let j3=r[i+3];
+      do{
+        if(j0>=0)j0=n[j0+2+(features[n[j0]]>=n[j0+1])];
+        if(j1>=0)j1=n[j1+2+(features[n[j1]]>=n[j1+1])];
+        if(j2>=0)j2=n[j2+2+(features[n[j2]]>=n[j2+1])];
+        if(j3>=0)j3=n[j3+2+(features[n[j3]]>=n[j3+1])];
+      }while(j0>=0||j1>=0||j2>=0||j3>=0);
+      score+=j0+j1+j2+j3+4096;
     }
     if(score>950)mask[(y>>1)*cols+(x>>1)]=1;
   }
@@ -263,6 +309,16 @@ function parcelNumbers(){
         p={id:next++,side:0,done:false};
         active.push(p);
       }
+      // A joined silhouette can swallow both carton centres. Keep the
+      // previous separate geometry until the detector resolves them.
+      // Minimum broad face is 330 cells of 4 x 4 pixels in largeCartons.
+      const covers=a=>Math.abs(a.x+a.w/2-box.x-box.w/2)<=box.w*.56&&
+        Math.abs(a.y+a.h/2-box.y-box.h/2)<=box.h*.56;
+      if(p.box&&p.box.w*p.box.h>=5280&&covers(p.box)&&active.some(q=>q!==p&&q.ms===p.ms&&!used.has(q)&&
+          q.box&&q.box.w*q.box.h>=5280&&covers(q.box)&&box.w*box.h>1.5*p.box.w*p.box.h&&
+          (Math.abs(q.box.x-p.box.x+(q.box.w-p.box.w)/2)>.4*(q.box.w+p.box.w)||
+           Math.abs(q.box.y-p.box.y+(q.box.h-p.box.h)/2)>.4*(q.box.h+p.box.h))))
+        return {...box,id:p.id,done:p.done};
       p.ms=ms;p.box=box;
       const length=vertical?box.w:box.h;
       const offset=(vertical?box.x:box.y)+length/2-line;

@@ -27,7 +27,7 @@ Import timestamped detections for any category as JSON. Draw outlines on photos,
 
 ## Independent Studio panel · preview
 
-[Download Vision SDK 0.7.1](https://github.com/chromealex/AIVERSE-Vision-SDK/releases/download/v0.7.1/Vision-SDK-0.7.1.zip). Extract the ZIP into the StudioPlugins user directory. Open Plugin Manager, click Reload installed, then Open Vision SDK. Requires the generic aiverse-panel-1 loader. Training is separate. The 3D demo is independent of the video. Older Studio builds without the panel loader cannot open this package. The UI is in Russian. WebGL and gzip support are required. The first 3D load can take more than 30 seconds.
+[Download Vision SDK 0.7.2](https://github.com/chromealex/AIVERSE-Vision-SDK/releases/download/v0.7.2/Vision-SDK-0.7.2.zip). Extract the ZIP into the StudioPlugins user directory. Open Plugin Manager, click Reload installed, then Open Vision SDK. Requires the generic aiverse-panel-1 loader. Training is separate. The 3D demo is independent of the video. Older Studio builds without the panel loader cannot open this package. The UI is in Russian. WebGL and gzip support are required. The first 3D load can take more than 30 seconds.
 
 - macOS and Linux · `~/.aiverse/StudioPlugins/vision-sdk/panel.json`
 - Windows · `%LOCALAPPDATA%/AIVERSE/StudioPlugins/vision-sdk/panel.json`
@@ -44,7 +44,13 @@ Keep `panel.html` beside the manifest. Verify the SHA-256 from the release befor
 | Example · Warehouse layout | Trace shelves and aisles on a paused overhead frame. Heights are illustrative. |
 | Example · 3D warehouse | Inspect a sample warehouse with selectable cameras, lighting and roof. The 3D scene is independent of the video. |
 
-Build from this checkout with `python3 -B scripts/studio_package.py`. The media desk, camera and example pages, and the logo are the inputs. No Studio checkout is required. Run `node tests/studio-package-browser.cjs packages/Vision-SDK-0.7.1.zip path/to/conveyor.mp4` with Playwright and Chrome for a smoke test.
+Build from this checkout with `python3 -B scripts/studio_package.py`. The media desk, camera and example pages, and the logo are the inputs. No Studio checkout is required. Run `node tests/studio-package-browser.cjs packages/Vision-SDK-0.7.2.zip path/to/conveyor.mp4` with Playwright and Chrome for a smoke test.
+
+### Parcel detector performance in 0.7.2
+
+The detector now evaluates four trees together. On predecoded RGB frames at 360 × 202, the SLAM clip went from 22.5 to 44.3 FPS and Cartons from 22.2 to 35.1 FPS in one local run. These figures exclude video decoding, drawing and the Studio UI. The ordered boxes matched the previous implementation on all 884 frames. The counter matched 10 of 12 reviewed crossings on SLAM and 3 of 3 on Cartons with no extra events. The two missed SLAM crossings remain open.
+
+To reproduce, save the previous detector with `git show 0e78724:warehouse/parcels.js > /tmp/previous-parcels.cjs`. Run `node tests/belts/parcel-speed.cjs CLIP_DIRECTORY /tmp/previous-parcels.cjs` with FFmpeg and both original files listed in `tests/belts/parcel-passes.json`. The test checks input hashes, alternates evaluation order and compares every box.
 
 ## Multi-camera observations
 
