@@ -44,6 +44,7 @@ def audit(rows):
     mirror_modes = set()
     parallel_modes = set()
     small_modes = set()
+    confirmation_modes = set()
     fast_modes = set()
     batch_modes = set()
     providers = set()
@@ -89,6 +90,10 @@ def audit(rows):
             groupPartial=0, groupNone=0))
         metrics['frames'] += 1
         n = count(row['after'])
+        confirmation_modes.add('confirmed' in row)
+        if 'confirmed' in row and (not small or count(row['confirmed']) > n):
+            raise ValueError('Invalid adjacent confirmation count')
+        metrics['confirmed'] = metrics.get('confirmed', 0) + row.get('confirmed', 0)
         for field in ('total_ms', 'render_ms'):
             t = row[field]
             if type(t) not in (int, float) or not math.isfinite(t) or t <= 0:
@@ -132,6 +137,8 @@ def audit(rows):
                 metrics[field] += value
     if len(mirror_modes) != 1:
         raise ValueError('Mixed or missing mirror modes')
+    if len(confirmation_modes) != 1:
+        raise ValueError('Mixed adjacent confirmation modes')
     if len(small_modes) != 1:
         raise ValueError('Mixed small pose modes')
     if len(fast_modes) != 1:
@@ -158,7 +165,7 @@ def audit(rows):
                   jointAccuracy=all(m['pck10'] >= .90 for m in per_clip.values() if m['joints']),
                   emptyControl=total['falseFrames'] == 0,
                   renderAtPlaybackRate=all(m['renderedFps'] >= 12 for m in per_clip.values()))
-    return dict(fast_batches=fast_modes.pop(), small_poses=small_modes.pop(), batch_tiles=batch_modes.pop(), parallel_tiles=parallel_modes.pop(), mirror_check=mirror_modes.pop(), groupSizes=group_sizes, provider=providers.pop(), fraction=scales.pop(), verify_moderate=verification.pop(), clips=per_clip, total=total, checks=checks,
+    return dict(confirm_nearby=confirmation_modes.pop(), fast_batches=fast_modes.pop(), small_poses=small_modes.pop(), batch_tiles=batch_modes.pop(), parallel_tiles=parallel_modes.pop(), mirror_check=mirror_modes.pop(), groupSizes=group_sizes, provider=providers.pop(), fraction=scales.pop(), verify_moderate=verification.pop(), clips=per_clip, total=total, checks=checks,
                 passedSampleChecks=all(checks.values()), precision=None,
                 limitations=['Partial figure labels', 'Familiar clips', 'Decode and encode excluded'])
 

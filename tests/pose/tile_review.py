@@ -1,4 +1,4 @@
-"""Fixed offline evaluation. Only the optional drawing pass uses adjacent frames."""
+"""Fixed offline evaluation with optional local confirmation and drawing filters."""
 import sys, time, subprocess, json, statistics, itertools
 from pathlib import Path
 from math import hypot, ceil
@@ -89,7 +89,7 @@ def nested(pose, existing):
     return min(xs)-size/2 <= x <= max(xs)+size/2 and min(ys)-size/2 <= y <= max(ys)+size/2
 
 
-def expanded(im,base,fraction=.40,pool=None,mirror_check=False,parallel_tiles=False,small_poses=False,full_task=None):
+def expanded(im,base,fraction=.40,pool=None,mirror_check=False,parallel_tiles=False,small_poses=False,full_task=None,proposals=None):
     side=round(fraction*max(im.size))
     weak=[]
     extra=[]
@@ -133,8 +133,8 @@ def expanded(im,base,fraction=.40,pool=None,mirror_check=False,parallel_tiles=Fa
         else:
             work.append(pool.submit(check_tile,tile,predictions))
     for item in work:
-        proposals, verified, mirrored = item if full_task is None else item.result()
-        weak.extend(proposals)
+        tile_proposals, verified, mirrored = item if full_task is None else item.result()
+        weak.extend(tile_proposals)
         extra.extend(verified)
         retry.extend(mirrored)
     if full_task is not None:
@@ -145,12 +145,60 @@ def expanded(im,base,fraction=.40,pool=None,mirror_check=False,parallel_tiles=Fa
     for _,p in sorted(retry,key=lambda a:-a[0]):
         if not any(same(p,q) or nested(p,q) for q in keep):
             keep.append(p)
+    if proposals is not None:
+        proposals.extend(weak)
     removed=len(extra)+len(retry)-(len(keep)-len(base))
     return (recover_small(keep,weak,side) if small_poses else keep),removed
+def confirm_nearby(current, candidates, previous, following):
+    """Only retain observed joints. Never reuse an added pose as evidence."""
+    result = list(current)
+    used = set()
+    for _, confidence, pose in sorted(candidates, key=lambda row: -row[1]):
+        if confidence < .20 or len(pose) < 6 or not (pose.keys() & {11, 12}):
+            continue
+        if any(same(pose, other) or nested(pose, other) for other in result):
+            continue
+        needed = max(6, .70 * len(pose))
+        support = []
+        for side, neighbours in enumerate((previous, following)):
+            matches = [(side, i) for i, other in enumerate(neighbours)
+                       if matching_joints(pose, other) >= needed]
+            if len(matches) > 1:
+                break
+            support.extend(matches)
+        else:
+            if len(support) >= (1 if confidence >= .40 else 2) and used.isdisjoint(support):
+                result.append(pose)
+                used.update(support)
+    return result
+
+
+def confirmed_frames(stream):
+    """One frame of lookahead within a single clip, without feedback."""
+    previous = []
+    pending = None
+    for frame in itertools.chain(stream, (None,)):
+        if pending is not None:
+            image, rows, manual, report, candidates, original = pending
+            start = time.perf_counter()
+            result = confirm_nearby(original, candidates, previous, frame[-1] if frame else [])
+            report['total_ms'] = round(report['total_ms'] + 1000*(time.perf_counter()-start), 2)
+            report['confirmed'] = len(result) - len(original)
+            report['after'] = len(result)
+            if manual is not None:
+                report['tile_matches'] = counts(result, manual)
+            if rows:
+                report['tiles'] = summarize([item for r,q in zip(rows,associate(rows,result))
+                                             for item in score(r,q)])
+            yield image, rows, manual, report, result
+            previous = original
+        pending = frame
+
+
 def counts(poses,boxes):
     assigned=associate([{'box':b} for b in boxes],poses)
     return sum(bool(p) for p in assigned)
-def run(key,out,log,fraction=.40,verify_moderate=False,coreml=False,pool=None,steady=False,mirror_check=False,parallel_tiles=False,small_poses=False,fast_batches=False):
+def run(key,out,log,fraction=.40,verify_moderate=False,coreml=False,pool=None,steady=False,mirror_check=False,parallel_tiles=False,small_poses=False,fast_batches=False,confirm=False):
     w,h=(854,480) if key=='new' else ((1280,720) if key.startswith('dock') else (720,1280))
     p=subprocess.Popen(['ffmpeg','-nostdin','-loglevel','error','-i',str(root/'Runtime'/(key+'.mp4')),'-f','rawvideo','-pix_fmt','rgb24','-'],stdout=subprocess.PIPE)
     encoder=subprocess.Popen(['ffmpeg','-nostdin','-loglevel','error','-f','rawvideo','-s',f'{w}x{h}','-pix_fmt','rgb24','-r','12','-i','-','-c:v','libx264','-preset','veryfast','-crf','15','-pix_fmt','yuv420p','-movflags','+faststart','-y',str(out/(key+'.mp4'))],stdin=subprocess.PIPE)
@@ -163,17 +211,18 @@ def run(key,out,log,fraction=.40,verify_moderate=False,coreml=False,pool=None,st
 
             im=Image.frombytes('RGB',(w,h),raw)
             t=time.perf_counter()
+            proposals = [] if confirm else None
             if fast_batches:
                 def full(image):
                     _, poses = infer(image)
                     return poses, time.perf_counter()
                 task = pool.submit(full, im)
-                tiled,dupes=expanded(im,(),fraction,pool,mirror_check,parallel_tiles,small_poses,task)
+                tiled,dupes=expanded(im,(),fraction,pool,mirror_check,parallel_tiles,small_poses,task,proposals)
                 base,u=task.result()
             else:
                 _,base=infer(im)
                 u=time.perf_counter()
-                tiled,dupes=expanded(im,base,fraction,pool,mirror_check,parallel_tiles,small_poses)
+                tiled,dupes=expanded(im,base,fraction,pool,mirror_check,parallel_tiles,small_poses,proposals=proposals)
             v=time.perf_counter()
             report={'fast_batches':fast_batches,'small_poses':small_poses,'batch_tiles':batch_estimate is not None,'parallel_tiles':parallel_tiles,'mirror_check':mirror_check,'provider':'coreml' if coreml else 'cpu','fraction':fraction,'verify_moderate':verify_moderate,'key':key,'i':i,'raw_ms':round(1000*(u-t),2),'total_ms':round(1000*(v-t),2),'duplicates_removed':dupes,'before':len(base),'after':len(tiled)}
             if manual is not None:
@@ -182,11 +231,15 @@ def run(key,out,log,fraction=.40,verify_moderate=False,coreml=False,pool=None,st
                 for label,poses in [('baseline',base),('tiles',tiled)]:
                     report[label]=summarize([item for r,q in zip(rows,associate(rows,poses)) for item in score(r,q)])
 
-            yield im, rows, manual, report, tiled
+            if confirm:
+                yield im, rows, manual, report, proposals, tiled
+            else:
+                yield im, rows, manual, report, tiled
 
     layout=[]
     measurement = Stability() if steady else None
-    stream = display_window(frames()) if steady else ((f,None,None,None) for f in frames())
+    raw_frames = confirmed_frames(frames()) if confirm else frames()
+    stream = display_window(raw_frames) if steady else ((f,None,None,None) for f in raw_frames)
     for (im, rows, manual, report, tiled), prev, current, following in stream:
         i = report['i']
         t0=time.perf_counter()
@@ -244,7 +297,11 @@ if __name__=='__main__':
                         help='Recover small poses confirmed by overlapping tiles in the same frame')
     parser.add_argument('--fast-batches',action='store_true',
                         help='Trim empty joint rows and run independent Core ML batches concurrently')
+    parser.add_argument('--confirm-nearby',action='store_true',
+                        help='Confirm weak current poses using adjacent frames of this clip')
     args=parser.parse_args()
+    if args.confirm_nearby and not args.small_poses:
+        parser.error('--confirm-nearby requires --small-poses')
     if args.fast_batches and not args.batch_tiles:
         parser.error('--fast-batches requires --batch-tiles')
     if args.batch_tiles and (not args.coreml or args.parallel_tiles):
@@ -264,7 +321,7 @@ if __name__=='__main__':
     with pool_context as pool, (out/"frames.jsonl").open("w") as log:
         for key in ["dock-1","dock-2","new","empty","shop"]:
             tick=time.perf_counter()
-            overlays[key]=run(key,out,log,args.fraction,args.verify_moderate,args.coreml,pool,args.steady_overlay,args.mirror_check,args.parallel_tiles,args.small_poses,args.fast_batches)
+            overlays[key]=run(key,out,log,args.fraction,args.verify_moderate,args.coreml,pool,args.steady_overlay,args.mirror_check,args.parallel_tiles,args.small_poses,args.fast_batches,args.confirm_nearby)
             elapsed[key]=time.perf_counter()-tick
             print("Finished",key,flush=True)
     timing=dict(startup=ready-started, clips=elapsed, wall=time.perf_counter()-started)
