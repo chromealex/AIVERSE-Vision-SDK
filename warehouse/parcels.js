@@ -204,6 +204,46 @@ const parcelTable=(()=>{
   while(roots.length%4)roots.push(-1024); // neutral padding for future models
   return {nodes:Int32Array.from(nodes),roots:Int32Array.from(roots)};
 })();
+// Find staggered kraft mailers inside a single broad proposal. Repeated
+// horizontal runs must form separate thin faces, with a consistent step in y.
+function flatMailers(data,w,c,box){
+  if(box.w<48||box.w<2*box.h)return [box];
+  const rows=[];
+  for(let y=box.y;y<box.y+box.h;y++){
+    let n=0;
+    for(let x=box.x;x<=box.x+box.w;x++){
+      const i=(y*w+x)*c,r=data[i],g=data[i+1],b=data[i+2];
+      if(x<box.x+box.w&&r>140&&r-b>12&&r-b<72&&r>g&&r-g<41){n++;continue}
+      if(n>=box.w*.18)rows.push({x:x-n/2,y,n});
+      n=0;
+    }
+  }
+  const groups=[];
+  for(const row of rows.sort((a,b)=>a.x-b.x)){
+    let a=groups.at(-1);
+    if(!a||row.x-a[0].x>box.w*.15)groups.push(a=[]);
+    a.push(row);
+  }
+  const out=[];
+  let sign=0;
+  for(const a of groups){
+    if(a.length<3)continue;
+    const x=a.reduce((s,p)=>s+p.x,0)/a.length,y=a.reduce((s,p)=>s+p.y,0)/a.length;
+    const width=Math.max(...a.map(p=>p.n)),height=a.length+4;
+    if(width<height*1.7||width>box.w*.6)return [box];
+    if(out.length){
+      const p=out.at(-1),dx=x-p.x-p.w/2,dy=y-p.y-p.h/2;
+      if(dx<.5*Math.max(width,p.w)||dx>1.5*Math.min(width,p.w)||Math.abs(dy)<2||sign&&dy*sign<=0)return [box];
+      sign=Math.sign(dy);
+    }
+    const left=Math.max(box.x,Math.round(x-width/2)),top=Math.max(box.y,Math.round(y-height/2));
+    out.push({x:left,y:top,w:Math.min(width,box.x+box.w-left),h:Math.min(height,box.y+box.h-top)});
+  }
+  // Two patches alone may be print on one carton. Require evidence
+  // across nearly the entire proposal before splitting a pair.
+  if(out.length===2&&out[1].x+out[1].w-out[0].x<.9*box.w)return [box];
+  return out.length>=2?out:[box];
+}
 function beltParcels(data,w,h,channels=4){
   if(data.length!==w*h*channels||!w||!h)throw Error('Invalid conveyor frame');
   const {nodes:n,roots:r}=parcelTable;
@@ -255,6 +295,6 @@ function beltParcels(data,w,h,channels=4){
     });
     if(!duplicate)boxes.push({x,y,w:width,h:height});
   }
-  return boxes.filter(b=>!conveyorPaint(data,w,h,channels,b)&&!nonParcelMaterial(data,w,h,channels,b));
+  return boxes.filter(b=>!conveyorPaint(data,w,h,channels,b)&&!nonParcelMaterial(data,w,h,channels,b)).flatMap(b=>flatMailers(data,w,channels,b));
 }
-if(typeof module!=='undefined')module.exports={beltParcels,beltRaster,packagingSamples,conveyorPaint};
+if(typeof module!=='undefined')module.exports={flatMailers,beltParcels,beltRaster,packagingSamples,conveyorPaint};

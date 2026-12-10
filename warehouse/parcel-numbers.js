@@ -10,6 +10,18 @@ function parcelNumbers(){
     if(last!==null&&ms<last)reset();
     last=ms;
     active=active.filter(p=>ms-p.ms<=450);
+    // Retire a stale merged proposal as soon as separate flat faces
+    // replace it. Otherwise a single bad frame can count the parent again.
+    active=active.filter(({box:a})=>{
+      if(a.w<2*a.h||boxes.length<2)return true;
+      let left=Infinity,right=-Infinity;
+      for(const b of boxes){
+        const x=b.x+b.w/2,y=b.y+b.h/2;
+        if(b.w*b.h*3>a.w*a.h||b.w<1.6*b.h||x<a.x||x>a.x+a.w||y<a.y||y>a.y+a.h)continue;
+        left=Math.min(left,x);right=Math.max(right,x);
+      }
+      return right-left<a.w*.25;
+    });
     const pairs=[];
     for(const p of active)for(const b of boxes){
       const a=p.box;
@@ -43,7 +55,8 @@ function parcelNumbers(){
       p.ms=ms;p.box=box;
       const length=vertical?box.w:box.h;
       const offset=(vertical?box.x:box.y)+length/2-line;
-      const side=Math.abs(offset)>Math.max(2,length*.1)?Math.sign(offset):0;
+      // Limit the dead band for wide, thin parcels while retaining a two-pixel jitter floor.
+      const side=Math.abs(offset)>Math.max(2,Math.min(length,Math.sqrt(box.w*box.h))*.1)?Math.sign(offset):0;
       if(side){
         if(!p.side)p.side=side;
         else if(p.side!==side&&!p.done){p.done=true;total++}

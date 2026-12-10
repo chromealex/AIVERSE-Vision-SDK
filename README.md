@@ -27,7 +27,7 @@ Import timestamped detections for any category as JSON. Draw outlines on photos,
 
 ## Independent Studio panel · preview
 
-[Download Vision SDK 0.7.2](https://github.com/chromealex/AIVERSE-Vision-SDK/releases/download/v0.7.2/Vision-SDK-0.7.2.zip). Extract the ZIP into the StudioPlugins user directory. Open Plugin Manager, click Reload installed, then Open Vision SDK. Requires the generic aiverse-panel-1 loader. Training is separate. The 3D demo is independent of the video. Older Studio builds without the panel loader cannot open this package. The UI is in Russian. WebGL and gzip support are required. The first 3D load can take more than 30 seconds.
+[Download Vision SDK 0.7.3](https://github.com/chromealex/AIVERSE-Vision-SDK/releases/download/v0.7.3/Vision-SDK-0.7.3.zip). Extract the ZIP into the StudioPlugins user directory. Open Plugin Manager, click Reload installed, then Open Vision SDK. Requires the generic aiverse-panel-1 loader. Training is separate. The 3D demo is independent of the video. Older Studio builds without the panel loader cannot open this package. The UI is in Russian. WebGL and gzip support are required. The first 3D load can take more than 30 seconds.
 
 - macOS and Linux · `~/.aiverse/StudioPlugins/vision-sdk/panel.json`
 - Windows · `%LOCALAPPDATA%/AIVERSE/StudioPlugins/vision-sdk/panel.json`
@@ -44,13 +44,13 @@ Keep `panel.html` beside the manifest. Verify the SHA-256 from the release befor
 | Example · Warehouse layout | Trace shelves and aisles on a paused overhead frame. Heights are illustrative. |
 | Example · 3D warehouse | Inspect a sample warehouse with selectable cameras, lighting and roof. The 3D scene is independent of the video. |
 
-Build from this checkout with `python3 -B scripts/studio_package.py`. The media desk, camera and example pages, and the logo are the inputs. No Studio checkout is required. Run `node tests/studio-package-browser.cjs packages/Vision-SDK-0.7.2.zip path/to/conveyor.mp4` with Playwright and Chrome for a smoke test.
+Build from this checkout with `python3 -B scripts/studio_package.py`. The media desk, camera and example pages, and the logo are the inputs. No Studio checkout is required. Run `node tests/studio-package-browser.cjs packages/Vision-SDK-0.7.3.zip path/to/conveyor.mp4` with Playwright and Chrome for a smoke test.
 
 ### Parcel detector performance in 0.7.2
 
-The detector now evaluates four trees together. On predecoded RGB frames at 360 × 202, the SLAM clip went from 22.5 to 44.3 FPS and Cartons from 22.2 to 35.1 FPS in one local run. These figures exclude video decoding, drawing and the Studio UI. The ordered boxes matched the previous implementation on all 884 frames. The counter matched 10 of 12 reviewed crossings on SLAM and 3 of 3 on Cartons with no extra events. The two missed SLAM crossings remain open.
+The detector now evaluates four trees together. On predecoded RGB frames at 360 × 202, the SLAM clip went from 22.5 to 44.3 FPS and Cartons from 22.2 to 35.1 FPS in one local run. These figures exclude video decoding, drawing and the Studio UI. The ordered boxes matched the previous implementation on all 884 frames. The original SLAM annotation missed one envelope. With the corrected reference, 0.7.2 matched 10 of 13 crossings on SLAM and 3 of 3 on Cartons.
 
-To reproduce, save the previous detector with `git show 0e78724:warehouse/parcels.js > /tmp/previous-parcels.cjs`. Run `node tests/belts/parcel-speed.cjs CLIP_DIRECTORY /tmp/previous-parcels.cjs` with FFmpeg and both original files listed in `tests/belts/parcel-passes.json`. The test checks input hashes, alternates evaluation order and compares every box.
+To reproduce this historical timing comparison, check out tag `v0.7.2` and save the previous detector with `git show 0e78724:warehouse/parcels.js > /tmp/previous-parcels.cjs`. Run `node tests/belts/parcel-speed.cjs CLIP_DIRECTORY /tmp/previous-parcels.cjs` with FFmpeg and both original files listed in `tests/belts/parcel-passes.json`. The test checks input hashes, alternates evaluation order and compares every box.
 
 ## Multi-camera observations
 
@@ -409,14 +409,16 @@ The reference in `tests/belts/parcel-passes.json` marks inclusive zero-based fra
 
 | Clip | Reviewed passes | Lightweight matches | Offline matches | Extra events (light / offline) |
 | --- | ---: | ---: | ---: | ---: |
-| SLAM | 12 | 10 | 2 | 0 / 0 |
+| SLAM | 13 | 13 | 2 | 0 / 0 |
 | Cartons | 3 | 3 | 0 | 0 / 0 |
+
+In 0.7.3, the last two SLAM windows were replaced by three. Frames 426–456 show three separate flat mailers crossing near frames 428, 438 and 447. Check the original with `ffmpeg -i SLAM.webm -vf "select=between(n\,426\,456)*not(mod(n\,3)),scale=1080:606,crop=300:114:390:492,drawbox=x=150:w=1:h=114:t=fill:color=red@0.65,tile=3x4:padding=1" -frames:v 1 review.png`. On this corrected reference the 0.7.2 local counter matches 10/13. The new detector groups staggered rows of kraft material within a broad proposal and retires the merged track when separate faces appear. It also narrows the counting dead band for thin packages. This is a material-specific heuristic. Count accuracy on these familiar clips does not establish mask quality or independent accuracy.
 
 The original Cartons review overcounted by two. A vertical slice of the centre column over all 402 frames shows three moving cartons. To inspect it, run `ffmpeg -i cartons.mp4 -vf "scale=360:202,format=rgb24,crop=1:202:180:0,transpose=2,tile=1x402" -frames:v 1 centre.png`. Each output row is one successive frame. The previous lightweight detector found one of these three passes.
 
 The lightweight detector now separates broad kraft faces at sustained reverse brightness steps. When a single silhouette covers two previously separate large cartons, numbering retains the last separate boxes for up to the normal 450 ms timeout. Repeated folds, long occlusions and mixed lighting still cause errors. On the eight Cartons development frames in `external.cjs`, matches at IoU ≥ 0.5 rose from 3/14 to 6/14 and unmatched predictions fell from 4 to 2. Only 3/8 counts were exact. The other 24 sorting samples retained their totals and matches. On the 413 one-second samples from `parcel-audit.cjs` no boxes changed, including the existing false positive on one of 174 negative frames.
 
-With Playwright and Chrome installed, run `node tests/parcel-passes-browser.cjs /path/to/cartons.mp4 1` and repeat with `0.25`. This checks displayed count changes against the three time windows at 50 source fps. Browser frame cadence can change the visible IDs and counts across runs. IDs only apply within a single run. Two of three normal-speed runs counted all three cartons. One missed the middle carton with 139 display updates for 402 source frames. Both quarter-speed runs counted all three. The browser check remains an open release gate.
+With Playwright and Chrome installed, run `node tests/parcel-passes-browser.cjs /path/to/cartons.mp4 1` and repeat with `0.5` and with `SLAM.webm`. The test verifies the clip hash and the time of each displayed count change. Browser frame cadence can change the visible IDs and counts across runs. IDs only apply within a single run. In a previous build, two of three normal-speed runs counted all three cartons. One missed the middle carton with 139 display updates for 402 source frames. Both quarter-speed runs counted all three. The browser check remains an open release gate.
 
 With every twentieth display callback, sampling only displayed rows lost both offline SLAM events. Replay preserved both. The large deficit on crowded cartons remains a release blocker. This check is separate from frame-level mask and count evaluations.
 

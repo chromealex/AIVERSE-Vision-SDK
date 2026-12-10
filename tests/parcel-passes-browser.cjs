@@ -3,10 +3,13 @@ const {chromium}=require('playwright');
 const {pathToFileURL}=require('node:url');
 const path=require('node:path'),fs=require('node:fs'),crypto=require('node:crypto');
 const assert=require('node:assert/strict');
-const ref=require('./belts/parcel-passes.json')['cartons.mp4'];
+const refs=require('./belts/parcel-passes.json');
 const clip=path.resolve(process.argv[2]),rate=Number(process.argv[3]||1);
 assert.ok([.25,.5,1].includes(rate));
-assert.equal(crypto.createHash('sha256').update(fs.readFileSync(clip)).digest('hex'),ref.sha256);
+const hash=crypto.createHash('sha256').update(fs.readFileSync(clip)).digest('hex');
+const ref=Object.values(refs).find(r=>r.sha256===hash);
+assert.ok(ref,'Expected a reviewed clip');
+const fps=ref===refs['cartons.mp4']?50:179/6;
 (async()=>{
  const browser=await chromium.launch({channel:'chrome'});
  try{
@@ -43,8 +46,8 @@ assert.equal(crypto.createHash('sha256').update(fs.readFileSync(clip)).digest('h
   for(const [i,[start,end]] of ref.windows.entries()){
    const event=result.events[i];
    assert.equal(event.total,'Прошло: '+(i+1));
-   // 50 fps source. UI time includes decoding and presentation delay.
-   assert.ok(event.time>=start/50&&event.time<=(end+1)/50,'Unexpected display time '+event.time);
+   // UI time includes decoding and presentation delay.
+   assert.ok(event.time>=start/fps&&event.time<=(end+1)/fps,'Unexpected display time '+event.time);
   }
  }finally{await browser.close()}
 })().catch(err=>{console.error(err);process.exitCode=1});

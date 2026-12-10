@@ -57,8 +57,12 @@ def build():
                 n>>=7
             packed.append(n)
     nodes, payload = prefix_pack(packed)
+    # Each Huffman child fits in nine bits. Store the low byte and the
+    # internal-node flag separately to avoid a long decimal array in Studio.
+    tree_bytes=bytes(v&255 for v in nodes)+bytes(
+        sum((v>>8)<<j for j,v in enumerate(nodes[i:i+8])) for i in range(0,len(nodes),8))
     decoder='''const parcelTrees=(()=>{
-      const encoded=atob('%s'),nodes=%s,trees=[],bytes=new Uint8Array(%d);
+      const encoded=atob('%s'),table=atob('%s'),nodes=Array.from({length:%d},(_,i)=>table.charCodeAt(i)+256*((table.charCodeAt(%d+(i>>3))>>(i&7))&1)),trees=[],bytes=new Uint8Array(%d);
       let bit=0;
       for(let j=0;j<bytes.length;j++){
         let n=255+nodes.length/2;
@@ -76,7 +80,7 @@ def build():
       }
       while(i<bytes.length)trees.push(Array.from({length:read()},read));
       return trees;
-    })();'''%(payload,json.dumps(nodes),len(packed))
+    })();'''%(payload,base64.b64encode(tree_bytes).decode(),len(nodes),len(nodes),len(packed))
     parcel=parcel.replace(tree_line,decoder)
     # Keep the isolated Studio panel within its 1 MiB package limit.
     parcel=subprocess.check_output([str(root/'node_modules/.bin/esbuild'),'--minify','--charset=utf8',
