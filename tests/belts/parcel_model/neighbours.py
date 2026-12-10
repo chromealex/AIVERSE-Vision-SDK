@@ -28,7 +28,10 @@ def distinct(a, b):
     return area < .60*min(w*h, u*v) and area < .35*(w*h+u*v-area)
 
 
-def recover(base, coarse_count, proposals, refined):
+STRONG_EVIDENCE = .825
+
+
+def recover(base, coarse_count, proposals, refined, *, geometry=True):
     if not base or not 0 < coarse_count < len(proposals):
         return base
     if len(proposals) != len(refined):
@@ -36,6 +39,7 @@ def recover(base, coarse_count, proposals, refined):
     support = [[], []]
     reliable = [[], []]
     ranked = []
+    pairs = [[], []]
     for i, ((raw, prior), (box, blended)) in enumerate(zip(proposals, refined)):
         if blended < .5:
             continue
@@ -45,8 +49,10 @@ def recover(base, coarse_count, proposals, refined):
             reliable[scale].append(raw)
         # ParcelRefiner returns an equal blend with the original score.
         evidence = 2*blended - prior
+        if geometry and blended >= .55 and evidence >= .75:
+            pairs[scale].append((raw, box, evidence))
         score = .15*prior + .85*evidence
-        if score >= .825:
+        if score >= STRONG_EVIDENCE:
             ranked.append((box, score))
     # Require both heads to support the original neighbour too. Otherwise
     # a weak machine component can seed more detections on the same machine.
@@ -66,7 +72,40 @@ def recover(base, coarse_count, proposals, refined):
         # A recovered neighbour cannot seed further detections.
         if any(aligned(box, r) for r in anchors):
             result.append(box)
+    # Both raw boxes must support the same corrected boundaries. Preserve
+    # the priority of earlier results and never grow a chain of neighbours.
+    # Reserve weak pairs for crowded frames. A speculative addition must
+    # not set the maximum parcel size in the scene (e.g. a robot arm).
+    if geometry and anchors and len(base) >= 4:
+        largest = max(w*h for _, _, w, h in base)
+        for box in consensus(pairs):
+            if box[2]*box[3] > largest:
+                continue
+            if (all(distinct(box, r) for r in result)
+                    and any(aligned(box, r) for r in anchors)):
+                result.append(box)
     return result
+
+
+def consensus(pairs):
+    """Check the mean corrected box against both independent raw boxes."""
+    ranked = []
+    for raw, a, first in pairs[0]:
+        for other, b, second in pairs[1]:
+            # Agreement alone can outline a gripper next to a package.
+            # Require strong appearance evidence from at least one crop.
+            if max(first, second) < STRONG_EVIDENCE:
+                continue
+            if overlap(a, b) < .5:
+                continue
+            box = [round((u + v) / 2) for u, v in zip(a, b)]
+            x, y, w, h = box
+            if min(x, 304-x-w) < .2*w or min(y, 304-y-h) < .2*h:
+                continue
+            agreement = min(overlap(box, raw), overlap(box, other))
+            if agreement >= .80:
+                ranked.append((box, agreement))
+    return [b for b, _ in sorted(ranked, key=lambda p: -p[1])]
 
 
 def relaxed(row):

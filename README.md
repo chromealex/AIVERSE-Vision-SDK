@@ -73,6 +73,50 @@ For local playback, pausing and tracing tests, download a clip from Wikimedia Co
 
 For forecast evaluation, import either `warehouse.csv` or `warehouse_staffed.csv` from the Simulation SDK examples. The history table compares the mean absolute error of completed two-minute forecasts against using the latest available count. Video playback and forecast evaluation use independent inputs.
 
+## Additional parcel checks in the offline preprocessor
+
+In a frame with at least four accepted packages, two weaker detections can now support a neighbouring package when their corrected geometry agrees with both original boxes at IoU ≥ 0.80. At least one crop must have strong appearance evidence. Only previously trusted neighbours can seed a new detection. The extra box cannot exceed the largest accepted parcel area. The compact panel model is unchanged. For the comparison recipe below pass `--no-consensus` to the prior run to reproduce the original 0.5.20 preprocessor. Use fresh output paths for each run.
+
+The updated detector retained all 1,089 earlier mask rasters pixel for pixel on 292 Package-Seg images. At IoU ≥ 0.50 it gained two matches, reaching 910 of 2,389, with 181 unmatched predictions. Exact counts remained at 19/292. All 174 empty controls stayed clear. The development runs informed the thresholds, including a rejected change that outlined a gripper in top.mp4 frame 1198. The initial version also outlined grippers on held.mp4. With the final restrictions no extra boxes remained on the four familiar clips (16,812 frames). This comparison rechecked all changed batches after tightening the acceptance conditions. It measures changes against the old model, not ground-truth accuracy. These results do not meet the release criteria.
+
+### Reproduce the error analysis and video review
+
+Use the decoded test split, backbone, SDK, MODEL, WORK and VIDEOS paths from the instructions below. The diagnostic reruns segmentation on manual boxes in a temporary directory. It only returns grouped counts and never sends reference boxes to the detector. It assigns boxes within two pixels of the 304×304 boundary to the border group first. Remaining boxes with a shorter side below 24 pixels are small. The other boxes form the third group.
+
+| Region | Labels | Matched masks | Missed with predicted boxes but matched with reference boxes |
+| --- | ---: | ---: | ---: |
+| Border | 606 | 74 | 450 |
+| Small interior | 639 | 151 | 450 |
+| Other interior | 1,144 | 685 | 362 |
+
+Supplying reference boxes yielded 2,172 matches. This diagnostic uses ground truth at input and must stay separate from production quality metrics.
+
+```sh
+python3 "$SDK/tests/belts/parcel-diagnostics.py" "$WORK/test" "$WORK/current-masks.json"
+node "$SDK/tests/belts/external.cjs" "$VIDEOS/Independent" --export-304 "$WORK/conveyor"
+python3 "$MODEL/audit_dual.py" "$WORK/conveyor" "$WORK/conveyor.json" --backbone "$WORK/dino.safetensors"
+```
+
+The reproducible export scales each sampled frame directly to 304×304 using FFmpeg. Both versions matched 63/101 foreground boxes with 14 unmatched and 12/32 exact counts. The older 65/101 report could not be reproduced bit for bit with this decode path. Sampled background cartons are outside the manual counting definition.
+
+The additional [sorting recording](https://huggingface.co/datasets/puheliang/dual_arm_collaborative_express_parcel_sorting_20260525_all_merged/tree/f60bfb6f888988a319c54c65a9adf1b19ef2bfb1/videos/observation.images.top/chunk-000) uses the same camera setup. Twelve evenly spaced frames were annotated before inference. The 48 approximate visible boxes include partly obscured parcels. Both versions matched 31, missed 17 and produced two unmatched boxes. Only one count was exact. One false detection covers the gripper at frame 1180. The HTML shows masks and estimated faces for visual review. Only boxes have manual labels. Numbers reset each frame.
+
+```sh
+SOURCE=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["source"])' "$SDK/tests/belts/sorting-reference.json")
+curl -fL "$SOURCE" -o "$WORK/file-001.mp4"
+python3 "$SDK/tests/belts/sorting-split.py" "$WORK/file-001.mp4" "$WORK/sorting"
+python3 "$MODEL/audit_dual.py" "$WORK/sorting" "$WORK/sorting.json" --backbone "$WORK/dino.safetensors"
+node "$SDK/tests/belts/sorting-review.cjs" "$WORK/sorting" "$WORK/sorting.json" "$WORK/sorting.html"
+```
+
+To reproduce the separate ten-second annotated excerpt, install Chrome and expose Playwright to Node. The exporter checks the sidecar digest and cadence. The video is re-encoded and may differ from the original sample. The 30 fps playback rate does not measure processing speed.
+
+```sh
+ffmpeg -ss 35 -i "$WORK/file-001.mp4" -t 10 -map 0:v:0 -an -c:v libx264 -preset fast -crf 16 -pix_fmt yuv420p -movflags +faststart "$WORK/sorting-35s.mp4"
+python3 "$MODEL/video.py" "$WORK/sorting-35s.mp4" --backbone "$WORK/dino.safetensors"
+node "$SDK/tests/belts/sorting-video.cjs" "$WORK/sorting-35s.mp4" "$WORK/annotated.mp4"
+```
+
 ## Adjacent parcels in the offline preprocessor (0.5.20)
 
 The DINOv2 preprocessor reuses the two full-frame feature maps to check weaker local peaks beside an accepted parcel. Both resolutions must support the original parcel and the new box. Recovery requires room for the entire mask crop. It never uses a manual camera region, motion or an earlier frame. A recovered box cannot start a chain of additions. The original boxes keep their indices. The mask model can still redistribute boundary pixels when boxes overlap.

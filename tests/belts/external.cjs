@@ -4,8 +4,13 @@
 const {execFileSync}=require('node:child_process');
 const path=require('node:path');
 const assert=require('node:assert/strict');
-const models=process.argv.slice(3).map(p=>require(path.resolve(p)));
-if(!models.length)models.push(require('../../warehouse/parcels.js'));
+const fs=require('node:fs');
+const exportSplit=process.argv[3]==='--export-304';
+const models=exportSplit?[]:process.argv.slice(3).map(p=>require(path.resolve(p)));
+const names=[],labels=[],chunks=[];
+if(exportSplit){
+  assert.equal(process.argv.length,5,'Expected source directory and --export-304 output-directory');
+}else if(!models.length)models.push(require('../../warehouse/parcels.js'));
 const cases={
  'held.mp4':{height:270,filter:'fps=1/25',frames:[
  [[35,66,42,26],[63,73,43,33],[90,59,40,38],[181,124,36,39]],
@@ -49,9 +54,18 @@ const audit={height:270,filter:'fps=1/25',start:210,frames:[
  [[28,67,46,36],[64,62,42,38],[91,58,40,36],[20,91,44,37],[156,134,37,27]]
 ]};
 for(const [file,{filter,frames,height=202,start=0}] of [...Object.entries(cases),['held.mp4',audit]]){
- const sz=360*height*3;
- const raw=execFileSync('ffmpeg',['-v','error','-ss',String(start),'-i',path.join(process.argv[2],file),'-vf',filter+',scale=360:'+height,'-frames:v',String(frames.length),'-f','rawvideo','-pix_fmt','rgb24','-'],{maxBuffer:sz*frames.length+1});
+ const width=exportSplit?304:360,rows=exportSplit?304:height;
+ const sz=width*rows*3;
+ const raw=execFileSync('ffmpeg',['-v','error','-ss',String(start),'-i',path.join(process.argv[2],file),'-vf',filter+',scale='+width+':'+rows,'-frames:v',String(frames.length),'-f','rawvideo','-pix_fmt','rgb24','-'],{maxBuffer:sz*frames.length+1});
  assert.equal(raw.length,sz*frames.length);
+ if(exportSplit){
+  chunks.push(raw);
+  frames.forEach((ref,i)=>{
+   names.push(file+'-'+start+'-'+i);
+   labels.push(ref.map(([x,y,w,h])=>[x*304/360,y*304/height,w*304/360,h*304/height]));
+  });
+  continue;
+ }
  for(const model of models){
   let exact=0,error=0,matched=0,predicted=0,expected=0;
   const counts=frames.map((ref,i)=>{
@@ -67,4 +81,14 @@ for(const [file,{filter,frames,height=202,start=0}] of [...Object.entries(cases)
   });
   console.log(file,start,JSON.stringify({counts,exact,error,expected,predicted,matched}));
  }
+}
+
+if(exportSplit){
+ const out=process.argv[4];
+ assert.equal(new Set(names).size,32);
+ assert.equal(labels.flat().length,101);
+ fs.mkdirSync(out);
+ fs.writeFileSync(path.join(out,'test.rgb'),Buffer.concat(chunks));
+ fs.writeFileSync(path.join(out,'names.json'),JSON.stringify(names));
+ fs.writeFileSync(path.join(out,'test.json'),JSON.stringify(labels));
 }

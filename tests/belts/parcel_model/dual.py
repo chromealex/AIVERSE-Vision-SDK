@@ -50,7 +50,8 @@ def select_refined(proposals, refined):
 
 
 class DualDetector:
-    def __init__(self, backbone, device, refine=True, neighbours=True):
+    def __init__(self, backbone, device, refine=True, neighbours=True, geometry=True):
+        self.geometry = geometry
         self.neighbours = neighbours and refine
         self.refiner = ParcelRefiner(device) if refine else None
         self.models = []
@@ -90,5 +91,5 @@ class DualDetector:
                         rows.append(first + second if second else [])
                     checked = self.refiner(features, rows)
                     for i, split, raw, verified in zip(active, splits, rows, checked):
-                        result[i] = recover(result[i], split, raw, verified)
+                        result[i] = recover(result[i], split, raw, verified, geometry=self.geometry)
         return result

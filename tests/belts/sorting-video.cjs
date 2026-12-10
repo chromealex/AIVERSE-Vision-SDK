@@ -1,0 +1,66 @@
+// Export the ten-second, silent sorting sample at its original 30 fps.
+const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
+const {spawn}=require('node:child_process'),{once}=require('node:events');
+const {chromium}=require('playwright'),assert=require('node:assert/strict');
+async function render(input,output){
+ const clip=fs.readFileSync(input),side=JSON.parse(fs.readFileSync(input+'.parcels.json'));
+ assert.equal(side.format,'parcel-304-v1');
+ assert.equal(side.sha256,crypto.createHash('sha256').update(clip).digest('hex'));
+ assert.equal(side.frames.length,300);
+ assert.equal(side.us.length,300);
+ side.us.forEach((v,i)=>assert.ok(Math.abs(v-i*1e6/30)<2));
+ assert.ok(!fs.existsSync(output),'Choose a fresh output file');
+ const browser=await chromium.launch({channel:'chrome'});
+ let encoder;
+ try{
+  const page=await browser.newPage();
+  page.setDefaultTimeout(15000);
+  await page.setContent('<video muted preload="auto"></video><canvas width="960" height="720"></canvas>');
+  for(const name of ['dense-count','cluster-weights','cluster-boxes','mask-weights','parcel-masks','parcel-callouts']){
+   await page.addScriptTag({path:path.join(__dirname,'../../warehouse',name+'.js')});
+  }
+  await page.evaluate(async src=>{
+   const v=document.querySelector('video');
+   await new Promise((ok,fail)=>{v.onloadeddata=ok;v.onerror=()=>fail(Error('Video decode failed'));v.src=src});
+   if(v.videoWidth!==640||v.videoHeight!==480||Math.abs(v.duration-10)>.01)throw Error('Expected the 640x480 sorting excerpt');
+  },'data:video/mp4;base64,'+clip.toString('base64'));
+  encoder=spawn('ffmpeg',['-v','error','-n','-f','image2pipe','-framerate','30','-vcodec','mjpeg','-i','-',
+   '-an','-c:v','libx264','-preset','fast','-crf','17','-pix_fmt','yuv420p','-movflags','+faststart',output],
+   {stdio:['pipe','ignore','inherit']});
+  const done=once(encoder,'close');
+  for(const [index,boxes] of side.frames.entries()){
+   const jpg=await page.evaluate(async({index,boxes})=>{
+    const v=document.querySelector('video'),canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d');
+    await new Promise((ok,fail)=>{
+     const timer=setTimeout(()=>fail(Error('Frame seek timeout')),6000);
+     v.onseeked=()=>{clearTimeout(timer);ok()};v.currentTime=(index+.5)/30;
+    });
+    ctx.drawImage(v,0,0,960,720);
+    const small=document.createElement('canvas');small.width=small.height=304;
+    const c=small.getContext('2d');c.drawImage(v,0,0,304,304);
+    const pixels=c.getImageData(0,0,304,304).data;
+    const raw=boxes.map(([x,y,w,h])=>({x,y,w,h})).sort((a,b)=>a.x+a.w/2-b.x-b.w/2);
+    const owner=parcelMasks(pixels,304,304,raw),sx=960/304,sy=720/304;
+    const screen=raw.map(b=>({x:b.x*sx,y:b.y*sy,w:b.w*sx,h:b.h*sy}));
+    const contours=parcelContours(owner,304,304,screen,0,0,sx,sy);
+    drawParcelCallouts(ctx,screen.map((b,j)=>{
+     const zone=Math.min(2,Math.floor((b.x+b.w/2)/320));
+     return {...b,id:j+1,segment:true,volume:true,contour:contours[j],
+      faces:cartonFaces(pixels,304,304,raw[j],4,owner,j+1)?.map(([x,y])=>[x*sx,y*sy]),
+      color:['#82caff','#ffd36b','#56efd0'][zone],text:['Слева','По центру','Справа'][zone]};
+    }));
+    ctx.fillStyle='#061728ed';ctx.fillRect(0,676,960,44);
+    ctx.font='600 17px system-ui';ctx.fillStyle='#77e8d2';ctx.fillText('VISION SDK    /    СОРТИРОВКА',22,704);
+    ctx.fillStyle='#eff6ff';ctx.fillText('В кадре  '+boxes.length+'     ·     Номера внутри кадра',570,704);
+    return canvas.toDataURL('image/jpeg',.95).split(',')[1];
+   },{index,boxes});
+   if(!encoder.stdin.write(Buffer.from(jpg,'base64')))await once(encoder.stdin,'drain');
+  }
+  encoder.stdin.end();
+  assert.equal((await done)[0],0);
+ }finally{
+  if(encoder&&encoder.exitCode===null)encoder.kill();
+  await browser.close();
+ }
+}
+render(...process.argv.slice(2)).catch(err=>{console.error(err);process.exitCode=1});

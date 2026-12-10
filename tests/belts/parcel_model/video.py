@@ -23,7 +23,7 @@ def timeline(source):
     return pts
 
 
-def analyze(source, backbone, refine=True, neighbours=True):
+def analyze(source, backbone, refine=True, neighbours=True, geometry=True):
     start = time.perf_counter()
     pts = timeline(source)
     digest = hashlib.sha256()
@@ -32,7 +32,7 @@ def analyze(source, backbone, refine=True, neighbours=True):
             digest.update(chunk)
     torch.set_num_threads(5)
     device = 'mps' if torch.backends.mps.is_available() else 'cpu'
-    detector = DualDetector(backbone, device, refine=refine, neighbours=neighbours)
+    detector = DualDetector(backbone, device, refine=refine, neighbours=neighbours, geometry=geometry)
     args = ['ffmpeg', '-v', 'error', '-nostdin', '-i', str(source), '-map', '0:v:0',
             '-vf', 'scale=304:304', '-fps_mode', 'passthrough',
             '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-']
@@ -63,9 +63,12 @@ if __name__ == '__main__':
     parser.add_argument('--backbone', type=Path, default=Path('dino.safetensors'))
     parser.add_argument('--no-refine', action='store_true', help='Use the 0.5.18 two-scale baseline')
     parser.add_argument('--no-neighbours', action='store_true', help='Use the 0.5.19 refinement without neighbour recovery')
+    parser.add_argument('--no-consensus', action='store_true',
+                        help='Use the original 0.5.20 neighbour recovery')
     args = parser.parse_args()
     source = args.video.resolve(strict=True)
     output = source.with_suffix(source.suffix + '.parcels.json')
-    data = analyze(source, args.backbone, refine=not args.no_refine, neighbours=not args.no_neighbours)
+    data = analyze(source, args.backbone, refine=not args.no_refine, neighbours=not args.no_neighbours,
+                   geometry=not args.no_consensus)
     output.write_text(json.dumps(data, separators=(',', ':')) + '\n')
     print(output)
