@@ -162,7 +162,7 @@ def build(root):
 addEventListener('message',e=>{if(e.source===parent&&e.data==='pause')pauseBoth()})
 </script></body>""")
     pages['media'] = base64.b64encode(gzip.compress(media.encode(), mtime=0)).decode()
-    inventory = (root / 'studio' / 'models.html').read_bytes()
+    inventory = (root / 'studio' / 'models.html').read_text(encoding='utf-8').encode()
     pages['models'] = base64.b64encode(gzip.compress(inventory, mtime=0)).decode()
     logo = (root / 'docs/brand/icon-on-dark.svg').read_text(encoding='utf-8')
     data = SHELL.replace('__LOGO__', logo).replace('__ASSETS__', json.dumps(pages, separators=(',', ':'))).encode()
