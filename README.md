@@ -73,6 +73,12 @@ For local playback, pausing and tracing tests, download a clip from Wikimedia Co
 
 For forecast evaluation, import either `warehouse.csv` or `warehouse_staffed.csv` from the Simulation SDK examples. The history table compares the mean absolute error of completed two-minute forecasts against using the latest available count. Video playback and forecast evaluation use independent inputs.
 
+## Recognition readiness checks
+
+Run `node tests/belts/parcel-release.cjs mask-audit.json readiness.json` on an audit with one row per labelled frame. Include empty belt frames for negative coverage. The command recomputes one-to-one matches at IoU ≥ 0.50 from the audit scores, reports missed instances and incorrect counts separately, and exits nonzero when a sample check fails. The proposed targets are at least 95% precision, 90% recall, exact counts on 90% of frames, and zero detections on sampled empty belts. A missing negative sample fails the check. The Package-Seg benchmark alone contains no empty belts.
+
+These targets are engineering defaults for the preview. Require separate evaluation on unseen recordings from multiple locations, per-camera results and measured end-to-end playback on the target hardware before shipping. The current model fails the sample checks. A successful sample report alone does not establish release readiness.
+
 ## Conveyor demo (0.5.16)
 
 Dense mode verifies borderline scale proposals with the parcel mask network. A candidate scoring from 0.8 up to 1.19 needs at least 176 of 576 crop logits above 2. Stronger detections and original-view anchors keep priority. The standard belt counter is unchanged.
