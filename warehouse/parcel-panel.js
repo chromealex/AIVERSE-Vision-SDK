@@ -144,7 +144,11 @@ function paint(mediaTime){
   review(count,!dense&&!clusterMode()&&video.paused&&!video.seeking?parcelLightCount(pixels,w,h,4,count):count,cal);
   seek.value=video.currentTime;el('Time').textContent=clock(video.currentTime)+' / '+clock(video.duration);
 }
-function tick(_,info){paint(info?.mediaTime);if(!video.paused)callback=video.requestVideoFrameCallback(tick)}
+function tick(_,info){
+  // Subscribe before inference so the browser can queue the next presented frame.
+  if(!video.paused)callback=video.requestVideoFrameCallback(tick);
+  paint(info?.mediaTime);
+}
 video.onplay=()=>{play.textContent='Пауза';tick()};
 video.onpause=()=>{video.cancelVideoFrameCallback(callback);play.textContent='Пуск';paint()};
 video.onseeked=paint;
