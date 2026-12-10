@@ -176,6 +176,10 @@ def audit_folder(folder, *, write=True):
     path = folder / 'timing.json'
     if path.exists():
         timing = json.loads(path.read_text())
+        overlap = timing.get('overlap_export', False)
+        if type(overlap) is not bool:
+            raise ValueError('Invalid export mode')
+        report['overlapExport'] = overlap
         clips = timing['clips']
         wall, startup = timing['wall'], timing['startup']
         if (set(clips) != set(LENGTHS)
@@ -185,7 +189,16 @@ def audit_folder(folder, *, write=True):
             raise ValueError('Invalid wall clock measurements')
         for key, elapsed in clips.items():
             m = report['clips'][key]
-            if elapsed * 1000 + .02*m['frames'] < m['ms']:
+            minimum = m['ms']
+            if overlap:
+                # The producer and writer can overlap, but each is serial.
+                # A frame cannot be rendered before its own inference has finished.
+                rows = sorted((r for r in records if r['key'] == key), key=lambda r: r['i'])
+                producer = minimum = 0
+                for row in rows:
+                    producer += row['total_ms']
+                    minimum = max(minimum, producer) + row['render_ms']
+            if elapsed * 1000 + .02*m['frames'] < minimum:
                 raise ValueError('Clip time shorter than frame processing')
             m['exportFps'] = m['frames'] / elapsed
         report['total']['exportFps'] = report['total']['frames'] / wall

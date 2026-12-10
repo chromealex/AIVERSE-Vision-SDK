@@ -38,12 +38,12 @@ function decode(runs) {
 }
 
 // Ambiguous reference pixels cannot establish that two parcels were merged.
-function mixedMasks(refs,masks,scores) {
+function mixedMasks(refs,masks,scores,{absorbed,fragments}) {
   const unique=new Int32Array(W*W);
   refs.forEach((pixels,j)=>{
     for(const k of pixels)unique[k]=unique[k]===0?j+1:-1;
   });
-  const result=[];
+  const result=[], pieces=refs.map(()=>[]);
   masks.forEach((pixels,index)=>{
     const counts=new Map();
     for(const k of pixels){
@@ -52,11 +52,24 @@ function mixedMasks(refs,masks,scores) {
     }
     const labels=[...counts].filter(([,n])=>5*n>=pixels.size).sort(([a],[b])=>a-b);
     if(labels.length>=2)result.push({index,area:pixels.size,matched:scores[index]>=.5,labels});
+    // A small neighbour can disappear into a much larger mask without
+    // contributing 20% of it. Require exclusive majorities of both parcels.
+    const mains=labels.filter(([j,n])=>2*n>refs[j].length);
+    for(const [j,n] of counts){
+      if(5*n<pixels.size && 2*n>refs[j].length){
+        for(const [main] of mains)absorbed.push({index,main,small:j,pixels:n,area:refs[j].length});
+      }
+      // Ignore slivers and masks dominated by other parcels or background.
+      if(5*n>=refs[j].length && 2*n>pixels.size)pieces[j].push({index,pixels:n});
+    }
+  });
+  pieces.forEach((parts,label)=>{
+    if(parts.length>=2)fragments.push({label,pieces:parts});
   });
   return result;
 }
 
-function inspect(polygons,frame,mixed) {
+function inspect(polygons,frame,mixed,separation={absorbed:[],fragments:[]}) {
   assert.equal(frame.expected,polygons.length);
   const boxes=polygons.map(bounds), refs=polygons.map(raster);
   const {owner,masks}=decode(frame.runs);
@@ -64,7 +77,7 @@ function inspect(polygons,frame,mixed) {
   const scores=evaluate(refs,masks,hits);
   assert.deepEqual(scores,frame.mask,'Mask scores disagree with the reference polygons');
   assert.deepEqual(hits,frame.detected,'Outdated per-instance matches');
-  if(mixed)mixed.push(...mixedMasks(refs,masks,scores));
+  if(mixed)mixed.push(...mixedMasks(refs,masks,scores,separation));
   const counts=refs.map(pixels => {
     const row=new Map();
     for (const p of pixels) if (owner[p]) row.set(owner[p],(row.get(owner[p])||0)+1);
@@ -94,8 +107,8 @@ function audit(names,polygons,report) {
   let predicted=0;
   const frames=report.frames.map((frame,i)=>{
     assert.equal(frame.image,names[i]);
-    const mixed=[];
-    const labels=inspect(polygons[i],frame,mixed);
+    const mixed=[],separation={absorbed:[],fragments:[]};
+    const labels=inspect(polygons[i],frame,mixed,separation);
     predicted+=frame.runs.length;
     for (const {size,near,outcome} of labels) {
       const spacing=near?'near':'isolated';
@@ -104,12 +117,18 @@ function audit(names,polygons,report) {
         g.expected++; g[outcome]++;
       }
     }
-    return {image:frame.image,labels,mixed};
+    return {image:frame.image,labels,mixed,...separation};
   });
   const matched=groups.all?.matched??0;
   const totals={expected:groups.all?.expected??0,predicted,matched,unmatched:predicted-matched};
   for (const [key,value] of Object.entries(totals)) assert.equal(report.summary.mask[key],value,key);
-  return {totals,groups,frames};
+  const separation={
+    absorbedLabels:frames.reduce((n,f)=>n+new Set(f.absorbed.map(a=>a.small)).size,0),
+    absorbedPairs:frames.reduce((n,f)=>n+f.absorbed.length,0),
+    absorbedMasks:frames.reduce((n,f)=>n+new Set(f.absorbed.map(a=>a.index)).size,0),
+    fragmentedLabels:frames.reduce((n,f)=>n+f.fragments.length,0)
+  };
+  return {totals,groups,separation,frames};
 }
 
 if (require.main===module) {

@@ -200,7 +200,25 @@ def confirmed_frames(stream):
 def counts(poses,boxes):
     assigned=associate([{'box':b} for b in boxes],poses)
     return sum(bool(p) for p in assigned)
-def run(key,out,log,fraction=.40,verify_moderate=False,coreml=False,pool=None,steady=False,mirror_check=False,parallel_tiles=False,small_poses=False,fast_batches=False,confirm=False):
+def export_frames(stream, write, overlap):
+    """Overlap inference with one ordered writer, retaining at most one export."""
+    if not overlap:
+        for frame in stream:
+            write(frame)
+        return
+    # Captions, layout, log and encoder are stateful. Only this worker uses them.
+    # Do not use the inference pool here — tile jobs can wait for one another.
+    with ThreadPoolExecutor(max_workers=1) as writer:
+        pending = None
+        for frame in stream:
+            if pending is not None:
+                pending.result()
+            pending = writer.submit(write, frame)
+        if pending is not None:
+            pending.result()
+
+
+def run(key,out,log,fraction=.40,verify_moderate=False,coreml=False,pool=None,steady=False,mirror_check=False,parallel_tiles=False,small_poses=False,fast_batches=False,confirm=False,overlap_export=False):
     w,h=(854,480) if key=='new' else ((1280,720) if key.startswith('dock') else (720,1280))
     p=subprocess.Popen(['ffmpeg','-nostdin','-loglevel','error','-i',str(root/'Runtime'/(key+'.mp4')),'-f','rawvideo','-pix_fmt','rgb24','-'],stdout=subprocess.PIPE)
     encoder=subprocess.Popen(['ffmpeg','-nostdin','-loglevel','error','-f','rawvideo','-s',f'{w}x{h}','-pix_fmt','rgb24','-r','12','-i','-','-c:v','libx264','-preset','veryfast','-crf','15','-pix_fmt','yuv420p','-movflags','+faststart','-y',str(out/(key+'.mp4'))],stdin=subprocess.PIPE)
@@ -243,7 +261,8 @@ def run(key,out,log,fraction=.40,verify_moderate=False,coreml=False,pool=None,st
     measurement = Stability() if steady else None
     raw_frames = confirmed_frames(frames()) if confirm else frames()
     stream = display_window(raw_frames) if steady else ((f,None,None,None) for f in raw_frames)
-    for (im, rows, manual, report, tiled), prev, current, following in stream:
+    def write(frame):
+        (im, rows, manual, report, tiled), prev, current, following = frame
         i = report['i']
         t0=time.perf_counter()
         overlay=im.copy()
@@ -275,7 +294,17 @@ def run(key,out,log,fraction=.40,verify_moderate=False,coreml=False,pool=None,st
             pair.paste(left,(0,50));pair.paste(overlay,(w+8,50))
             pair.save(out/f'{key}-{i}.jpg',quality=92)
         print(json.dumps(report),file=log,flush=True)
-    encoder.stdin.close()
+    try:
+        export_frames(stream, write, overlap_export)
+    except BaseException:
+        for process in (encoder, p):
+            if process.poll() is None:
+                process.kill()
+            process.wait()
+        raise
+    finally:
+        p.stdout.close()
+        encoder.stdin.close()
     if encoder.wait() or p.wait():raise ValueError(key)
     return measurement.summary() if steady else None
 
@@ -300,6 +329,8 @@ if __name__=='__main__':
                         help='Recover small poses confirmed by overlapping tiles in the same frame')
     parser.add_argument('--fast-batches',action='store_true',
                         help='Trim empty joint rows and run independent Core ML batches concurrently')
+    parser.add_argument('--overlap-export',action='store_true',
+                        help='Render and encode one frame while evaluating the next')
     parser.add_argument('--confirm-nearby',action='store_true',
                         help='Confirm weak current poses using adjacent frames of this clip')
     args=parser.parse_args()
@@ -324,10 +355,10 @@ if __name__=='__main__':
     with pool_context as pool, (out/"frames.jsonl").open("w") as log:
         for key in ["dock-1","dock-2","new","empty","shop"]:
             tick=time.perf_counter()
-            overlays[key]=run(key,out,log,args.fraction,args.verify_moderate,args.coreml,pool,args.steady_overlay,args.mirror_check,args.parallel_tiles,args.small_poses,args.fast_batches,args.confirm_nearby)
+            overlays[key]=run(key,out,log,args.fraction,args.verify_moderate,args.coreml,pool,args.steady_overlay,args.mirror_check,args.parallel_tiles,args.small_poses,args.fast_batches,args.confirm_nearby,args.overlap_export)
             elapsed[key]=time.perf_counter()-tick
             print("Finished",key,flush=True)
-    timing=dict(startup=ready-started, clips=elapsed, wall=time.perf_counter()-started)
+    timing=dict(overlap_export=args.overlap_export,startup=ready-started, clips=elapsed, wall=time.perf_counter()-started)
     if args.steady_overlay:
         timing['overlay'] = overlays
     (out/"timing.json").write_text(json.dumps(timing,indent=2)+"\n")

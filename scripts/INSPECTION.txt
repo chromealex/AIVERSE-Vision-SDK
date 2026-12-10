@@ -1,0 +1,35 @@
+Offline warehouse inspection
+
+Run node scripts/inspect-parcels.cjs station.json. The script reads one local JSON
+file and prints a report. A missing depth measurement leaves dimensions unknown.
+The Studio parcel viewer does not acquire depth or run this command automatically.
+
+A minimal input with one motion event and no depth camera is
+{"parcels":[{}],"motion":[{"ms":0,"occupied":true,"speed":0},{"ms":500,"occupied":true,"speed":0},{"ms":1000,"occupied":true,"speed":0},{"ms":1500,"occupied":true,"speed":0},{"ms":2000,"occupied":true,"speed":0}]}
+
+motion contains aggregate foreground speed in pixels/second with strictly
+increasing timestamps in milliseconds. Use a fixed camera and stable scale.
+Default settings are pauseMs 2000, maxGapMs 500 and minSpeed 2. A continuous
+loaded pause raises a single possible-belt-stop for operator review. Gaps,
+missing speed, empty belt and resumed motion reset the timer.
+
+Each parcel accepts an optional mask object with width, height, reference and
+observed. Both masks are binary strings, row-major in the same rectified plane.
+Set occluded or clipped when the view is incomplete. An area difference of at
+least 3% after boundary suppression triggers review. Compare identical SKUs
+at a known scale and orientation. Test fixtures cover synthetic changes only.
+This cannot distinguish occlusion, bad registration, segmentation error or
+physical damage. Surface scratches or torn tape may leave no silhouette change.
+
+For a fixed rectified overhead RGB-D camera, supply the additional top-level
+view, board and check objects, and a sample per parcel. See the exact synthetic
+inputs in tests/parcel-dimensions.test.js. Use registered axial depth in mm.
+A calibration board and an independent known box are required. The sample
+must contain measured top corners, not a detection bounding box. Real hardware
+accuracy is unverified. Run node --test tests/parcel-{inspection,dimensions}.test.js.
+
+To benchmark anonymized pose export, repeat the --confirm-nearby run from
+tests/pose/README.txt with a fresh output directory and --overlap-export.
+Run python -B scripts/performance_pose_export.py SERIAL_DIR OVERLAPPED_DIR.
+Compare the same hardware, clips and settings. This overlaps rendering and
+encoding with model processing. It does not change model weights or thresholds.

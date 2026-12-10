@@ -70,6 +70,7 @@ function draw(){
  }
  outline($('Mode').value,draft,false)
 }
+const queues=[['Pending','На проверку',p=>!p.reviewed],['Blank','Без контуров',p=>!p.reviewed&&!p.objects.length],['Marked','Проверить контуры',p=>!p.reviewed&&p.objects.length]]
 function update(){
  const r=current(), n=photos.filter(p=>p.reviewed).length
  $('Stats').textContent=n+' / '+photos.length+' проверено · '+photos.reduce((s,p)=>s+p.objects.length,0)+' объектов'
@@ -81,7 +82,11 @@ function update(){
  const parcels=photos.filter(p=>p.reviewed&&p.objects.length&&p.objects.every(o=>o.kind==='parcel'))
  $('Training').textContent='Подтверждённые фото посылок · обучение '+parcels.filter(p=>p.split==='train').length+' · проверка '+parcels.filter(p=>p.split==='val').length
  const lock=busy||!!draft.length
- for(const key of ['Add','Folder','Photos','Open','Save','Next','Prev','Pending','Split','Remove','Restore','Empty','Mode'])$(key).disabled=lock
+ for(const [id,title,match] of queues){
+  const n=photos.filter(match).length
+  $(id).disabled=lock||!n;$(id).textContent=title+' · '+n
+ }
+ for(const key of ['Add','Folder','Photos','Open','Save','Next','Prev','Split','Remove','Restore','Empty','Mode'])$(key).disabled=lock
  $('Save').disabled=lock||!r;$('Done').disabled=busy||!valid(draft);$('Undo').disabled=busy||!r||(!draft.length&&!r.objects.length)
  if(!r){$('List').replaceChildren();return}
  $('Empty').textContent=r.reviewed?'Вернуть на проверку':r.objects.length?'Подтвердить кадр':'Подтвердить пустой'
@@ -96,7 +101,7 @@ function update(){
  }
  Array.from(list.children).forEach((b,i)=>{
   const p=photos[i];b.disabled=lock;b.setAttribute('aria-current',i===index)
-  b.lastChild.textContent=(p.reviewed?'✓ ':'')+p.name+' · '+p.split+' · '+p.objects.length
+  b.lastChild.textContent=(p.reviewed?'✓ ':p.objects.length?'Проверить контуры · ':'Без контуров · ')+p.name+' · '+p.split+' · '+p.objects.length
  })
  draw()
 }
@@ -201,9 +206,8 @@ $('Restore').onclick=()=>{
 $('Split').onchange=()=>{for(const p of photos)if(p.source===current().source)p.split=$('Split').value;changed();update()}
 $('Prev').onclick=()=>select((index+photos.length-1)%photos.length)
 $('Next').onclick=()=>select((index+1)%photos.length)
-$('Pending').onclick=()=>{
- for(let j=1;j<=photos.length;j++){const i=(index+j)%photos.length;if(!photos[i].reviewed)return select(i)}
- tell('Все кадры проверены.')
+for(const [id,,match] of queues)$(id).onclick=()=>{
+ for(let j=1;j<=photos.length;j++){const i=(index+j)%photos.length;if(match(photos[i]))return select(i)}
 }
 $('Save').onclick=()=>{
  const blob=new Blob([JSON.stringify({format,photos,categories:custom})],{type:'application/json'})
