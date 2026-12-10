@@ -25,6 +25,12 @@ The trainer refuses to overwrite a checkpoint. Saving requires lower validation 
 
 In a trial using 24 Package-Seg training photos and 24 separate validation photos (253 parcels), box matches fell from 87 to 86 and mask matches from 86 to 85. False masks rose from 9 to 10. The trainer rejected the candidate. Keep demo videos separate from training. Any saved candidate still requires independent checks and is never activated automatically. Custom categories remain available for manual review only.
 
+For small-parcel experiments, append `--mosaic --epochs 10` to the training command using the original review file. This optional mode needs at least four eligible training photos and at least one small validation parcel. Only confirmed training images are combined. Each of four seeded shuffles partitions the images into groups of four, dropping any incomplete final group for that shuffle. The four images fill a 304 × 304 canvas with the split at 152, 112, 192 or 132 pixels on both axes. Outlines are rescaled and translated with their images. Original training photos are retained. The generated examples reuse the same objects and must never be treated as independent evaluation images. Do not augment an already mosaicked export again.
+
+The report separates `trainLabels`, `trainSmall` and generated `mosaics` counts. A small parcel has bounding-box area below 900 pixels at 304 × 304. The top-level `small` and `masks.small` fields measure validation box and mask matches on this subset. Mosaic mode also requires a strict increase in small mask matches to save weights.
+
+Using 24 training photos with 165 labels (18 small) produced 24 extra mosaics with 660 label placements (508 small). On 24 unchanged validation photos, 5 of 153 small masks matched both before and after the ten-epoch trial. Overall mask matches fell from 86 to 84 and false masks rose from 9 to 10 despite lower validation loss. The candidate was rejected.
+
 Run `node tests/datasets-browser.cjs` after building the panel. Pass an optional reviewed JSON path to check the full import and export cycle in an isolated frame.
 
 ## Warehouse demo

@@ -34,23 +34,40 @@ function draw(){
  if(!active)return
  const w=canvas.width,h=canvas.height
  ctx.drawImage(active,0,0,w,h)
- const outline=(kind,points,final)=>{
+ const objects=current().objects, dense=objects.length>5&&objects.every(o=>o.kind===objects[0].kind)
+ const tags=[]
+ const outline=(kind,points,final,index)=>{
   if(!points.length)return
-  const color=palette[classes.indexOf(kind)%palette.length], size=Math.max(2,w/340)
+  const color=palette[classes.indexOf(kind)%palette.length], size=Math.max(1.5,w/(dense?570:425))
   ctx.strokeStyle=color;ctx.lineWidth=size;ctx.beginPath()
   for(const [x,y] of points)ctx.lineTo(x*w,y*h)
   if(final){ctx.closePath();ctx.fillStyle=color+'30';ctx.fill()}
   ctx.stroke()
   ctx.fillStyle=color
-  for(const [x,y] of points)ctx.fillRect(x*w-size,y*h-size,2*size,2*size)
+  if(!final)for(const [x,y] of points)ctx.fillRect(x*w-size,y*h-size,2*size,2*size)
   if(final){
+   if(dense){
+    const xs=points.map(p=>p[0]*w),ys=points.map(p=>p[1]*h)
+    tags.push([index+1,(Math.min(...xs)+Math.max(...xs))/2,(Math.min(...ys)+Math.max(...ys))/2,color])
+    return
+   }
    ctx.font='bold '+size*5+'px system-ui'
    const text=name(kind), width=ctx.measureText(text).width+8
    const x=Math.max(0,Math.min(w-width,points[0][0]*w)),y=Math.max(size*6,points[0][1]*h)
    ctx.fillRect(x,y-size*6,width,size*6);ctx.fillStyle='#061725';ctx.fillText(text,x+4,y-size)
   }
  }
- for(const o of current().objects)outline(o.kind,o.points,true)
+ objects.forEach((o,i)=>outline(o.kind,o.points,true,i))
+ const used=[],r=Math.max(10,w/75)
+ ctx.font='bold '+r+'px system-ui'
+ for(const [id,cx,cy,color] of tags){
+  const x=Math.max(r,Math.min(w-r,cx)),y=Math.max(r,Math.min(h-r,cy))
+  if(used.some(([u,v])=>Math.hypot(x-u,y-v)<2*r+2))continue
+  used.push([x,y])
+  ctx.fillStyle='#061725';ctx.strokeStyle=color;ctx.lineWidth=r/9
+  ctx.beginPath();ctx.arc(x,y,r-1,0,Math.PI*2);ctx.fill();ctx.stroke()
+  ctx.fillStyle='white';ctx.fillText(id,x-ctx.measureText(id).width/2,y+r*.35)
+ }
  outline($('Mode').value,draft,false)
 }
 function update(){
@@ -92,7 +109,9 @@ async function select(i){
  ctx.clearRect(0,0,canvas.width,canvas.height)
  await img.decode()
  if(r!==current())return
- active=img;canvas.width=r.width;canvas.height=r.height;draw()
+ active=img
+ const scale=Math.max(1,Math.min(1440/r.width,1800/r.height))
+ canvas.width=Math.round(r.width*scale);canvas.height=Math.round(r.height*scale);draw()
  $('List').children[i].scrollIntoView({block:'nearest'})
 }
 async function decode(src){

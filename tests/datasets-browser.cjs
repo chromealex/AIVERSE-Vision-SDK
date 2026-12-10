@@ -16,6 +16,8 @@ const fs=require('node:fs'),path=require('node:path')
    await page.setContent('<iframe style="width:1200px;height:930px" sandbox="allow-scripts allow-downloads"></iframe>')
    await page.locator('iframe').evaluate((f,s)=>f.srcdoc=s,html)
    const f=page.frameLocator('iframe')
+   await f.locator('#ds > summary').waitFor({state:'attached'})
+   if(await f.locator('#closeTour').isVisible())await f.locator('#closeTour').click()
    await f.locator('#ds > summary').click()
    return id=>f.locator('#ds'+id)
   }
@@ -73,6 +75,22 @@ const fs=require('node:fs'),path=require('node:path')
   assert.deepEqual(JSON.parse(await save()),JSON.parse(raw))
   await q('Undo').click()
   assert(await q('Save').isDisabled())
+  q=await open()
+  await q('Canvas').evaluate(c=>{
+   const ctx=c.getContext('2d'), draw=ctx.fillText.bind(ctx)
+   c.labels=[]
+   ctx.fillText=(text,...args)=>{c.labels.push(String(text));draw(text,...args)}
+  })
+  const dense=JSON.parse(raw)
+  dense.photos[0].objects=Array.from({length:6},(_,i)=>{
+   const x=.05+.30*(i%3),y=.05+.45*Math.floor(i/3)
+   return {kind:'parcel',points:[[x,y],[x+.2,y],[x+.2,y+.3],[x,y+.3]]}
+  })
+  await file('Open','dense.json',Buffer.from(JSON.stringify(dense)))
+  await q('Canvas').waitFor()
+  await q('Canvas').evaluate(c=>new Promise(resolve=>requestAnimationFrame(()=>resolve())))
+  assert.deepEqual(await q('Canvas').evaluate(c=>c.labels.slice(-6)),['1','2','3','4','5','6'])
+  assert.deepEqual(JSON.parse(await save()),dense)
   assert.deepEqual(errors,[])
   console.log('Dataset import, classes, annotations, split, undo and round trip passed')
  }finally{await b.close()}

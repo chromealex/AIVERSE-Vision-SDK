@@ -59,6 +59,38 @@ def examples(doc, *, outlines=False):
         yield (*row, objects) if outlines else row
 
 
+def mosaics(rows):
+    """Build four-photo training examples, using only eligible training rows."""
+    train = [row for row in rows if row[0] == 'train']
+    if len(train) < 4:
+        raise ValueError('Mosaic training requires at least four confirmed training photos')
+    rng = np.random.default_rng(541)
+    for cut in (152, 112, 192, 132):
+        order = rng.permutation(len(train))
+        for start in range(0, len(train)-3, 4):
+            canvas = Image.new('RGB', (304, 304))
+            target = np.zeros((5, 32, 32), np.float32)
+            labels = []
+            for slot, index in enumerate(order[start:start+4]):
+                _, rgb, _, _, objects = train[index]
+                x, y = (cut if slot % 2 else 0), (cut if slot >= 2 else 0)
+                w, h = (304-cut if x else cut), (304-cut if y else cut)
+                image = Image.fromarray(rgb).resize((w, h), Image.Resampling.LANCZOS)
+                canvas.paste(image, (x, y))
+                for obj in objects:
+                    poly = np.asarray(obj['points']) * [w, h] + [x, y]
+                    lo, hi = poly.min(0), poly.max(0)
+                    labels.append([*lo, *(hi-lo)])
+                    add_polygon(target, poly / 304)
+            # Never turn a positive photograph into an empty training target.
+            if not labels or target[0].any():
+                yield np.array(canvas), target, labels
+
+
+def small_indices(boxes):
+    return {i for i, (_, _, w, h) in enumerate(boxes) if w*h < 900}
+
+
 def matched_boxes(predictions, truth):
     pairs = sorted(((overlap(a, b), i, j) for i,a in enumerate(predictions)
                     for j,b in enumerate(truth)), reverse=True)
@@ -122,10 +154,21 @@ def assess(validation, baseline, candidate):
             masks.append((set(found[variant]), len(proposed)))
         return rects, masks
     a, b = scores(baseline, 0), scores(candidate, 1)
-    return tuple(compare_instances(expected, x, y) for x,y in zip(a,b,strict=True))
+    reports = []
+    small = [small_indices(row[3]) for row in validation]
+    for x, y in zip(a, b, strict=True):
+        report = compare_instances(expected, x, y)
+        report['small'] = dict(expected=sum(map(len, small)))
+        for key, scores_by_image in (('before', x), ('after', y)):
+            report['small'][key] = sum(len(ids & hits) for ids, (hits, _) in
+                                       zip(small, scores_by_image, strict=True))
+        reports.append(report)
+    return tuple(reports)
 
 
-def accepts(boxes, masks):
+def accepts(boxes, masks, *, require_small=False):
+    if require_small and masks['small']['after'] <= masks['small']['before']:
+        return False
     for report in (boxes, masks):
         if report['lostFrames'] or report['extraFalseFrames']:
             return False
@@ -138,7 +181,7 @@ def improved(before, after):
             and (after['matched'] > before['matched'] or after['false'] < before['false']))
 
 
-def train(dataset, backbone, initial, output, epochs):
+def train(dataset, backbone, initial, output, epochs, mosaic=False):
     if output.exists() or dataset.stat().st_size > 48*1024*1024 or not 1 <= epochs <= 30:
         raise ValueError('Use a new checkpoint path, at most 48 MiB of data and 1–30 epochs')
     torch.manual_seed(535)
@@ -146,6 +189,10 @@ def train(dataset, backbone, initial, output, epochs):
     rows = list(examples(json.loads(dataset.read_bytes()), outlines=True))
     if not all(any(split == key and y[0].any() for split, _, y, _, _ in rows) for key in ('train', 'val')):
         raise ValueError('Confirm parcel examples from separate training and validation sources')
+    training = [r for r in rows if r[0] == 'train']
+    validation = [r for r in rows if r[0] == 'val']
+    if mosaic and not any(small_indices(r[3]) for r in validation):
+        raise ValueError('Mosaic training needs small validation parcels to measure gains')
     encoder = Frozen(backbone, 'cpu')
     model = parcel_head().eval()
     model.load_state_dict(torch.load(initial, weights_only=True, map_location='cpu'))
@@ -153,10 +200,21 @@ def train(dataset, backbone, initial, output, epochs):
     model.requires_grad_(False)
     model[-1].requires_grad_(True)
     batches = {'train': [], 'val': []}
+    def encode(split, image, target):
+        x = torch.from_numpy(image).permute(2, 0, 1).unsqueeze(0).contiguous()
+        batches[split].append((model[:-1](encoder(x).half().float()), torch.from_numpy(target)[None]))
+    generated = dict(images=0, labels=0, small=0)
     with torch.no_grad():
         for split, image, target, _, _ in rows:
-            x = torch.from_numpy(image).permute(2, 0, 1).unsqueeze(0).contiguous()
-            batches[split].append((model[:-1](encoder(x).half().float()), torch.from_numpy(target)[None]))
+            encode(split, image, target)
+        if mosaic:
+            for image, target, boxes in mosaics(rows):
+                encode('train', image, target)
+                generated['images'] += 1
+                generated['labels'] += len(boxes)
+                generated['small'] += len(small_indices(boxes))
+            if not generated['small']:
+                raise ValueError('No small parcels in training mosaics')
     def loss(split):
         x, y = zip(*batches[split])
         return criterion(model[-1](torch.cat(x)), torch.cat(y))
@@ -175,12 +233,13 @@ def train(dataset, backbone, initial, output, epochs):
     if not np.isfinite([baseline, best]).all():
         raise ValueError('Non-finite training result')
     detector = DualDetector(backbone, 'cpu', parcel_weights=initial)
-    validation = [r for r in rows if r[0] == 'val']
     baseline_boxes = predictions(detector, validation)
     detector.models[0][1].load_state_dict(state)
     boxes, masks = assess(validation, baseline_boxes, predictions(detector, validation))
-    report = dict(**boxes, masks=masks, train=len(batches['train']), val=len(validation),
-                  baselineLoss=baseline, candidateLoss=best, saved=best < baseline and accepts(boxes, masks))
+    report = dict(**boxes, masks=masks, train=len(training), val=len(validation),
+                  trainLabels=sum(len(r[3]) for r in training),
+                  trainSmall=sum(len(small_indices(r[3])) for r in training), mosaics=generated,
+                  baselineLoss=baseline, candidateLoss=best, saved=best < baseline and accepts(boxes, masks, require_small=mosaic))
     if report['saved']:
         with output.open('xb') as f:
             torch.save(state, f)
@@ -193,5 +252,7 @@ if __name__ == '__main__':
     parser.add_argument('output', type=Path)
     parser.add_argument('--backbone', type=Path, required=True)
     parser.add_argument('--initial', type=Path, default=Path(__file__).with_name('head.pt'))
+    parser.add_argument('--mosaic', action='store_true',
+                        help='Add smaller parcels from training photos and require a small-mask gain')
     parser.add_argument('--epochs', type=int, default=5)
     print(json.dumps(train(**vars(parser.parse_args()))))

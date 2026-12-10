@@ -66,3 +66,47 @@ class DatasetTests(unittest.TestCase):
         reports = assess(rows, [[]]*25, [[]]*24 + [[box]])
         self.assertTrue(accepts(*reports), reports)
         self.assertEqual(reports[1]['after'], dict(matched=1, missed=0, false=0))
+
+    def test_training_mosaics_keep_pixels_and_boxes_together(self):
+        from review_parcels import mosaics, np, small_indices
+        rows = []
+        for i in range(1, 6):
+            # Each colour identifies a different source and polygon width.
+            rgb = np.full((304,304,3), i, dtype=np.uint8)
+            poly = [[0,0],[.1*i,0],[.1*i,.25],[0,.25]]
+            rows.append(('train' if i < 5 else 'val', rgb, None, [], [dict(points=poly)]))
+        first = list(mosaics(rows))
+        again = list(mosaics(rows[:4]))
+        self.assertEqual(len(first), 4)
+        for (im, target, boxes), (copy, labels, expected) in zip(first, again, strict=True):
+            np.testing.assert_array_equal(im, copy)
+            np.testing.assert_array_equal(target, labels)
+            self.assertEqual(boxes, expected)
+            self.assertEqual(set(np.unique(im)), {1,2,3,4})
+            self.assertEqual(len(boxes), 4)
+            self.assertTrue(target[0].any())
+            cut = int(boxes[1][0])
+            for x,y,w,h in boxes:
+                ident = im[int(y), int(x), 0]
+                self.assertAlmostEqual(w, (.1*ident)*(cut if not x else 304-cut))
+                self.assertAlmostEqual(h, .25*(cut if not y else 304-cut))
+        self.assertEqual(small_indices([[0,0,30,30], [0,0,29,30]]), {1})
+        with self.assertRaisesRegex(ValueError, 'four'):
+            list(mosaics(rows[1:]))
+
+    def test_mosaic_mode_requires_real_small_mask_gain(self):
+        from review_parcels import accepts, compare_instances
+        gain = compare_instances([2], [({0}, 1)], [({0,1}, 2)])
+        stable = dict(gain, small=dict(expected=1, before=1, after=1))
+        self.assertTrue(accepts(gain, stable))
+        self.assertFalse(accepts(gain, stable, require_small=True))
+        better = dict(gain, small=dict(expected=1, before=0, after=1))
+        self.assertTrue(accepts(gain, better, require_small=True))
+        self.assertFalse(accepts(gain, dict(better, lostFrames=[0]), require_small=True))
+
+    def test_small_patches_do_not_become_false_empty_examples(self):
+        from review_parcels import mosaics, np
+        tiny = dict(points=[[0,0],[.02,0],[.02,.02],[0,.02]])
+        rgb = np.full((304,304,3), 30, dtype=np.uint8)
+        self.assertEqual(list(mosaics([('train', rgb, None, [], [tiny])]*4)), [])
+        self.assertEqual(len(list(mosaics([('train', rgb, None, [], [])]*4))), 4)
