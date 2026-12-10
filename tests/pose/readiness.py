@@ -26,6 +26,7 @@ def audit(rows):
     verification = set()
     providers = set()
     per_clip = {}
+    group_sizes = {}
     for row in rows:
         k, i = key = row['key'], count(row['i'])
         if key not in expected or key in seen:
@@ -42,7 +43,8 @@ def audit(rows):
         verification.add(mode)
         metrics = per_clip.setdefault(k, dict(frames=0, figures=0, matched=0, missed=0,
             unverified=0, falseOnEmpty=0, falseFrames=0, joints=0, hits=0, strict=0,
-            missing=0, outside=0, ms=0))
+            missing=0, outside=0, ms=0, groupFrames=0, groupComplete=0,
+            groupPartial=0, groupNone=0))
         metrics['frames'] += 1
         n = count(row['after'])
         for field in ('total_ms', 'render_ms'):
@@ -60,6 +62,15 @@ def audit(rows):
             metrics['figures'] += len(manual)
             metrics['matched'] += hits
             metrics['missed'] += len(manual) - hits
+            if len(manual) >= 2:
+                # A spare or duplicate pose cannot fill an unmatched reference.
+                outcome = ('groupComplete' if hits == len(manual) else
+                           'groupPartial' if hits else 'groupNone')
+                size = group_sizes.setdefault(str(len(manual)), dict(
+                    groupFrames=0, groupComplete=0, groupPartial=0, groupNone=0))
+                for counter in (metrics, size):
+                    counter['groupFrames'] += 1
+                    counter[outcome] += 1
             if k != 'empty':
                 metrics['unverified'] += n - hits
         if k == 'empty':
@@ -83,6 +94,7 @@ def audit(rows):
         raise ValueError('Incomplete run or inconsistent crop sizes')
     total = {field: sum(m[field] for m in per_clip.values()) for field in per_clip['shop']}
     for m in [*per_clip.values(), total]:
+        m['groupCoverage'] = m['groupComplete']/m['groupFrames'] if m['groupFrames'] else None
         m['recall'] = m['matched']/m['figures'] if m['figures'] else None
         m['pck10'] = m['hits']/m['joints'] if m['joints'] else None
         m['pck05'] = m['strict']/m['joints'] if m['joints'] else None
@@ -91,7 +103,7 @@ def audit(rows):
                   jointAccuracy=all(m['pck10'] >= .90 for m in per_clip.values() if m['joints']),
                   emptyControl=total['falseFrames'] == 0,
                   renderAtPlaybackRate=all(m['renderedFps'] >= 12 for m in per_clip.values()))
-    return dict(provider=providers.pop(), fraction=scales.pop(), verify_moderate=verification.pop(), clips=per_clip, total=total, checks=checks,
+    return dict(groupSizes=group_sizes, provider=providers.pop(), fraction=scales.pop(), verify_moderate=verification.pop(), clips=per_clip, total=total, checks=checks,
                 passedSampleChecks=all(checks.values()), precision=None,
                 limitations=['Partial figure labels', 'Familiar clips', 'Decode and encode excluded'])
 

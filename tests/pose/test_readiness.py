@@ -66,3 +66,32 @@ class ReadinessChecks(TestCase):
         report = audit(rows.values())
         self.assertGreater(report['total']['renderedFps'], 12)
         self.assertFalse(report['checks']['renderAtPlaybackRate'])
+
+    def test_multiple_poses_do_not_guarantee_group_coverage(self):
+        rows = sample()
+        rows['shop',6].update(after=3, tile_matches=2)
+        rows['dock-2',3].update(after=0, tile_matches=0)
+        report = audit(rows.values())
+        total = report['total']
+        self.assertEqual(total['groupFrames'], 15)
+        self.assertEqual(total['groupComplete'], 13)
+        self.assertEqual(total['groupPartial'], 1)
+        self.assertEqual(total['groupNone'], 1)
+        self.assertEqual(total['groupCoverage'], 13/15)
+        self.assertEqual(report['clips']['shop']['groupCoverage'], 5/6)
+        self.assertEqual(report['groupSizes']['3']['groupPartial'], 1)
+        self.assertEqual(report['groupSizes']['4']['groupNone'], 1)
+        self.assertEqual(total['unverified'], 1)
+
+    def test_empty_and_joint_annotations_do_not_inflate_group_totals(self):
+        rows = sample()
+        rows['empty',3]['after'] = 3
+        rows['shop',8]['after'] = 5
+        report = audit(rows.values())
+        self.assertIsNone(report['clips']['empty']['groupCoverage'])
+        self.assertEqual(report['clips']['empty']['groupFrames'], 0)
+        self.assertEqual(report['total']['groupFrames'], 15)
+        self.assertEqual({k:v['groupFrames'] for k,v in report['groupSizes'].items()},
+                         {'2':3, '3':9, '4':3})
+        self.assertEqual(report['total']['groupComplete'], 15)
+        self.assertFalse(report['checks']['emptyControl'])
