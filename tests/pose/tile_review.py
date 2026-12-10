@@ -14,10 +14,10 @@ from metrics import score, summarize, joint_matches
 from overlay import render
 from display_filter import Stability, display_window, smooth
 batch_estimate=None
-def initialize(verify_moderate=False,coreml=False,batch_tiles=False,small_poses=False):
+def initialize(verify_moderate=False,coreml=False,batch_tiles=False,small_poses=False,fast_batches=False):
     global infer,estimate,supported,refs,joints,batch_estimate
     read_checked(root)
-    infer,estimate,supported,*extra=load(root/'Runtime',include_tiles=True,verify_moderate=verify_moderate,coreml=coreml,batch_tiles=batch_tiles,small_poses=small_poses)
+    infer,estimate,supported,*extra=load(root/'Runtime',include_tiles=True,verify_moderate=verify_moderate,coreml=coreml,batch_tiles=batch_tiles,small_poses=small_poses,fast_batches=fast_batches)
     batch_estimate=extra[0] if extra else None
     refs=json.loads((src/'video/pose-reference.json').read_text())
     joints=json.loads((src/'reference.json').read_text())
@@ -89,7 +89,7 @@ def nested(pose, existing):
     return min(xs)-size/2 <= x <= max(xs)+size/2 and min(ys)-size/2 <= y <= max(ys)+size/2
 
 
-def expanded(im,base,fraction=.40,pool=None,mirror_check=False,parallel_tiles=False,small_poses=False):
+def expanded(im,base,fraction=.40,pool=None,mirror_check=False,parallel_tiles=False,small_poses=False,full_task=None):
     side=round(fraction*max(im.size))
     weak=[]
     extra=[]
@@ -103,7 +103,9 @@ def expanded(im,base,fraction=.40,pool=None,mirror_check=False,parallel_tiles=Fa
     else:
         prepared=pool.map(prepare,(part for _,_,part in parts)) if pool else (None for _ in parts)
         results=(estimate(part,prepared=tensor) for (_,_,part),tensor in zip(parts,prepared))
-    for (x,y,part),predictions in zip(parts,results,strict=True):
+    def check_tile(tile, predictions):
+        x,y,part = tile
+        weak,extra,retry = [],[],[]
         pending=[]
         for q in predictions:
             conf,p,_=q
@@ -122,6 +124,21 @@ def expanded(im,base,fraction=.40,pool=None,mirror_check=False,parallel_tiles=Fa
         if pending:
             flipped=estimate(part,True)
             retry.extend((c,m) for c,p,m in pending if corroborates(c,p,flipped))
+        return weak, extra, retry
+
+    work = []
+    for tile, predictions in zip(parts,results,strict=True):
+        if full_task is None:
+            work.append(check_tile(tile,predictions))
+        else:
+            work.append(pool.submit(check_tile,tile,predictions))
+    for item in work:
+        proposals, verified, mirrored = item if full_task is None else item.result()
+        weak.extend(proposals)
+        extra.extend(verified)
+        retry.extend(mirrored)
+    if full_task is not None:
+        base,_=full_task.result()
     keep=list(base)
     for conf,p in sorted(extra,key=lambda a:-a[0]):
         if not any(same(p,q) for q in keep):keep.append(p)
@@ -133,7 +150,7 @@ def expanded(im,base,fraction=.40,pool=None,mirror_check=False,parallel_tiles=Fa
 def counts(poses,boxes):
     assigned=associate([{'box':b} for b in boxes],poses)
     return sum(bool(p) for p in assigned)
-def run(key,out,log,fraction=.40,verify_moderate=False,coreml=False,pool=None,steady=False,mirror_check=False,parallel_tiles=False,small_poses=False):
+def run(key,out,log,fraction=.40,verify_moderate=False,coreml=False,pool=None,steady=False,mirror_check=False,parallel_tiles=False,small_poses=False,fast_batches=False):
     w,h=(854,480) if key=='new' else ((1280,720) if key.startswith('dock') else (720,1280))
     p=subprocess.Popen(['ffmpeg','-nostdin','-loglevel','error','-i',str(root/'Runtime'/(key+'.mp4')),'-f','rawvideo','-pix_fmt','rgb24','-'],stdout=subprocess.PIPE)
     encoder=subprocess.Popen(['ffmpeg','-nostdin','-loglevel','error','-f','rawvideo','-s',f'{w}x{h}','-pix_fmt','rgb24','-r','12','-i','-','-c:v','libx264','-preset','veryfast','-crf','15','-pix_fmt','yuv420p','-movflags','+faststart','-y',str(out/(key+'.mp4'))],stdin=subprocess.PIPE)
@@ -146,11 +163,19 @@ def run(key,out,log,fraction=.40,verify_moderate=False,coreml=False,pool=None,st
 
             im=Image.frombytes('RGB',(w,h),raw)
             t=time.perf_counter()
-            _,base=infer(im)
-            u=time.perf_counter()
-            tiled,dupes=expanded(im,base,fraction,pool,mirror_check,parallel_tiles,small_poses)
+            if fast_batches:
+                def full(image):
+                    _, poses = infer(image)
+                    return poses, time.perf_counter()
+                task = pool.submit(full, im)
+                tiled,dupes=expanded(im,(),fraction,pool,mirror_check,parallel_tiles,small_poses,task)
+                base,u=task.result()
+            else:
+                _,base=infer(im)
+                u=time.perf_counter()
+                tiled,dupes=expanded(im,base,fraction,pool,mirror_check,parallel_tiles,small_poses)
             v=time.perf_counter()
-            report={'small_poses':small_poses,'batch_tiles':batch_estimate is not None,'parallel_tiles':parallel_tiles,'mirror_check':mirror_check,'provider':'coreml' if coreml else 'cpu','fraction':fraction,'verify_moderate':verify_moderate,'key':key,'i':i,'raw_ms':round(1000*(u-t),2),'total_ms':round(1000*(v-t),2),'duplicates_removed':dupes,'before':len(base),'after':len(tiled)}
+            report={'fast_batches':fast_batches,'small_poses':small_poses,'batch_tiles':batch_estimate is not None,'parallel_tiles':parallel_tiles,'mirror_check':mirror_check,'provider':'coreml' if coreml else 'cpu','fraction':fraction,'verify_moderate':verify_moderate,'key':key,'i':i,'raw_ms':round(1000*(u-t),2),'total_ms':round(1000*(v-t),2),'duplicates_removed':dupes,'before':len(base),'after':len(tiled)}
             if manual is not None:
                 report.update(reference=len(manual),baseline_matches=counts(base,manual),tile_matches=counts(tiled,manual))
             if rows:
@@ -217,7 +242,11 @@ if __name__=='__main__':
                         help='Process five tiles together on Core ML')
     parser.add_argument('--small-poses',action='store_true',
                         help='Recover small poses confirmed by overlapping tiles in the same frame')
+    parser.add_argument('--fast-batches',action='store_true',
+                        help='Trim empty joint rows and run independent Core ML batches concurrently')
     args=parser.parse_args()
+    if args.fast_batches and not args.batch_tiles:
+        parser.error('--fast-batches requires --batch-tiles')
     if args.batch_tiles and (not args.coreml or args.parallel_tiles):
         parser.error('--batch-tiles requires --coreml and excludes --parallel-tiles')
     if args.parallel_tiles and not args.coreml:
@@ -226,16 +255,16 @@ if __name__=='__main__':
     out=args.out.resolve()
     if src==out or src in out.parents:parser.error('Use a folder outside the source tree')
     started=time.perf_counter()
-    initialize(args.verify_moderate,args.coreml,args.batch_tiles,args.small_poses)
+    initialize(args.verify_moderate,args.coreml,args.batch_tiles,args.small_poses,args.fast_batches)
     ready=time.perf_counter()
     elapsed={}
     overlays={}
     out.mkdir(exist_ok=True,parents=True)
-    pool_context=ThreadPoolExecutor(max_workers=4) if args.coreml else nullcontext()
+    pool_context=ThreadPoolExecutor(max_workers=7 if args.fast_batches else 4) if args.coreml else nullcontext()
     with pool_context as pool, (out/"frames.jsonl").open("w") as log:
         for key in ["dock-1","dock-2","new","empty","shop"]:
             tick=time.perf_counter()
-            overlays[key]=run(key,out,log,args.fraction,args.verify_moderate,args.coreml,pool,args.steady_overlay,args.mirror_check,args.parallel_tiles,args.small_poses)
+            overlays[key]=run(key,out,log,args.fraction,args.verify_moderate,args.coreml,pool,args.steady_overlay,args.mirror_check,args.parallel_tiles,args.small_poses,args.fast_batches)
             elapsed[key]=time.perf_counter()-tick
             print("Finished",key,flush=True)
     timing=dict(startup=ready-started, clips=elapsed, wall=time.perf_counter()-started)

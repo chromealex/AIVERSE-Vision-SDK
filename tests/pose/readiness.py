@@ -44,6 +44,7 @@ def audit(rows):
     mirror_modes = set()
     parallel_modes = set()
     small_modes = set()
+    fast_modes = set()
     batch_modes = set()
     providers = set()
     per_clip = {}
@@ -68,6 +69,10 @@ def audit(rows):
         batch = row.get('batch_tiles', False)
         if type(batch) is not bool or (batch and (parallel or provider != 'coreml')):
             raise ValueError('Invalid tile batch mode')
+        fast = row.get('fast_batches', False)
+        if type(fast) is not bool or (fast and not batch):
+            raise ValueError('Invalid fast batch mode')
+        fast_modes.add(fast)
         batch_modes.add(batch)
         scales.add(row.get('fraction', .40))
         mode = row.get('verify_moderate', False)
@@ -129,6 +134,8 @@ def audit(rows):
         raise ValueError('Mixed or missing mirror modes')
     if len(small_modes) != 1:
         raise ValueError('Mixed small pose modes')
+    if len(fast_modes) != 1:
+        raise ValueError('Mixed fast batch modes')
     if len(batch_modes) != 1:
         raise ValueError('Mixed tile batch modes')
     if len(parallel_modes) != 1:
@@ -151,7 +158,7 @@ def audit(rows):
                   jointAccuracy=all(m['pck10'] >= .90 for m in per_clip.values() if m['joints']),
                   emptyControl=total['falseFrames'] == 0,
                   renderAtPlaybackRate=all(m['renderedFps'] >= 12 for m in per_clip.values()))
-    return dict(small_poses=small_modes.pop(), batch_tiles=batch_modes.pop(), parallel_tiles=parallel_modes.pop(), mirror_check=mirror_modes.pop(), groupSizes=group_sizes, provider=providers.pop(), fraction=scales.pop(), verify_moderate=verification.pop(), clips=per_clip, total=total, checks=checks,
+    return dict(fast_batches=fast_modes.pop(), small_poses=small_modes.pop(), batch_tiles=batch_modes.pop(), parallel_tiles=parallel_modes.pop(), mirror_check=mirror_modes.pop(), groupSizes=group_sizes, provider=providers.pop(), fraction=scales.pop(), verify_moderate=verification.pop(), clips=per_clip, total=total, checks=checks,
                 passedSampleChecks=all(checks.values()), precision=None,
                 limitations=['Partial figure labels', 'Familiar clips', 'Decode and encode excluded'])
 

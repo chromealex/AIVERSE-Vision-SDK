@@ -1,5 +1,7 @@
 """One-to-one figure review on fixed anonymized shop and wide warehouse stills."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 import io
 import json
 from pathlib import Path
@@ -75,24 +77,25 @@ def review(image, row, poses, path):
     output.save(path, quality=94)
 
 
-def run(root, coreml, previews=None, mirror_check=False, batch_tiles=False, small_poses=False, wide_review=False):
+def run(root, coreml, previews=None, mirror_check=False, batch_tiles=False, small_poses=False, wide_review=False, fast_batches=False):
     import tile_review as model
     model.root = root
-    model.initialize(verify_moderate=True, coreml=coreml, batch_tiles=batch_tiles, small_poses=small_poses)
+    model.initialize(verify_moderate=True, coreml=coreml, batch_tiles=batch_tiles, small_poses=small_poses, fast_batches=fast_batches)
     rows = json.loads((HERE / ('wide-review.json' if wide_review else 'census.json')).read_text())
     if previews:
         previews.mkdir(parents=True, exist_ok=True)
     frames = {}
-    for row in rows:
-        image = still(root, row)
-        _, base = model.infer(image)
-        poses, _ = model.expanded(image, base, .25, mirror_check=mirror_check, small_poses=small_poses)
-        name = row['clip'] + ('-frame-' + str(row['frame']) if 'frame' in row
-                             else '-second-' + str(row['second']))
-        frames[name] = classify(row['people'], row['uncertain'], poses)
-        if previews:
-            review(image, row, poses, previews / (name + '.jpg'))
-    return dict(wide_review=wide_review, small_poses=small_poses, batch_tiles=batch_tiles, mirror_check=mirror_check, provider='coreml' if coreml else 'cpu', frames=frames,
+    with (ThreadPoolExecutor(max_workers=7) if fast_batches else nullcontext()) as pool:
+        for row in rows:
+            image = still(root, row)
+            _, base = model.infer(image)
+            poses, _ = model.expanded(image, base, .25, pool=pool, mirror_check=mirror_check, small_poses=small_poses)
+            name = row['clip'] + ('-frame-' + str(row['frame']) if 'frame' in row
+                                 else '-second-' + str(row['second']))
+            frames[name] = classify(row['people'], row['uncertain'], poses)
+            if previews:
+                review(image, row, poses, previews / (name + '.jpg'))
+    return dict(fast_batches=fast_batches, wide_review=wide_review, small_poses=small_poses, batch_tiles=batch_tiles, mirror_check=mirror_check, provider='coreml' if coreml else 'cpu', frames=frames,
                 groups={group: aggregate([v for k, v in frames.items() if k.startswith(group)])
                         for group in (('dock',) if wide_review else ('shop', 'dock'))}, total=aggregate(list(frames.values())))
 
@@ -106,10 +109,13 @@ if __name__ == '__main__':
     parser.add_argument('--batch-tiles', action='store_true')
     parser.add_argument('--small-poses', action='store_true')
     parser.add_argument('--wide-review', action='store_true')
+    parser.add_argument('--fast-batches', action='store_true')
     parser.add_argument('--previews', type=Path)
     args = parser.parse_args()
+    if args.fast_batches and not args.batch_tiles:
+        parser.error('--fast-batches requires --batch-tiles')
     if args.batch_tiles and not args.coreml:
         parser.error('--batch-tiles requires --coreml')
-    result = run(args.root, args.coreml, args.previews, args.mirror_check, args.batch_tiles, args.small_poses, args.wide_review)
+    result = run(args.root, args.coreml, args.previews, args.mirror_check, args.batch_tiles, args.small_poses, args.wide_review, args.fast_batches)
     args.output.write_text(json.dumps(result, indent=2, allow_nan=False)+'\n')
     print(result['groups'])

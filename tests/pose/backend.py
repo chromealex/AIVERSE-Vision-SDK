@@ -42,11 +42,44 @@ def tile_batches(parts, pool, session, decode, single, buffers):
         yield single(image)
 
 
-def load(runtime, *, include_tiles=False, verify_moderate=False, coreml=False, batch_tiles=False, small_poses=False):
+def concurrent_tiles(parts, pool, session, decode, single, buffers):
+    """Run up to three complete batches. Never share a writable input between calls."""
+    size = buffers.shape[1]
+    count = len(parts) // size * size
+    def fill(pair):
+        im, dest = pair
+        prepare(im, out=dest)
+    for start in range(0, count, size * len(buffers)):
+        pending = []
+        try:
+            for i, data in enumerate(buffers):
+                offset = start + i * size
+                if offset >= count:
+                    break
+                group = parts[offset:offset+size]
+                list(pool.map(fill, [(im, data[j:j+1]) for j, im in enumerate(group)]))
+                pending.append((group, pool.submit(session.run, None, {'input': data})))
+            for group, future in pending:
+                boxes, joints = future.result()
+                for im, b, j in zip(group, boxes, joints, strict=True):
+                    yield decode(im, False, b, j)
+        finally:
+            # Finish readers before a failed or cancelled frame can reuse the buffers.
+            for _, future in pending:
+                future.exception()
+    for im in parts[count:]:
+        yield single(im)
+
+
+def load(runtime, *, include_tiles=False, verify_moderate=False, coreml=False, batch_tiles=False, small_poses=False, fast_batches=False):
+    if fast_batches and not batch_tiles:
+        raise ValueError("Fast batches require batched tiles")
     if batch_tiles and not (coreml and include_tiles):
         raise ValueError("Batched tiles require Core ML and tile evaluation")
     opts = rt.SessionOptions()
     opts.intra_op_num_threads = 4
+    if fast_batches:
+        opts.add_session_config_entry('session.intra_op.allow_spinning', '0')
     primary = opts
     providers = ['CPUExecutionProvider']
     if coreml:
@@ -63,7 +96,12 @@ def load(runtime, *, include_tiles=False, verify_moderate=False, coreml=False, b
         }))
     with zipfile.ZipFile(runtime / 'rtmo.zip') as archive:
         model = archive.read('end2end.onnx')
+    if fast_batches:
+        from compact import compact
+        model = compact(model)
     def session(options):
+        if fast_batches:
+            options.add_session_config_entry('session.intra_op.allow_spinning', '0')
         result = rt.InferenceSession(model, sess_options=options, providers=providers)
         if coreml and 'CoreMLExecutionProvider' not in result.get_providers():
             raise RuntimeError('Core ML initialization fell back to CPU')
@@ -75,9 +113,11 @@ def load(runtime, *, include_tiles=False, verify_moderate=False, coreml=False, b
         batch_options.intra_op_num_threads = 2
         batch_options.add_free_dimension_override_by_name('batch', 5)
         batched = session(batch_options)
-        # One offline stream. Prepare the next batch while Core ML reads the other.
-        buffers = np.empty((2, 5, 3, 640, 640), dtype=np.float32)
+        # Bounded workspace for one offline stream. Inputs stay live until inference returns.
+        buffers = np.empty((3 if fast_batches else 2, 5, 3, 640, 640), dtype=np.float32)
         def many(parts, pool):
+            if fast_batches and pool is not None:
+                return concurrent_tiles(parts, pool, batched, decode, estimate, buffers)
             return tile_batches(parts, pool, batched, decode, estimate, buffers)
     links = [(5, 6), (5, 7), (7, 9), (6, 8), (8, 10), (5, 11), (6, 12), (11, 12), (11, 13), (13, 15), (12, 14), (14, 16)]
 
