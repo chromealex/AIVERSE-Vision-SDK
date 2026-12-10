@@ -143,32 +143,44 @@ function reconcileParcelScales(direct,mirrored,small,large,verify){
 function parcelConvolve(x,size,channels,layers){
   for(const {stride,k,n,weights,bias,dilation=1} of layers){
     const side=size/stride,plane=side*side,out=new Float32Array(plane*n);
-    const patch=new Float32Array(channels*k*k);
-    for(let y=0;y<side;y++)for(let j=0;j<side;j++){
+    // Adjacent positions share the same kernel. Preserve the
+    // order of accumulation at each output, including padding and dilation.
+    const width=channels*k*k,patch=new Float32Array(8*width);
+    for(let y=0;y<side;y++)for(let j=0;j<side;j+=8){
       let p=0;
-      for(let z=0;z<channels;z++)for(let r=0;r<k;r++)for(let col=0;col<k;col++){
-        const a=y*stride+(r-(k>>1))*dilation,b=j*stride+(col-(k>>1))*dilation;
-        patch[p++]=a<0||b<0||a>=size||b>=size?0:x[(z*size+a)*size+b];
+      for(let z=0;z<channels;z++)for(let r=0;r<k;r++){
+        const a=y*stride+(r-(k>>1))*dilation;
+        if(a<0||a>=size){patch.fill(0,p,p+8*k);p+=8*k;continue}
+        const row=(z*size+a)*size;
+        for(let col=0;col<k;col++){
+          const b=j*stride+(col-(k>>1))*dilation;
+          for(let l=b;l<b+8*stride;l+=stride)
+            patch[p++]=l<0||l>=size?0:x[row+l];
+        }
       }
-      // Reuse each patch value across four output channels.
-      let i=0,offset=0;
-      for(;i+3<n;i+=4,offset+=4*p){
-        let s0=bias[i],s1=bias[i+1],s2=bias[i+2],s3=bias[i+3];
-        for(let l=0;l<p;l++){
-          const v=patch[l],a=offset+l;
-          s0+=weights[a]*v;s1+=weights[a+p]*v;
-          s2+=weights[a+2*p]*v;s3+=weights[a+3*p]*v;
+      let offset=0;
+      for(let i=0;i<n;i++){
+        let s0=bias[i],s1=s0,s2=s0,s3=s0,s4=s0,s5=s0,s6=s0,s7=s0;
+        for(let l=0;l<p;l+=8){
+          const v=weights[offset++];
+          s0+=patch[l]*v;
+          s1+=patch[l+1]*v;
+          s2+=patch[l+2]*v;
+          s3+=patch[l+3]*v;
+          s4+=patch[l+4]*v;
+          s5+=patch[l+5]*v;
+          s6+=patch[l+6]*v;
+          s7+=patch[l+7]*v;
         }
         const idx=i*plane+y*side+j;
         out[idx]=k===1?s0:Math.max(0,s0);
-        out[idx+plane]=k===1?s1:Math.max(0,s1);
-        out[idx+2*plane]=k===1?s2:Math.max(0,s2);
-        out[idx+3*plane]=k===1?s3:Math.max(0,s3);
-      }
-      for(;i<n;i++){
-        let s=bias[i];
-        for(let l=0;l<p;l++)s+=weights[offset++]*patch[l];
-        out[i*plane+y*side+j]=k===1?s:Math.max(0,s);
+        if(j+1<side)out[idx+1]=k===1?s1:Math.max(0,s1);
+        if(j+2<side)out[idx+2]=k===1?s2:Math.max(0,s2);
+        if(j+3<side)out[idx+3]=k===1?s3:Math.max(0,s3);
+        if(j+4<side)out[idx+4]=k===1?s4:Math.max(0,s4);
+        if(j+5<side)out[idx+5]=k===1?s5:Math.max(0,s5);
+        if(j+6<side)out[idx+6]=k===1?s6:Math.max(0,s6);
+        if(j+7<side)out[idx+7]=k===1?s7:Math.max(0,s7);
       }
     }
     x=out;size=side;channels=n;

@@ -5,7 +5,7 @@
 
 [en](README.md) · [ru](README.ru.md) · [de](README.de.md) · [fr](README.fr.md) · [es](README.es.md) · [pt-BR](README.pt-BR.md) · [ja](README.ja.md) · [ko](README.ko.md) · [zh-CN](README.zh-CN.md)
 
-# Vision SDK 0.7.9 · Preview
+# Vision SDK 0.7.10 · Preview
 
 **内蔵 · 小包検出、個別マスク、個数推定**
 
@@ -17,7 +17,7 @@ Vision SDK は動画解析、複数カメラ間の照合、データのアノテ
 
 任意のカテゴリの時刻付き検出結果を JSON で読み込めます。写真に輪郭を描き、クラスを作成して書き出せます。内蔵検出器は小包用です。交通例は外部モデルを使用します。
 
-[Vision-SDK-0.7.9.zip](https://github.com/chromealex/AIVERSE-Vision-SDK/releases/download/v0.7.9/Vision-SDK-0.7.9.zip)
+[Vision-SDK-0.7.10.zip](https://github.com/chromealex/AIVERSE-Vision-SDK/releases/download/v0.7.10/Vision-SDK-0.7.10.zip)
 
 ZIP をユーザーの StudioPlugins に展開し、Plugin Manager で Reload installed、Open Vision SDK の順に選択します。aiverse-panel-1 が必要です。学習は別途実行します。3D デモは動画と独立しています。
 

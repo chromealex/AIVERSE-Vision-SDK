@@ -32,15 +32,27 @@ function parcelTexture(data,w,h,c=4){
   }
   // Printed labels, tape and folds contribute at different scales. Pool
   // block statistics over the entire image, independent of belt orientation.
+  // Every block and half-block step is aligned to a 4-pixel grid.
+  // Cache exact sums, including the two threshold counts, once per tile.
+  const cols=Math.floor(w/4),rows=Math.floor(h/4);
+  const tiles=new Float64Array(cols*rows*5);
+  for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){
+    let sum=0,sq=0,ink=0,light=0,colour=0;
+    for(let j=0;j<4;j++)for(let i=(4*y+j)*w+4*x,end=i+4;i<end;i++){
+      const a=gray[i];
+      sum+=a;sq+=a*a;colour+=chroma[i];
+      ink+=Number(a<mean-sd*.6);light+=Number(a>mean+sd);
+    }
+    const p=(y*cols+x)*5;
+    tiles[p]=sum;tiles[p+1]=sq;tiles[p+2]=ink;tiles[p+3]=light;tiles[p+4]=colour;
+  }
   for(const size of [8,16,32]){
-    const hist=new Float64Array(64);
+    const hist=new Float64Array(64),span=size/4;
     let blocks=0;
-    for(let y=0;y<=h-size;y+=size/2)for(let x=0;x<=w-size;x+=size/2){
+    for(let y=0;y<=rows-span;y+=span/2)for(let x=0;x<=cols-span;x+=span/2){
       let sum=0,sq=0,ink=0,light=0,colour=0;
-      for(let j=y;j<y+size;j++)for(let i=j*w+x;i<j*w+x+size;i++){
-        const a=gray[i];
-        sum+=a;sq+=a*a;colour+=chroma[i];
-        ink+=Number(a<mean-sd*.6);light+=Number(a>mean+sd);
+      for(let j=y;j<y+span;j++)for(let i=(j*cols+x)*5,end=i+span*5;i<end;i+=5){
+        sum+=tiles[i];sq+=tiles[i+1];ink+=tiles[i+2];light+=tiles[i+3];colour+=tiles[i+4];
       }
       const n=size*size,avg=sum/n,scale=Math.max(sd,12);
       const std=Math.sqrt(Math.max(0,sq/n-avg*avg))/scale;

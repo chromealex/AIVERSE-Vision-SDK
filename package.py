@@ -89,7 +89,7 @@ def build():
     parcel=subprocess.check_output([str(root/'node_modules/.bin/esbuild'),'--minify','--charset=utf8',
                                     '--legal-comments=none'],input=parcel,cwd=root,text=True)
     view=subprocess.check_output([str(root/'node_modules/.bin/esbuild'),'--minify','--charset=utf8',
-                                  '--legal-comments=none'],input=view+'\n'+read('warehouse/space.js'),cwd=root,text=True)
+                                  '--legal-comments=none'],input='(()=>{\n'+view+'\n'+read('warehouse/space.js')+'\nwindow.stopClock=stopClock;\n})();',cwd=root,text=True)
     view=view.replace('</script',r'<\/script')+'\n'+parcel
     js=subprocess.check_output([str(root/'node_modules/.bin/esbuild'),'warehouse/viewer.mjs','--bundle','--minify','--format=iife','--legal-comments=none'],cwd=root,text=True)
     for name in ('diff','nor_gl','rough'):
