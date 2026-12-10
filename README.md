@@ -73,7 +73,15 @@ For local playback, pausing and tracing tests, download a clip from Wikimedia Co
 
 For forecast evaluation, import either `warehouse.csv` or `warehouse_staffed.csv` from the Simulation SDK examples. The history table compares the mean absolute error of completed two-minute forecasts against using the latest available count. Video playback and forecast evaluation use independent inputs.
 
-## Conveyor demo (0.5.9)
+## Conveyor demo (0.5.10)
+
+A second filter checks each candidate, its surrounding belt and the full frame. It keeps low-chroma, highly textured or near-flat scenes when material evidence is unreliable. The regularized logistic model uses color and contrast statistics from labeled belt crops, a printed-sleeve frame from held.mp4, Package-Seg training crops (including red/blue channel swaps) and nonparcel samples. The four negative videos also supplied hard negatives at 2 fps. The following 1 fps results are regression checks on familiar footage. The thresholds were selected during review, so these numbers do not estimate accuracy on unseen cameras.
+
+Compared with 0.5.9, false boxes fell from 55 to 1 on 174 control frames (38 to 1 affected frames). One low-chroma Krispy_Kreme sample remains at about 85.5 s. All 454 boxes on the other 239 frames stayed identical, including unscored warehouse panoramas. The 25 fps SLAM excerpt retained 173 boxes and two passes. On 32 annotated external frames both versions matched 49 of 101 parcels at IoU ≥ 0.5 with 70 predictions. On 292 Package-Seg test images the box detector still matched only 23 of 2,389 instances. The separate dense count estimator is unchanged.
+
+Run `git show 364e39e:warehouse/parcels.js > /tmp/parcel059.cjs` and `node tests/belts/parcel-audit.cjs samples /tmp/parcel059.cjs /tmp/audit.json --preserve`. This fails if any non-control box changes, passes change, or control errors increase. Run `node tests/belts/external.cjs samples/Independent /tmp/parcel059.cjs warehouse/parcels.js` for the annotated comparison.
+
+### Conveyor paint and callouts (0.5.9)
 
 **Выноски** shows parcel numbers and leader lines. **Грани 3D** independently enables thin projected edges. The fit uses visible kraft or blue packaging boundaries and a lid fold under a weak-perspective approximation. Uncertain fits show only the callout. A single uncalibrated view cannot establish physical depth or hidden dimensions. Neither switch changes counts.
 

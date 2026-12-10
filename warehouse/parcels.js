@@ -124,6 +124,50 @@ function conveyorPaint(data,w,h,c,b){
     }
   return yellow>area*.18&&yellow<area*.65&&center>area*.04&&outside>ring*.1;
 }
+function packagingProfile(data,w,h,c,b){
+  const features=[];
+  // Candidate, surrounding belt and the full frame.
+  for(const pad of [0,1,Infinity]){
+    const x0=Math.max(0,b.x-(pad===1?b.w:pad)),y0=Math.max(0,b.y-(pad===1?b.h:pad));
+    const x1=Math.min(w,b.x+b.w+(pad===1?b.w:pad)),y1=Math.min(h,b.y+b.h+(pad===1?b.h:pad));
+    let n=0;const vec=new Float64Array(22),step=pad===Infinity?3:1;
+    for(let y=y0;y<y1;y+=step)for(let x=x0;x<x1;x+=step){
+      const k=(y*w+x)*c,r=data[k],g=data[k+1],blue=data[k+2];
+      const l=(r+2*g+blue)/4,s=Math.max(r,g,blue)-Math.min(r,g,blue);
+      const dx=x?Math.abs(g-data[k+1-c]):0,dy=y?Math.abs(g-data[k+1-w*c]):0;
+      n++;vec[0]+=l;vec[1]+=l*l;vec[2]+=s;vec[3]+=s*s;vec[4]+=r-g;vec[5]+=g-blue;
+      vec[6]+=l<42;vec[7]+=l>210;vec[8]+=l>145;vec[9]+=s<20;vec[10]+=s>80;
+      vec[11]+=r>g+8&&g>blue+4&&s<80;vec[12]+=blue>r+22&&blue>g+8;
+      vec[13]+=g>r+15&&g>blue+10;vec[14]+=r>g+30&&g>blue+8;
+      vec[15]+=r>g+55&&g>blue+40;vec[16]+=r>g+15&&blue>g+10;
+      vec[17]+=dx+dy;vec[18]+=dx+dy>45;vec[19]+=dx+dy<6;
+      vec[20]+=Math.min(dx,dy);vec[21]+=dx+dy>90;
+    }
+    for(let i=0;i<vec.length;i++)vec[i]/=n;
+    for(const i of [1,3])vec[i]=Math.sqrt(Math.max(0,vec[i]-vec[i-1]**2));
+    features.push(...vec);
+  }
+  return features;
+}
+// Regularized logistic weights for the three 22-feature regions above.
+// Features per region: luminance and chroma moments, channel differences,
+// colour fractions and local contrast. Preserve uncertain or textured scenes.
+function nonParcelMaterial(data,w,h,c,b){
+  const v=packagingProfile(data,w,h,c,b);
+  if(v[62]>.075||v[47]<9||v[63]>.95)return false;
+  const weights=[
+    0.00359061,0.0475588,0.0126377,0.0103091,-0.00580729,0.0141878,-1.48728,-2.36167,2.10323,-0.440726,-1.38851,
+    -1.97942,-1.03312,1.20429,-1.4738,-1.64412,-1.56859,-0.0948256,-12.6806,-2.66176,0.639324,-6.20768,
+    -0.00240907,-0.0648761,0.0170799,0.0458258,-0.00204805,-0.00354099,1.03772,1.78597,0.645225,-2.0125,-1.65049,
+    -1.22714,-0.0597681,-0.889928,-4.63811,3.74959,-1.86687,-0.148459,-6.44915,6.18421,0.746643,-11.3562,
+    -0.00260802,-0.0768952,0.0247118,0.173147,0.0717143,-0.0524764,2.96033,10.4841,3.02321,8.89775,0.796079,
+    -9.07047,-4.26902,3.19278,-9.40243,67.6192,-2.37212,0.0397728,35.1849,3.30303,0.99485,11.9383,
+  ];
+  let score=-13.76639;
+  for(let i=0;i<v.length;i++)score+=weights[i]*v[i];
+  return score < -1.25;
+}
+
 function beltParcels(data,w,h,channels=4){
   if(data.length!==w*h*channels||!w||!h)throw Error('Invalid conveyor frame');
   const at=packagingSamples(data,w,h,channels),features=new Uint8ClampedArray(54);
@@ -165,6 +209,6 @@ function beltParcels(data,w,h,channels=4){
     });
     if(!duplicate)boxes.push({x,y,w:width,h:height});
   }
-  return boxes.filter(b=>!conveyorPaint(data,w,h,channels,b));
+  return boxes.filter(b=>!conveyorPaint(data,w,h,channels,b)&&!nonParcelMaterial(data,w,h,channels,b));
 }
 if(typeof module!=='undefined')module.exports={beltParcels,beltRaster,packagingSamples,conveyorPaint};
