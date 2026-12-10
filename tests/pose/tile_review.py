@@ -89,8 +89,9 @@ def nested(pose, existing):
     return min(xs)-size/2 <= x <= max(xs)+size/2 and min(ys)-size/2 <= y <= max(ys)+size/2
 
 
-def expanded(im,base,fraction=.40,pool=None,mirror_check=False,parallel_tiles=False,small_poses=False,full_task=None,proposals=None):
+def expanded(im,base,fraction=.40,pool=None,mirror_check=False,parallel_tiles=False,small_poses=False,full_task=None,proposals=None,larger_poses=False):
     side=round(fraction*max(im.size))
+    max_span = .65*side if larger_poses else round(.40*max(im.size))*.25
     weak=[]
     extra=[]
     retry=[]
@@ -112,7 +113,7 @@ def expanded(im,base,fraction=.40,pool=None,mirror_check=False,parallel_tiles=Fa
             if conf<.4 and not small_poses: continue
             if not any(j in p for j in (11,12)):continue
             u,v,size=geom(p)
-            if size>round(.40*max(im.size))*.25 or min(u,v,side-u,side-v)<.09*size:continue
+            if size>max_span or min(u,v,side-u,side-v)<.09*size:continue
             mapped={j:(a+x,b+y) for j,(a,b) in p.items()}
             if small_poses:
                 weak.append(((x,y),conf,mapped))
