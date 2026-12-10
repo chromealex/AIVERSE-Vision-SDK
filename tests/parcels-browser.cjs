@@ -18,6 +18,19 @@ const path=require('node:path'),{pathToFileURL}=require('node:url');
    await p.locator('#beltSeek').evaluate((e,t)=>{e.value=t;e.dispatchEvent(new Event('input'))},time);
    await p.waitForFunction(t=>{const v=document.querySelector('#beltVideo');return !v.seeking&&Math.abs(v.currentTime-t)<.05},time);
    await p.waitForTimeout(100);
+   if(name==='SLAM'){
+    const actual=p.locator('#beltActual'),save=p.locator('#beltSave');
+    await actual.fill('0.5');assert.ok(await save.isDisabled());
+    await actual.fill('0');await save.click();
+    assert.match(await p.innerText('#beltSummary'),/из 1/);
+    const count=Number((await p.innerText('#beltCount')).split(' ').pop());
+    await actual.fill(String(count+2));await save.click();
+    assert.match(await p.innerText('#beltSummary'),/0 из 1 .*Занижено 1 .*2[.]00/);
+    const [download]=await Promise.all([p.waitForEvent('download'),p.click('#beltExport')]);
+    const csv=require('node:fs').readFileSync(await download.path(),'utf8').trim().split(/\r?\n/);
+    assert.equal(csv.length,2);
+    assert.equal(csv[1],['SLAM',2500,count,count+2,-2].join(','));
+   }else assert.equal(await p.inputValue('#beltActual'),'');
    const screen=p.locator('#beltScreen');
    console.log(name,time,await p.locator('#beltCount').innerText());
    await screen.screenshot({path:path.join(dir,name+'-preview.png')});
@@ -27,6 +40,7 @@ const path=require('node:path'),{pathToFileURL}=require('node:url');
    await p.check('#beltOverlay');
   }
   await p.selectOption('#beltCamera','contrast');
+  assert.ok(await p.locator('#beltReview').isHidden());
   for(const [shade,expected] of [[15,1],[32,1],[90,0]]){
    await p.locator('#beltShade').evaluate((e,v)=>{e.value=v;e.dispatchEvent(new Event('input'))},shade);
    assert.equal(await p.locator('#beltCount').innerText(),'В кадре: '+expected);
@@ -39,6 +53,7 @@ const path=require('node:path'),{pathToFileURL}=require('node:url');
    assert.equal(await p.inputValue('#beltCamera'),'');
    await p.click('#beltPlay');
    await p.waitForFunction(()=>document.querySelector('#beltVideo').currentTime>.4);
+   assert.ok(await p.locator('#beltActual').isDisabled());
    console.log('Original',name,await p.locator('#beltCount').innerText());
   }
   assert.deepEqual(errors,[]);

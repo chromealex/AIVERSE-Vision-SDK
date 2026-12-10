@@ -14,6 +14,44 @@ if(!Object.keys(clips).length){
 }
 const states=['Слева','По центру','Справа'],colors=['#86caff','#ffd478','#65f3cd'];
 let local,callback;
+const actual=el('Actual'),save=el('Save'),records=new Map();
+let source='',frame=null,localId=0;
+function summary(){
+  let exact=0,error=0,under=0,over=0;
+  for(const row of records.values()){
+    const diff=row.automatic-row.actual;
+    error+=Math.abs(diff);exact+=Number(!diff);
+    under+=Number(diff<0);over+=Number(diff>0);
+  }
+  const n=records.size;
+  el('Export').disabled=!n;
+  el('Summary').textContent=n?'Совпадения '+exact+' из '+n+' · Занижено '+under+' · Завышено '+over+' · Средняя абсолютная ошибка '+(error/n).toFixed(2):'Поставьте видео на паузу и укажите число видимых посылок.';
+}
+function review(count){
+  const valid=count!==undefined&&source&&video.paused&&!video.seeking&&video.readyState>=2;
+  const ms=Math.round(video.currentTime*1000),key=source+'@'+ms;
+  actual.disabled=!valid;
+  if(!valid||frame?.key!==key)actual.value=valid?(records.get(key)?.actual??''):'';
+  frame=valid?{key,source,ms,automatic:count}:null;
+  save.textContent=frame&&records.has(key)?'Обновить':'Сверить';
+  save.disabled=!frame||actual.value===''||!actual.validity.valid;
+}
+actual.oninput=()=>review(frame?.automatic);
+save.onclick=()=>{
+  if(!frame||save.disabled||video.seeking||!video.paused)return;
+  records.set(frame.key,{...frame,actual:actual.valueAsNumber});
+  review(frame.automatic);summary();
+};
+el('Export').onclick=()=>{
+  const rows=['source,time_ms,automatic,actual,difference'];
+  for(const r of records.values())rows.push([r.source,r.ms,r.automatic,r.actual,r.automatic-r.actual].join(','));
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([rows.join('\r\n')+'\r\n'],{type:'text/csv'}));
+  a.download='parcel-counts.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);
+};
+video.onseeking=()=>review();
+summary();
+
 function clock(t){return Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')}
 function paint(){
   const contrast=camera.value==='contrast';
@@ -49,6 +87,7 @@ function paint(){
   }
   el('Count').textContent='В кадре: '+boxes.length;
   if(contrast)return;
+  review(boxes.length);
   seek.value=video.currentTime;el('Time').textContent=clock(video.currentTime)+' / '+clock(video.duration);
 }
 function tick(){paint();if(!video.paused)callback=video.requestVideoFrameCallback(tick)}
@@ -58,12 +97,12 @@ video.onseeked=paint;
 video.onloadeddata=()=>{
   seek.max=video.duration;play.disabled=seek.disabled=false;
   video.playbackRate=Number(el('Speed').value);
-  message.textContent=(local?'Локальный файл':camera.value)+' · Автоматический подсчёт · '+video.videoWidth+' × '+video.videoHeight;
+  message.textContent=(local?'Локальный файл · '+source:camera.value)+' · Автоматический подсчёт · '+video.videoWidth+' × '+video.videoHeight;
   paint();
 };
 video.onerror=()=>{message.textContent='Не удалось открыть видео. Проверьте формат.'};
 function load(file){
-  video.pause();play.disabled=seek.disabled=true;seek.value=0;
+  source="";review();video.pause();play.disabled=seek.disabled=true;seek.value=0;
   play.textContent='Пуск';el('Time').textContent='0:00';el('Count').textContent='В зоне —';
   ctx.clearRect(0,0,1350,760);
   if(local)URL.revokeObjectURL(local);
@@ -74,7 +113,8 @@ function load(file){
   el('PrintedCredit').hidden=camera.value!=='Printed';
   el('Source').href='https://commons.wikimedia.org/wiki/File:'+files[camera.value]+'.webm';
   const src=local||clips[camera.value];
-  if(src){video.src=src;message.textContent='Загрузка…'}
+  el('Review').hidden=contrast;
+  if(src){source=local?'local-'+(++localId):camera.value;video.src=src;message.textContent='Загрузка…'}
   else{
     video.removeAttribute('src');video.load();
     if(contrast){

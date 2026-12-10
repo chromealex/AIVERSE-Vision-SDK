@@ -73,7 +73,9 @@ For local playback, pausing and tracing tests, download a clip from Wikimedia Co
 
 For forecast evaluation, import either `warehouse.csv` or `warehouse_staffed.csv` from the Simulation SDK examples. The history table compares the mean absolute error of completed two-minute forecasts against using the latest available count. Video playback and forecast evaluation use independent inputs.
 
-## Conveyor demo (0.5.1)
+## Conveyor demo (0.5.2)
+
+Pause a video, enter the visible parcel count (including zero) and choose **Сверить**. Repeating the same source and millisecond updates one record. The summary combines reviewed samples from all videos until reload. **Скачать CSV** saves the source ID, timestamp in milliseconds, automatic and manual counts and their signed difference (automatic minus manual). Each local file selection starts a new numbered source without exposing its filename. Export before closing the panel. This measures count error only and leaves the detector unchanged.
 
 Open **Parcel counter** in warehouse.html and load a local video. The sample selector in Parcel-Demo.html only switches clips. One offline model processes the entire image without a camera name, per-view coordinates or a preselected direction. Labels indicate the left, middle or right of the image. They do not establish progress through a sorting machine. The counter reports visible parcels in a single frame, independently of aisle forecasts.
 
@@ -122,4 +124,4 @@ node tests/belts/package-seg.cjs /tmp/parcel-test warehouse/parcels.js /tmp/parc
 
 The test converts the 292 square test images to 304 × 304 RGB and takes the bounding rectangle of each annotated polygon. It greedily pairs predictions with annotations by descending IoU, using each box at most once at IoU ≥ 0.5. The optional JSON report contains the counts for each image. Exact counts alone do not guarantee correct box placement.
 
-Version 0.5.1 matched 23 of 2,389 annotations with 143 predicted boxes (16.1% precision, 0.96% recall). No image had the exact count. The demo is unreliable on these scenes. This aggregate test does not establish performance on black parcels on gray belts. Two experimental filters for sparse fragments reduced matches to 5 and 4 and were discarded. Treat this split as a regression benchmark for future changes.
+Version 0.5.1 matched 23 of 2,389 annotations with 143 predicted boxes (16.1% precision, 0.96% recall). All 292 images were undercounted, including 198 with no predictions. The demo is unreliable on these scenes. This aggregate test does not establish performance on black parcels on gray belts. Two experimental filters for sparse fragments reduced matches to 5 and 4 and were discarded. Treat this split as a regression benchmark for future changes.

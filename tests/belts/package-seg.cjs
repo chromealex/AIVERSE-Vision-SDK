@@ -27,6 +27,9 @@ labels.forEach((ref,i)=>{
  exact+=Number(boxes.length===ref.length);mae+=Math.abs(boxes.length-ref.length);
 });
 const summary={frames:labels.length,predicted,expected,matched,exact,mae:mae/labels.length,
+ under:frames.filter(f=>f.predicted<f.expected).length,
+ over:frames.filter(f=>f.predicted>f.expected).length,
+ missedEntirely:frames.filter(f=>f.expected>0&&!f.predicted).length,
  precision:predicted?matched/predicted:null,recall:expected?matched/expected:null};
 console.log(JSON.stringify(summary,null,2));
 if(process.argv[4])fs.writeFileSync(process.argv[4],JSON.stringify({summary,frames},null,2)+'\n');
