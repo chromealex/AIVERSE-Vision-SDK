@@ -7,7 +7,7 @@ import numpy as np
 import onnxruntime as rt
 from PIL import Image
 
-from backend import prepare
+from backend import prepare, cached_model
 from overlay import links
 
 DETECTOR = 'a000224fd8ba283202bc62d4a5fcdfe353adb9f468777dbac1ea2ada2093adde'
@@ -29,6 +29,7 @@ def session(path, digest, coreml=False):
             raise RuntimeError('Core ML unavailable')
         providers.insert(0, ('CoreMLExecutionProvider', {
             'ModelFormat':'MLProgram','MLComputeUnits':'CPUAndGPU','RequireStaticInputShapes':'1'}))
+    data, providers = cached_model(data, providers, 1)
     model = rt.InferenceSession(data, sess_options=opts, providers=providers)
     if coreml and 'CoreMLExecutionProvider' not in model.get_providers():
         raise RuntimeError('Core ML initialization failed')
@@ -67,6 +68,7 @@ def joints(xx, yy, transform, size):
 
 class RetailPose:
     def __init__(self, assets, detector, coreml=False):
+        self.grid_pool = None
         self.detector = session(detector, DETECTOR, coreml)
         self.pose = session(assets/'Runtime/rtm.zip', JOINTS)
 
@@ -97,8 +99,18 @@ class RetailPose:
         from tile_review import candidate_tiles
         width,height = image.size
         side = min(width,height,max(1,round(max(image.size)*.25)))
-        for x,y,tile in candidate_tiles(image,side):
-            for confidence,pose in self.estimate(tile):
+        tiles = candidate_tiles(image,side)
+        pool = getattr(self, 'grid_pool', None)
+        if pool is None:
+            rows = ((x,y,self.estimate(tile)) for x,y,tile in tiles)
+        else:
+            # Keep scan order even if concurrent crops finish out of order.
+            # Tie-breaking in supplement() and badge layout both depend on it.
+            parts = list(tiles)
+            results = pool.map(self.estimate, (tile for _,_,tile in parts))
+            rows = ((x,y,items) for (x,y,_),items in zip(parts,results,strict=True))
+        for x,y,items in rows:
+            for confidence,pose in items:
                 yield confidence,{j:(a+x,b+y) for j,(a,b) in pose.items()}
 
     def supplement(self, image, original, *, grid=False):

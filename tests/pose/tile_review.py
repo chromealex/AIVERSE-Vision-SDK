@@ -185,6 +185,8 @@ def confirmed_frames(stream, supplement=None):
             start = time.perf_counter()
             result = confirm_nearby(original, candidates, previous, frame[-1] if frame else [])
             if supplement is not None:
+                if getattr(supplement,'grid_pool',None) is not None:
+                    report['parallel_grid'] = True
                 before = result
                 result = supplement.supplement(image, before, grid=True)
                 report['grid_added'] = len(result)-len(before)
@@ -340,7 +342,11 @@ if __name__=='__main__':
     parser.add_argument('--confirm-nearby',action='store_true',
                         help='Confirm weak current poses using adjacent frames of this clip')
     parser.add_argument('--retail-detector',type=Path,help='Optional overlapping full-image tiles on the five fixed evaluation clips')
+    parser.add_argument('--parallel-grid',action='store_true',
+                        help='Use the existing Core ML worker pool for independent retail tiles')
     args=parser.parse_args()
+    if args.parallel_grid and not (args.coreml and args.retail_detector):
+        parser.error('--parallel-grid requires --coreml and --retail-detector')
     if args.retail_detector and not args.confirm_nearby:
         parser.error('--retail-detector requires --confirm-nearby')
     if args.confirm_nearby and not args.small_poses:
@@ -366,6 +372,8 @@ if __name__=='__main__':
     out.mkdir(exist_ok=True,parents=True)
     pool_context=ThreadPoolExecutor(max_workers=7 if args.fast_batches else 4) if args.coreml else nullcontext()
     with pool_context as pool, (out/"frames.jsonl").open("w") as log:
+        if args.parallel_grid:
+            supplement.grid_pool = pool
         for key in ["dock-1","dock-2","new","empty","shop"]:
             tick=time.perf_counter()
             overlays[key]=run(key,out,log,args.fraction,args.verify_moderate,args.coreml,pool,args.steady_overlay,args.mirror_check,args.parallel_tiles,args.small_poses,args.fast_batches,args.confirm_nearby,args.overlap_export,supplement)

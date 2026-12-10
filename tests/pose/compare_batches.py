@@ -7,10 +7,14 @@ from pathlib import Path
 from readiness import audit_folder
 
 
-def compare(serial, batch, *, fast=False):
+def compare(serial, batch, *, fast=False, grid=False):
     a, before = audit_folder(serial, write=False)
     b, after = audit_folder(batch, write=False)
-    if fast:
+    if grid:
+        if (fast or before['parallel_grid'] or not after['parallel_grid'] or
+                not before['retail_grid'] or before.get('overlapExport') != after.get('overlapExport')):
+            raise ValueError('Expected serial and parallel grid runs in that order')
+    elif fast:
         if not (before['batch_tiles'] and after['batch_tiles']
                 and not before['fast_batches'] and after['fast_batches']):
             raise ValueError('Expected regular and fast batch runs in that order')
@@ -21,8 +25,9 @@ def compare(serial, batch, *, fast=False):
     if not all('wallSeconds' in report for report in (before, after)):
         raise ValueError('Both runs require export timings')
 
+    modes = ('parallel_grid',) if grid else ('batch_tiles', 'fast_batches')
     def measured(row):
-        return {k: v for k, v in row.items() if not k.endswith('_ms') and k not in ('batch_tiles', 'fast_batches')}
+        return {k: v for k, v in row.items() if not k.endswith('_ms') and k not in modes}
 
     files = {f'{name}.mp4' for name in before['clips']}
     for x, y in zip(a, b, strict=True):
@@ -44,6 +49,8 @@ def compare(serial, batch, *, fast=False):
                     checks=report['checks'], total=report['total'],
                     clipFps={k: v['renderedFps'] for k, v in report['clips'].items()})
 
+    if grid:
+        return dict(frames=len(a), identicalMedia=digests, serial=summary(before), parallel=summary(after))
     if fast:
         return dict(frames=len(a), identicalMedia=digests, regular=summary(before), fast=summary(after))
     return dict(frames=len(a), identicalMedia=digests, serial=summary(before), batch=summary(after))
@@ -54,5 +61,6 @@ if __name__ == '__main__':
     parser.add_argument('serial', type=Path)
     parser.add_argument('batch', type=Path)
     parser.add_argument('--fast', action='store_true', help='Compare normal and accelerated batches')
+    parser.add_argument('--grid', action='store_true', help='Compare serial and parallel retail grid passes')
     args = parser.parse_args()
-    print(json.dumps(compare(args.serial, args.batch, fast=args.fast), indent=2, allow_nan=False))
+    print(json.dumps(compare(args.serial, args.batch, fast=args.fast, grid=args.grid), indent=2, allow_nan=False))

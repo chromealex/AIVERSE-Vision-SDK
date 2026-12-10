@@ -46,6 +46,7 @@ def audit(rows):
     small_modes = set()
     confirmation_modes = set()
     grid_modes = set()
+    grid_workers = set()
     fast_modes = set()
     batch_modes = set()
     providers = set()
@@ -95,6 +96,10 @@ def audit(rows):
         if 'confirmed' in row and (not small or count(row['confirmed']) > n):
             raise ValueError('Invalid adjacent confirmation count')
         grid_modes.add('grid_added' in row)
+        parallel_grid = row.get('parallel_grid', False)
+        if type(parallel_grid) is not bool or (parallel_grid and ('grid_added' not in row or provider != 'coreml')):
+            raise ValueError('Invalid parallel grid mode')
+        grid_workers.add(parallel_grid)
         added = count(row.get('grid_added',0))
         if 'grid_added' in row and ('confirmed' not in row or added + row['confirmed'] > n):
             raise ValueError('Invalid grid supplement count')
@@ -150,7 +155,7 @@ def audit(rows):
                 metrics[field] += value
     if len(mirror_modes) != 1:
         raise ValueError('Mixed or missing mirror modes')
-    if len(grid_modes) != 1:
+    if len(grid_modes) != 1 or len(grid_workers) != 1:
         raise ValueError('Mixed grid supplement modes')
     if len(confirmation_modes) != 1:
         raise ValueError('Mixed adjacent confirmation modes')
@@ -180,7 +185,7 @@ def audit(rows):
                   jointAccuracy=all(m['pck10'] >= .90 for m in per_clip.values() if m['joints']),
                   emptyControl=total['falseFrames'] == 0,
                   renderAtPlaybackRate=all(m['renderedFps'] >= 12 for m in per_clip.values()))
-    return dict(retail_grid=grid_modes.pop(), confirm_nearby=confirmation_modes.pop(), fast_batches=fast_modes.pop(), small_poses=small_modes.pop(), batch_tiles=batch_modes.pop(), parallel_tiles=parallel_modes.pop(), mirror_check=mirror_modes.pop(), groupSizes=group_sizes, provider=providers.pop(), fraction=scales.pop(), verify_moderate=verification.pop(), clips=per_clip, total=total, checks=checks,
+    return dict(parallel_grid=grid_workers.pop(), retail_grid=grid_modes.pop(), confirm_nearby=confirmation_modes.pop(), fast_batches=fast_modes.pop(), small_poses=small_modes.pop(), batch_tiles=batch_modes.pop(), parallel_tiles=parallel_modes.pop(), mirror_check=mirror_modes.pop(), groupSizes=group_sizes, provider=providers.pop(), fraction=scales.pop(), verify_moderate=verification.pop(), clips=per_clip, total=total, checks=checks,
                 passedSampleChecks=all(checks.values()), precision=None,
                 limitations=['Partial figure labels', 'Familiar clips', 'Decode and encode excluded'])
 

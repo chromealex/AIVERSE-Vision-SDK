@@ -71,6 +71,26 @@ def concurrent_tiles(parts, pool, session, decode, single, buffers):
         yield single(im)
 
 
+def cached_model(data, providers, batch):
+    """Optional Core ML compilation cache. Separate graphs and static batch sizes."""
+    import os
+    folder = os.getenv('AIVERSE_POSE_COREML_CACHE')
+    if not folder or not isinstance(providers[0], tuple) or providers[0][0] != 'CoreMLExecutionProvider':
+        return data, providers
+    import hashlib
+    import onnx
+    from pathlib import Path
+    root = Path(folder).resolve()
+    root.mkdir(exist_ok=True, parents=True)
+    name, flags = providers[0]
+    key = hashlib.sha256(data)
+    key.update(repr((batch, rt.__version__, sorted(flags.items()))).encode())
+    graph = onnx.load_model_from_string(data)
+    prop = graph.metadata_props.add()
+    prop.key, prop.value = 'COREML_CACHE_KEY', key.hexdigest()[:40]
+    return graph.SerializeToString(), [(name, dict(flags, ModelCacheDirectory=str(root))), *providers[1:]]
+
+
 def load(runtime, *, include_tiles=False, verify_moderate=False, coreml=False, batch_tiles=False, small_poses=False, fast_batches=False):
     if fast_batches and not batch_tiles:
         raise ValueError("Fast batches require batched tiles")
@@ -102,7 +122,8 @@ def load(runtime, *, include_tiles=False, verify_moderate=False, coreml=False, b
     def session(options):
         if fast_batches:
             options.add_session_config_entry('session.intra_op.allow_spinning', '0')
-        result = rt.InferenceSession(model, sess_options=options, providers=providers)
+        data, engines = cached_model(model, providers, 1 if options is primary else 5)
+        result = rt.InferenceSession(data, sess_options=options, providers=engines)
         if coreml and 'CoreMLExecutionProvider' not in result.get_providers():
             raise RuntimeError('Core ML initialization fell back to CPU')
         return result
