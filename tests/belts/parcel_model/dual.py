@@ -4,13 +4,7 @@ from extract import Frozen
 from head import torch, parcel_head
 from score import candidates
 from refiner import ParcelRefiner
-
-
-def overlap(a, b):
-    x, y, w, h = a
-    l, t, rw, rh = b
-    area = max(0, min(x+w, l+rw)-max(l, x)) * max(0, min(y+h, t+rh)-max(t, y))
-    return area / (w*h + rw*rh - area)
+from neighbours import overlap, recover, relaxed
 
 
 def cross_scale_proposals(coarse, fine):
@@ -56,7 +50,8 @@ def select_refined(proposals, refined):
 
 
 class DualDetector:
-    def __init__(self, backbone, device, refine=True):
+    def __init__(self, backbone, device, refine=True, neighbours=True):
+        self.neighbours = neighbours and refine
         self.refiner = ParcelRefiner(device) if refine else None
         self.models = []
         for grid, name in [(32, 'head.pt'), (48, 'large.pt')]:
@@ -70,12 +65,13 @@ class DualDetector:
         def run(index, data):
             encoder, model = self.models[index]
             features = encoder(data).half().float()
-            return [candidates(row) for row in model(features).cpu().numpy()], features
-        coarse, _ = run(0, batch)
+            maps = model(features).cpu().numpy()
+            return [candidates(row) for row in maps], features, maps
+        coarse, _, coarse_maps = run(0, batch)
         active = [i for i, row in enumerate(coarse) if any(s >= .5 for _, s in row)]
         result = [[] for _ in coarse]
         if active:
-            fine, features = run(1, batch[active])
+            fine, features, fine_maps = run(1, batch[active])
             if self.refiner is None:
                 for i, row in zip(active, fine):
                     result[i] = reconcile(coarse[i], row)
@@ -85,4 +81,14 @@ class DualDetector:
                 refined = self.refiner(features, proposals)
                 for i, before, after in zip(active, proposals, refined):
                     result[i] = select_refined(before, after)
+                if self.neighbours:
+                    rows, splits = [], []
+                    for i, fine_map in zip(active, fine_maps):
+                        first = relaxed(coarse_maps[i]) if result[i] else []
+                        second = relaxed(fine_map) if first else []
+                        splits.append(len(first))
+                        rows.append(first + second if second else [])
+                    checked = self.refiner(features, rows)
+                    for i, split, raw, verified in zip(active, splits, rows, checked):
+                        result[i] = recover(result[i], split, raw, verified)
         return result

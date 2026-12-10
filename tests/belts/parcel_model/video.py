@@ -23,7 +23,7 @@ def timeline(source):
     return pts
 
 
-def analyze(source, backbone, refine=True):
+def analyze(source, backbone, refine=True, neighbours=True):
     start = time.perf_counter()
     pts = timeline(source)
     digest = hashlib.sha256()
@@ -32,7 +32,7 @@ def analyze(source, backbone, refine=True):
             digest.update(chunk)
     torch.set_num_threads(5)
     device = 'mps' if torch.backends.mps.is_available() else 'cpu'
-    detector = DualDetector(backbone, device, refine=refine)
+    detector = DualDetector(backbone, device, refine=refine, neighbours=neighbours)
     args = ['ffmpeg', '-v', 'error', '-nostdin', '-i', str(source), '-map', '0:v:0',
             '-vf', 'scale=304:304', '-fps_mode', 'passthrough',
             '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-']
@@ -45,6 +45,8 @@ def analyze(source, backbone, refine=True):
                     raise ValueError('Incomplete RGB frame')
                 rgb = np.frombuffer(raw, np.uint8).reshape(-1, 304, 304, 3).copy()
                 batch = torch.from_numpy(rgb).permute(0, 3, 1, 2).contiguous().to(device)
+                if len(frames) + len(rgb) > len(pts):
+                    raise ValueError('More decoded frames than timestamps')
                 frames.extend(detector(batch))
             if proc.wait() or len(frames) != len(pts):
                 raise ValueError('Decoder and presentation timestamps disagree')
@@ -60,9 +62,10 @@ if __name__ == '__main__':
     parser.add_argument('video', type=Path)
     parser.add_argument('--backbone', type=Path, default=Path('dino.safetensors'))
     parser.add_argument('--no-refine', action='store_true', help='Use the 0.5.18 two-scale baseline')
+    parser.add_argument('--no-neighbours', action='store_true', help='Use the 0.5.19 refinement without neighbour recovery')
     args = parser.parse_args()
     source = args.video.resolve(strict=True)
     output = source.with_suffix(source.suffix + '.parcels.json')
-    data = analyze(source, args.backbone, refine=not args.no_refine)
+    data = analyze(source, args.backbone, refine=not args.no_refine, neighbours=not args.no_neighbours)
     output.write_text(json.dumps(data, separators=(',', ':')) + '\n')
     print(output)

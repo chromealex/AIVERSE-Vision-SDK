@@ -1,1 +1,1 @@
-{"name":"aiverse-vision-preview","version":"0.5.19","private":true,"scripts":{"build":"python3 -B package.py","test":"node --test tests/*.test.js","model":"node warehouse/export.mjs"},"dependencies":{"three":"0.180.0"},"devDependencies":{"esbuild":"0.25.12"}}
+{"name":"aiverse-vision-preview","version":"0.5.20","private":true,"scripts":{"build":"python3 -B package.py","test":"node --test tests/*.test.js","model":"node warehouse/export.mjs"},"dependencies":{"three":"0.180.0"},"devDependencies":{"esbuild":"0.25.12"}}

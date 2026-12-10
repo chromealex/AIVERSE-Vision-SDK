@@ -73,6 +73,24 @@ For local playback, pausing and tracing tests, download a clip from Wikimedia Co
 
 For forecast evaluation, import either `warehouse.csv` or `warehouse_staffed.csv` from the Simulation SDK examples. The history table compares the mean absolute error of completed two-minute forecasts against using the latest available count. Video playback and forecast evaluation use independent inputs.
 
+## Adjacent parcels in the offline preprocessor (0.5.20)
+
+The DINOv2 preprocessor reuses the two full-frame feature maps to check weaker local peaks beside an accepted parcel. Both resolutions must support the original parcel and the new box. Recovery requires room for the entire mask crop. It never uses a manual camera region, motion or an earlier frame. A recovered box cannot start a chain of additions. The original boxes keep their indices. The mask model can still redistribute boundary pixels when boxes overlap.
+
+Use `--no-neighbours` with video.py or audit_dual.py to reproduce the 0.5.19 baseline. The compact panel detector has not changed. The new comparison page opens on the newly matched polygons when available. Run these commands in the scratch directory described below with the decoded test split, backbone and archive. Use fresh mask reports from both runs so each annotation has an explicit match flag.
+
+```sh
+python3 "$MODEL/audit_dual.py" test prior.json --no-neighbours
+python3 "$MODEL/audit_dual.py" test current.json
+node "$SDK/tests/belts/mask-audit.cjs" test prior.json prior-masks.json --cached
+node "$SDK/tests/belts/mask-audit.cjs" test current.json current-masks.json --cached
+python3 "$SDK/tests/belts/mask_review.py" "$ARCHIVE" test prior-masks.json current-masks.json review.html
+```
+
+On the 292 familiar Package-Seg frames the new pass retained all 903 previous mask matches and added five at IoU ≥ 0.50. Unmatched masks stayed at 181. Precision was 83.38%, recall 38.01%, and 19 frame counts were exact. One earlier mask changed at the pixel level without losing its match. The separate 147-frame development group gained one match with 67 unmatched masks. All 174 empty controls remained clear. On 32 familiar conveyor samples the 65 box matches and 13 unmatched proposals were unchanged.
+
+The 482-frame SLAM output was byte-identical to the 0.5.19 sidecar and took 20.11 seconds on the development Mac, excluding panel rendering. An early prototype added seven false boxes on equipment. Requiring strong support for the original neighbour eliminated those additions. On an eight-second overhead sorting excerpt, 133 of 242 frames gained one proposal. This is a difference count, not a count of verified parcels. Some stacked packages were still missed. These recordings and benchmark results informed development and cannot certify performance on new cameras.
+
 ## Offline evaluation update (0.5.19)
 
 The anonymized pose demo uses thin joint links and dark callouts with colored number badges. Numbers indicate left-to-right order within each frame. The count shows how many of 12 body joints the model reported. See [replay instructions](tests/pose/README.txt) for the five fixed clips and the separate tiled pass. On this small development sample, matched figures rose from 16 to 21 of 45 and matched landmarks from 50 to 54 of 57 at 10% of figure height. These are separate annotations. The second dock view still missed all 12 annotated figures. One of 18 empty frames had a false pose. Throughput fell from 5.53 to 1.39 frames per second before drawing. The MP4 files show offline results.
