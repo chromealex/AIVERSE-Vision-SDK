@@ -1,6 +1,6 @@
 Пакетная обработка фрагментов на Mac
 
-Для воспроизведения нужны зависимости requirements.txt, ffmpeg, шрифт Arial Bold и файлы из assets.json в ROOT. OUT должен быть отдельной рабочей папкой вне исходников. Запустите из tests/pose на одном Mac последовательно.
+Для воспроизведения нужны зависимости requirements.txt, ffmpeg, семейство Arial, Liberation Sans или DejaVu Sans (обычное и полужирное начертания) и файлы из assets.json в ROOT. OUT должен быть отдельной рабочей папкой вне исходников. Запустите из tests/pose на одном Mac последовательно.
 
 python3.10 -B tile_review.py --assets "$ROOT" --out "$OUT/serial" --fraction .25 --verify-moderate --mirror-check --coreml --steady-overlay
 python3.10 -B tile_review.py --assets "$ROOT" --out "$OUT/batch" --fraction .25 --verify-moderate --mirror-check --coreml --steady-overlay --batch-tiles
@@ -81,7 +81,7 @@ python3.10 -B scale_check.py --assets /path/to/Pose-Demo --out /path/to/Pose-Dem
 Этот каталог содержит исходники автономной проверки, ручную разметку и тесты. Для запуска расчёта нужны внешние тестовые файлы. В tile_review.py и mall_demo.py номера выносок локальны для одного ролика. Модуль не открывает камеры. Видео и веса моделей в каталог исходников не включены.
 
 Проверенная среда
-macOS arm64, Python 3.10, FFmpeg 9.1 с libx264, ONNX Runtime CPU. Рендер MP4 использует Arial и Arial Bold из /System/Library/Fonts/Supplemental. Зависимости Python перечислены в requirements.txt. Потребуется Python с поддержкой venv и установленный FFmpeg в PATH. Папка с данными по умолчанию лежит на уровень выше исходников. При переносе путь задаётся явно.
+macOS arm64, Python 3.10, FFmpeg 9.1 с libx264, ONNX Runtime CPU. Исходные контрольные MP4 отрисованы с Arial и Arial Bold из macOS. При использовании другого поддерживаемого шрифта начертание подписей отличается. Зависимости Python перечислены в requirements.txt. Потребуется Python с поддержкой venv и установленный FFmpeg в PATH. Папка с данными по умолчанию лежит на уровень выше исходников. При переносе путь задаётся явно.
 
 Запуск в чистом окружении из каталога tests/pose
 python3.10 -m venv /tmp/pose-review-env

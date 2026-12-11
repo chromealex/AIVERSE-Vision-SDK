@@ -6,15 +6,16 @@ os.chdir(Path(__file__).resolve().parent)
 sys.path.append('libs')
 sys.path.append(str(Path(__file__).resolve().parents[1]))
 from backend import unmirror_pose
+from review_fonts import draw_empty_caption, joint_caption, review_font
 import numpy as np
-from PIL import Image,ImageDraw,ImageFont
+from PIL import Image,ImageDraw
 import onnxruntime as rt
 hashes={'shop':'737f47a8fd27732042db42e5f295e48cd41d5fc85749f4b5ed361c328e315ad7','dock-1':'194c9eab4eea03c55ea448eccc14b4b660c70744bce268d17879eb22bb726d07','dock-2':'c0282fa578be4ced02c9c34bc1c21c83235237eef0d379c6ce2bdac0a39a505c','empty':'f717bcfed79d59970e891b165cb8d04edeca5691b61d497a2eff55f47e7a4c43'}
 opts=rt.SessionOptions()
 opts.intra_op_num_threads=4
 sess=rt.InferenceSession(zipfile.ZipFile('rtmo.zip').read('end2end.onnx'),sess_options=opts,providers=['CPUExecutionProvider'])
 links=[(5,6),(5,7),(7,9),(6,8),(8,10),(5,11),(6,12),(11,12),(11,13),(13,15),(12,14),(14,16)]
-fonts=[ImageFont.truetype('/System/Library/Fonts/Supplemental/Arial'+(' Bold' if b else '')+'.ttf',sz) for sz,b in [(20,1),(16,0),(15,1)]]
+fonts=[review_font(sz,bold=b) for sz,b in [(20,1),(16,0),(15,1)]]
 hashes['new']='756b84b3e3583c356632a9e51029b0f09ed6b2d04a5f1683a26c143de0ff140f'
 def estimate(im,mirror=False):
  if mirror:im=im.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
@@ -87,7 +88,7 @@ def render(im,candidates):
   d.ellipse(p((x-r,y-r,x+r,y+r)),fill=c,outline=outline,width=3)
  def panel(x,y,r,b,fill,edge=None,corner=9):
   d.rounded_rectangle(p((x,y,r,b)),radius=corner*scale,fill=fill,outline=edge,width=2)
- font=ImageFont.truetype('/System/Library/Fonts/Supplemental/Arial Bold.ttf',15*scale)
+ font=review_font(15*scale)
  n=len(poses)
  width=178
  margin=12
@@ -114,7 +115,8 @@ def render(im,candidates):
   panel(x,y,x+width,y+37,ink,c)
   panel(x+5,y+5,x+56,y+32,c,corner=6)
   d.text(p((x+30.5,y+18)),f'№{k+1:02}',font=font,fill=ink,anchor='mm')
-  d.text(p((x+117,y+18)),f'Суставы {count}/12',font=font,fill='white',anchor='mm')
+  label=joint_caption(count,width,scale)
+  d.text(p((x+117,y+18)),label,font=font,fill='white',anchor='mm')
  if tags:
   box=canvas.getbbox()
   rect=(max(0,box[0]//scale-3),max(0,box[1]//scale-3),min(w,box[2]//scale+4),min(h,box[3]//scale+4))
@@ -122,9 +124,7 @@ def render(im,candidates):
   im.paste(overlay,rect[:2],overlay)
  else:
   layer=Image.new('RGBA',(w,54))
-  label=ImageDraw.Draw(layer)
-  label.rounded_rectangle((14,10,279,47),radius=9,fill=ink)
-  label.text((27,19),'Нет подтверждённых поз',font=fonts[0],fill='#dfedf6')
+  draw_empty_caption(ImageDraw.Draw(layer),ink)
   im.paste(layer,(0,0),layer)
  return n
 refs=json.loads(Path('pose-reference.json').read_text())

@@ -29,6 +29,8 @@ def main():
     for source in (HERE/"video").iterdir():
         if source.is_file():
             shutil.copyfile(source, work/source.name)
+    for helper in ("backend.py", "review_fonts.py"):
+        shutil.copyfile(HERE / helper, work / helper)
     for program in ["review.py","checked-verify.py"]:
         subprocess.run([sys.executable,"-B",str(work/program)],check=True)
     if (root/"SOURCES.txt").is_file():

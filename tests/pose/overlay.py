@@ -1,9 +1,9 @@
-from PIL import Image, ImageFont, ImageDraw
+from PIL import Image, ImageDraw
+from review_fonts import draw_empty_caption, joint_caption, review_font
 import numpy as np
 import nearby
 from math import floor, ceil
 links=[(5,6),(5,7),(7,9),(6,8),(8,10),(5,11),(6,12),(11,12),(11,13),(13,15),(12,14),(14,16)]
-fonts=[ImageFont.truetype('/System/Library/Fonts/Supplemental/Arial Bold.ttf',size) for size in (20,45)]
 def center(q):return np.array(list(q[1].values())).mean(axis=0)
 def badge_slots(w, h, count):
  # Reserve four columns even when a neighbour disappears. Numbers are local
@@ -96,7 +96,7 @@ def draw_layer(im,poses,steady,layout,bounds,indices):
   d.ellipse(p((x-r,y-r,x+r,y+r)),fill=c,outline=outline,width=max(1,round(3*factor)))
  def panel(x,y,r,b,fill,edge=None,corner=9):
   d.rounded_rectangle(p((x,y,r,b)),radius=corner*scale,fill=fill,outline=edge,width=2)
- font=fonts[1]
+ font=review_font(15*scale)
  n=len(poses)
  width=min(178,(w-24)//max(n,1)-10)
  margin=12
@@ -133,7 +133,8 @@ def draw_layer(im,poses,steady,layout,bounds,indices):
   panel(x,y,x+width,y+37,ink,c)
   panel(x+5,y+5,x+56,y+32,c,corner=6)
   d.text(p((x+30.5,y+18)),f'№{k:02}',font=font,fill=ink,anchor='mm')
-  d.text(p((x+(56+width)/2,y+18)),(f'Суставы {count}/12' if width>=166 else f'{count}/12'),font=font,fill='white',anchor='mm')
+  label=joint_caption(count,width,scale)
+  d.text(p((x+(56+width)/2,y+18)),label,font=font,fill='white',anchor='mm')
  if tags:
   box=canvas.getbbox()
   box=tuple(v+a*scale for v,a in zip(box,(ox,oy,ox,oy)))
@@ -144,7 +145,5 @@ def draw_layer(im,poses,steady,layout,bounds,indices):
   return rect,paste
  else:
   layer=Image.new('RGBA',(w,54))
-  label=ImageDraw.Draw(layer)
-  label.rounded_rectangle((14,10,279,47),radius=9,fill=ink)
-  label.text((27,19),'Нет подтверждённых поз',font=fonts[0],fill='#dfedf6')
+  draw_empty_caption(ImageDraw.Draw(layer),ink)
   im.paste(layer,(0,0),layer)

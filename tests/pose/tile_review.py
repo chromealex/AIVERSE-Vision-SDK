@@ -2,7 +2,8 @@
 import sys, time, subprocess, json, statistics, itertools
 from pathlib import Path
 from math import hypot, ceil
-from PIL import Image,ImageDraw,ImageFont
+from PIL import Image,ImageDraw
+from review_fonts import review_font
 from backend import load, prepare
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
@@ -356,7 +357,7 @@ def run(key,out,log,fraction=.40,verify_moderate=False,coreml=False,pool=None,st
                         pen.ellipse((x-3,y-3,x+3,y+3),"#ffd36b","#071827",1)
             pair=Image.new("RGB",(2*w+8,h+50),"#071827")
             pen=ImageDraw.Draw(pair)
-            font=ImageFont.truetype('/System/Library/Fonts/Supplemental/Arial Bold.ttf',20)
+            font=review_font(20)
             pen.text((16,12),f'Ручная проверка · кадр {i}',font=font,fill="#ffd36b")
             pen.text((w+24,12),'Результат модели',font=font,fill="#56efd0")
             pair.paste(left,(0,50));pair.paste(overlay,(w+8,50))
