@@ -776,3 +776,39 @@ Neither source resolution meets the release requirements.
 node tests/native/parcel_pair_coverage.cjs "$D" baseline.jsonl detail256.jsonl agreed.jsonl
 node tests/native/parcel_pair_coverage.cjs --disjoint "$D" baseline.jsonl detail256.jsonl
 ```
+
+### Learned shape and appearance filter for detail256 additions
+
+Use the 678 source-distinct Package-Seg training images from
+`prepare_tile_training.py`. Generate source-304, model-640 proposals with
+the detail256 checkpoint named above. Fit the filter on nonempty predictions
+from the training split only. Positives match an annotation at mask IoU ≥ 0.50.
+The training set supplied 2,111 positive and 700 negative proposals. Five
+empty proposals had no appearance features and were omitted.
+
+```sh
+python tests/belts/parcel_instance_masks.py "$WEIGHTS" "$TRAIN" train.jsonl --image-size 640
+node tests/belts/full-frame-mask-score.cjs "$TRAIN" train.jsonl train-score.json
+python tests/native/parcel_shape_verifier.py "$TRAIN" train.jsonl head.pt fit train-score.json
+python tests/native/parcel_shape_verifier.py "$D" detail256.jsonl head.pt apply baseline.jsonl filtered.jsonl
+node tests/native/parcel_pair_coverage.cjs "$D" baseline.jsonl filtered.jsonl
+```
+
+The filter scores geometry, interior RGB statistics and contrast with a
+two-pixel outer ring. One fixed 0.90 score threshold applies to disjoint
+supplementary masks on all five replays. Original native masks are retained.
+The table reports matched instances / unmatched predictions / complete pairs.
+
+| Dataset | Native | Filtered additions and native |
+| --- | ---: | ---: |
+| Package-Seg development | 168 / 35 / 6 | 313 / 66 / 17 |
+| Package-Seg test | 338 / 85 / 27 | 542 / 163 / 59 |
+| Parcel2D | 21 / 17 / 0 | 215 / 48 / 0 |
+| Sorting groups | 2 / 0 / 0 | 7 / 14 / 0 |
+| Empty controls | 0 / 0 / 0 | 0 / 81 / 0 |
+
+All baseline reference matches were retained in these replays. The shape
+filter recovered 32 additional complete test pairs, while adding 78 unmatched
+test predictions and 81 false masks on empty controls. These regressions
+prevent enabling it in the runtime. These are replay measurements on known
+evaluation sources, not validation on newly collected conveyor footage.

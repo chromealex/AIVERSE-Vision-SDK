@@ -1,0 +1,118 @@
+"""Fit a parcel mask verifier on training proposals, then filter disjoint additions."""
+import argparse
+import json
+from pathlib import Path
+import cv2
+import numpy as np
+import torch
+from torch import nn
+
+
+def mask_for(runs):
+    mask = np.zeros(304 * 304, np.uint8)
+    for start, length in zip(runs[::2], runs[1::2], strict=True):
+        if start < 0 or length <= 0 or start + length > mask.size or start % 304 + length > 304:
+            raise ValueError('Out-of-bounds mask run')
+        mask[start:start+length] = 1
+    return mask.reshape(304, 304)
+
+
+def features(image, mask):
+    x, y, w, h = cv2.boundingRect(mask)
+    roi = np.s_[max(0,y-3):y+h+3, max(0,x-3):x+w+3]
+    local = mask[roi]
+    rgb = image[roi]
+    inner = rgb[local > 0]
+    ring = cv2.dilate(local, np.ones((5, 5), np.uint8)) - local
+    outer = rgb[ring > 0]
+    if not len(outer):
+        outer = inner
+    contours, _ = cv2.findContours(local, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    perimeter = sum(cv2.arcLength(c, True) for c in contours)
+    return [w, h, w/h, len(inner)/(w*h), perimeter/np.sqrt(len(inner)), len(contours),
+            *inner.mean(0), *inner.std(0), *outer.mean(0), *outer.std(0),
+            *np.abs(inner.mean(0) - outer.mean(0))]
+
+
+def replay(dataset, predictions):
+    names = json.loads((dataset/'names.json').read_text())
+    images = np.memmap(dataset/'test.rgb', mode='r', dtype=np.uint8).reshape(len(names), 304, 304, 3)
+    with predictions.open() as stream:
+        for name, image, line in zip(names, images, stream, strict=True):
+            row = json.loads(line)
+            if row['image'] != name:
+                raise ValueError('Proposal and source frames differ')
+            yield name, image, row['runs']
+
+
+def classifier(width):
+    return nn.Sequential(nn.Linear(width, 32), nn.ReLU(), nn.Linear(32, 1))
+
+
+def fit(args):
+    scored = json.loads(args.scores.read_text())['frames']
+    x, y = [], []
+    for (name, image, candidates), row in zip(replay(args.dataset, args.proposals), scored, strict=True):
+        if not name.startswith('images/train/') or row['image'] != name:
+            raise ValueError('Expected aligned training data')
+        for runs, iou in zip(candidates, row['mask'], strict=True):
+            if runs:
+                x.append(features(image, mask_for(runs)))
+                y.append(int(iou >= .5))
+    if len(set(y)) != 2:
+        raise ValueError('Both positive and negative training masks are required')
+    torch.manual_seed(2612)
+    values = torch.tensor(np.asarray(x), dtype=torch.float32)
+    labels = torch.tensor(y, dtype=torch.float32)
+    mean, scale = values.mean(0), values.std(0).clamp_min(.01)
+    values = (values - mean) / scale
+    net = classifier(values.shape[1])
+    opt = torch.optim.AdamW(net.parameters(), lr=.005)
+    for _ in range(100):
+        opt.zero_grad()
+        loss = nn.functional.binary_cross_entropy_with_logits(net(values).flatten(), labels)
+        loss.backward()
+        opt.step()
+    torch.save(dict(mean=mean, scale=scale, weights=net.state_dict()), args.model)
+    print(f'{sum(y)} matched and {len(y)-sum(y)} unmatched training proposals')
+
+
+def apply(args):
+    state = torch.load(args.model, map_location='cpu', weights_only=True)
+    net = classifier(len(state['mean']))
+    net.load_state_dict(state['weights'])
+    net.eval()
+    with args.baseline.open() as base, args.output.open('x') as out:
+        for (name, image, candidates), line in zip(replay(args.dataset, args.proposals), base, strict=True):
+            original = json.loads(line)
+            if name != original['image']:
+                raise ValueError('Native replay out of order')
+            occupied = np.zeros((304, 304), np.uint8)
+            for runs in original['runs']:
+                occupied |= mask_for(runs)
+            additions, x = [], []
+            for runs in candidates:
+                mask = mask_for(runs)
+                if runs and not (occupied & mask).any():
+                    additions.append(runs)
+                    x.append(features(image, mask))
+            if x:
+                values = torch.tensor(np.asarray(x), dtype=torch.float32)
+                with torch.inference_mode():
+                    probabilities = net((values-state['mean'])/state['scale']).flatten().sigmoid()
+                accepted = probabilities >= .9
+                original['runs'].extend(r for r, keep in zip(additions, accepted, strict=True) if keep)
+            print(json.dumps(original, separators=(',', ':')), file=out)
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    for key in ('dataset', 'proposals', 'model'):
+        parser.add_argument(key, type=Path)
+    sub = parser.add_subparsers(dest='command', required=True)
+    sub.add_parser('fit').add_argument('scores', type=Path)
+    p = sub.add_parser('apply')
+    p.add_argument('baseline', type=Path)
+    p.add_argument('output', type=Path)
+    args = parser.parse_args()
+    (fit if args.command == 'fit' else apply)(args)
