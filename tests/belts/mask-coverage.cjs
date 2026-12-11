@@ -137,4 +137,4 @@ if (require.main===module) {
   const result=audit(read(path.join(dir,'names.json')),read(path.join(dir,'polygons.json')),read(input));
   console.log(JSON.stringify(result));
 }
-module.exports={audit,inspect};
+module.exports={audit,inspect,decode};

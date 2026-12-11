@@ -339,6 +339,18 @@ The fixed review gained two labelled figures in dock-2, reaching 34/45 overall, 
 
 The optional Core ML `--prefetch-grid` flag overlaps one supplemental scan with the next frame's primary pass. The [replay guide](tests/pose/README.txt) describes paired checks with `compare_batches.py --prefetch`. On five fixed clips the full export took 35.73 seconds versus 44.01 seconds with the parallel grid alone. All 157 frame results, five videos and 29 review images were unchanged. This option is for the offline tools in the source checkout. It does not enable live pose estimation in Studio.
 
+### Offline full-frame parcel mask experiment
+
+The experiment learns parcel interiors from polygons in the Package-Seg training split. It predicts one mask for each connected foreground region. Run it on the decoded 304 px test images prepared by `package-seg.py` and `mask-data.py`. The output stays separate from Studio's models. The audit uses the same rasterization, one-to-one assignment, and mask IoU threshold as the SDK benchmark.
+
+```sh
+python3 tests/belts/full_frame_masks.py package-seg.zip "$P" "$OUT" --extra "$SORTING"
+node tests/belts/full-frame-mask-score.cjs "$P" "$OUT/masks.jsonl" "$OUT/package-score.json"
+node tests/belts/full-frame-mask-score.cjs "$SORTING" "$OUT/extra-masks.jsonl" "$OUT/sorting-score.json"
+```
+
+The optional extra dataset uses names.json, polygons.json, and test.rgb in the same format. For a comparison using the original pixel frequencies, run again with --unweighted and a separate output directory. Tested with OpenCV 4.13, NumPy 2.4.6, scikit-learn 1.9.1, and joblib 1.6.0.
+
 ### Compact segmentation performance in 0.7.10
 
 The cluster detector and mask model process eight adjacent output positions per kernel. The texture extractor reuses exact 4 × 4 pixel sums for overlapping histogram windows. No model weights, cutoffs or camera settings changed. Run `node --test tests/parcel-kernels.test.js` for direct comparisons with scalar convolution and pixel-by-pixel pooling, including partial rows and dilated filters.
