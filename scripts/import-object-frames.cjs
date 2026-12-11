@@ -3,7 +3,10 @@ const {readFileSync} = require('node:fs');
 const {objectFrame, cornerDetections} = require('../vision/object-frame');
 
 function importFrames(frames, width, height) {
-  return frames.map(rows => objectFrame(width, height, cornerDetections(rows)));
+  return frames.map(frame => {
+    if (Array.isArray(frame)) return objectFrame(width, height, cornerDetections(frame));
+    return objectFrame(frame.width ?? width, frame.height ?? height, frame.objects);
+  });
 }
 
 if (require.main === module) {
