@@ -43,3 +43,32 @@ class StudioReviewTest(unittest.TestCase):
                 package_review(self.video, [dict(self.row, **change)], 640, 360)
         with self.assertRaises(ValueError):
             package_review(self.video, [], 640, 360)
+
+    def test_limit_counts_and_preserve_existing_review(self):
+        from studio_review import MAX_FRAMES
+        package_review(self.video, [self.row], 640, 360)
+        dest = self.video.with_suffix('.pose.json')
+        previous = dest.read_bytes()
+        for rows in ([dict(self.row, after=1001)], (dict(self.row, i=i) for i in range(MAX_FRAMES+1))):
+            with self.assertRaises(ValueError):
+                package_review(self.video, rows, 640, 360)
+            self.assertEqual(dest.read_bytes(), previous)
+        with self.video.open('wb') as f:
+            f.truncate(24 * 1024**2)
+        with self.assertRaisesRegex(ValueError, '32 MiB'):
+            package_review(self.video, [self.row], 640, 360)
+        self.assertEqual(dest.read_bytes(), previous)
+
+    def test_chunk_boundary_and_exact_encoded_limit(self):
+        from unittest.mock import patch
+        raw = bytes(range(251)) * 1000
+        self.video.write_bytes(raw)
+        package_review(self.video, [self.row], 640, 360)
+        dest = self.video.with_suffix('.pose.json')
+        expected = dest.read_bytes()
+        self.assertEqual(base64.b64decode(json.loads(expected)['mp4'], validate=True), raw)
+        with patch('studio_review.MAX_REVIEW_BYTES', len(expected)):
+            package_review(self.video, [self.row], 640, 360)
+        with patch('studio_review.MAX_REVIEW_BYTES', len(expected)-1), self.assertRaises(ValueError):
+            package_review(self.video, [self.row], 640, 360)
+        self.assertEqual(dest.read_bytes(), expected)

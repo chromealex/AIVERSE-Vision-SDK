@@ -428,3 +428,8 @@ the timestamps of twenty frames presented by the browser. At 60 fps, the fractio
 timestamp for some frame starts can round down by a fraction of a microsecond.
 The counter must use the nearest frame for presentation timestamps. Seek positions
 and arbitrary playback clock values still use the containing frame.
+
+Studio exports allow up to 10,000 frames, up to 1,000 poses per frame and a
+32 MiB JSON file including base64 video and metadata. The shared writer checks the
+encoded size before copying the MP4, streams it to a temporary file and replaces
+the destination only after the video and checksum are complete.

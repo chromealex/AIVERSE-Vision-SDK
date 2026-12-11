@@ -10,7 +10,7 @@ from PIL import Image
 
 from backend import load
 from overlay import render
-from studio_review import package_review
+from studio_review import MAX_FRAMES, package_review
 
 
 def process(source, runtime, output, *, mirror_agreement=False):
@@ -36,7 +36,7 @@ def process(source, runtime, output, *, mirror_agreement=False):
         with subprocess.Popen(decode, stdout=subprocess.PIPE) as reader, subprocess.Popen(encode, stdin=subprocess.PIPE) as writer:
             try:
                 while data := reader.stdout.read(size):
-                    if len(data) != size or len(rows) >= 10000:
+                    if len(data) != size or len(rows) >= MAX_FRAMES:
                         raise ValueError('Incomplete frame or Studio frame limit exceeded')
                     frame = Image.frombytes('RGB', (width, height), data)
                     joints = infer(frame, compare_agreement=mirror_agreement)[-1]
@@ -51,8 +51,6 @@ def process(source, runtime, output, *, mirror_agreement=False):
             raise ValueError('Could not decode or encode the complete video')
         package_review(video, rows, width, height, fps=fps)
         report = video.with_suffix('.pose.json')
-        if report.stat().st_size > 32 * 1024**2:
-            raise ValueError('Review exceeds the Studio file limit of 32 MiB')
         report.replace(output)
     return len(rows)
 
