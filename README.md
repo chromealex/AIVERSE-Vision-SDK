@@ -369,6 +369,15 @@ On the five-epoch pilot, with a confidence threshold of 0.25 and one-to-one mask
 
 The pilot detected more test parcels on Package-Seg and produced spurious masks on 146 control frames. Its weights remain experimental. The training-time validator on MPS reported NMS timeouts. These comparison counts were recomputed separately on CPU with the saved checkpoint.
 
+A second offline experiment used supplemental masks when the same model agreed on the original and horizontally reflected image (mask IoU ≥ 0.65). Existing Studio masks kept their pixels. On 147 validation frames a minimum confidence of 0.85 on both views recovered eight annotations from eight additions. With that threshold fixed, the experiment recovered 26 annotations from 27 additions on Package-Seg, one from one on Parcel2D, and zero on six sorting frames. No previously matched annotation was lost. On 174 negative control frames the additional pass introduced 25 false masks. The shipped detector stays unchanged.
+
+Reproduce the supplemental check with the same decoded inputs, five-epoch weights and baseline frames from the mask audit.
+
+```sh
+python3 tests/belts/mirror-proposals.py weights.pt "$D" proposals.jsonl
+node tests/belts/mirror-score.cjs "$D" baseline.json proposals.jsonl .85
+```
+
 ### Offline full-frame parcel mask experiment
 
 The experiment learns parcel interiors from polygons in the Package-Seg training split. It predicts one mask for each connected foreground region. Run it on the decoded 304 px test images prepared by `package-seg.py` and `mask-data.py`. The output stays separate from Studio's models. The audit uses the same rasterization, one-to-one assignment, and mask IoU threshold as the SDK benchmark.
