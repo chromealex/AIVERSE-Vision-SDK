@@ -1680,3 +1680,18 @@ The review displays one annotated sample per second from the two recordings.
 Each reference number is local to the displayed frame. A predicted mask takes
 the same number when the one-to-one assignment meets pixel IoU 0.50. Amber
 marks a missed reference and a red plus marks an unmatched prediction.
+
+### Sequential C++ parcel inference timing
+
+Pass predecoded 304 × 304 RGB24 frames to the release-optimized raster executable.
+With one worker, `parcel_rasters --timing < frames.rgb > masks.jsonl 2> times-ms.txt`
+writes one duration in milliseconds per complete input frame. The interval covers
+the synchronous C++ call, including allocation of its returned mask. Input,
+serialization, the Lua bridge and drawing are outside the interval. For warmed
+measurements prepend a duplicate of the first frame and discard its timing and
+output. Add `--printed-cartons` to time the optional printed-carton pass.
+
+[Sequential timings and matched-mask counts](parcel-api-sequence-results.json)
+include both consecutive-video throughput and separate annotated image checks.
+The standard mode returned no objects in the moving-carton sequence. Its very
+short runtime on that clip cannot establish throughput for successful detections.

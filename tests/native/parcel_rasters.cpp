@@ -1,6 +1,7 @@
 // Feed interleaved 304x304 RGB frames on stdin; emit one JSON row per frame.
 // The masks use the same zero-based offsets and one-based owners as the plugin reply.
 #include "../../plugins/vision-sdk/src/ParcelSegmentation.h"
+#include <chrono>
 #include <cstdio>
 #include <deque>
 #include <future>
@@ -33,16 +34,22 @@ static void emit(const ParcelFrame& frame) {
 int main(int argc, char** argv) {
     unsigned workers = 1;
     bool printed = false;
+    bool timing = false;
     for (int i = 1; i < argc; ++i) {
         const std::string_view flag(argv[i]);
         if (flag == "--printed-cartons") printed = true;
+        else if (flag == "--timing") timing = true;
         else if (flag == "--workers" && i+1 < argc && std::string_view(argv[i+1]).size() == 1 &&
                  argv[i+1][0] >= '1' && argv[i+1][0] <= '8')
             workers = static_cast<unsigned>(argv[++i][0] - '0');
         else {
-            std::fputs("Usage: parcel_rasters [--workers 1..8] [--printed-cartons]\n", stderr);
+            std::fputs("Usage: parcel_rasters [--workers 1..8] [--printed-cartons] [--timing]\n", stderr);
             return 2;
         }
+    }
+    if (timing && workers != 1) {
+        std::fputs("--timing requires one sequential worker\n", stderr);
+        return 2;
     }
     constexpr size_t bytes = parcelSide * parcelSide * 3;
     std::vector<uint8_t> pixels(bytes);
@@ -53,7 +60,13 @@ int main(int argc, char** argv) {
     };
     while (const size_t n = std::fread(pixels.data(), 1, bytes, stdin)) {
         if (n != bytes) return 1;
-        if (workers == 1) {
+        if (timing) {
+            const auto start = std::chrono::steady_clock::now();
+            auto frame = segmentParcels(pixels.data(), bytes, 3, printed);
+            const auto elapsed = std::chrono::steady_clock::now() - start;
+            std::fprintf(stderr, "%.6f\n", std::chrono::duration<double, std::milli>(elapsed).count());
+            emit(frame);
+        } else if (workers == 1) {
             emit(segmentParcels(pixels.data(), bytes, 3, printed));
         } else {
             pending.push_back(std::async(std::launch::async, [frame = std::move(pixels), printed] {

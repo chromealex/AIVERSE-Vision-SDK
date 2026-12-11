@@ -1,0 +1,114 @@
+{
+  "build": "Apple clang 17.0.0, -O3 -std=c++17, arm64",
+  "scope": "Synchronous segmentParcels, one worker, RGB24 304x304, duration only inside the C++ call. Each fresh process warmed on the first frame; three measured repetitions. Video decoding, resizing, serialization, bridge, rendering excluded.",
+  "timing": {
+    "standard": {
+      "sorting": {
+        "clip_sha256": "9862b05d4f654ef670267e2e12983df4b88ad70867f2f8ec3d3c560ec066ed44",
+        "frames": 90,
+        "repeats": 3,
+        "mean_ms": 10.451,
+        "fps": 95.69,
+        "p95_ms": 13.751,
+        "within_30fps": 270,
+        "measurements": 270,
+        "boxes": 174,
+        "identical_on_repeats": true
+      },
+      "inventory": {
+        "clip_sha256": "853814864a0244cb326f9add1816c9117c629272f1dd4bd28a1ab98118da989c",
+        "frames": 45,
+        "repeats": 3,
+        "mean_ms": 0.513,
+        "fps": 1949.94,
+        "p95_ms": 0.64,
+        "within_30fps": 135,
+        "measurements": 135,
+        "boxes": 0,
+        "identical_on_repeats": true
+      }
+    },
+    "printed": {
+      "sorting": {
+        "clip_sha256": "9862b05d4f654ef670267e2e12983df4b88ad70867f2f8ec3d3c560ec066ed44",
+        "frames": 90,
+        "repeats": 3,
+        "mean_ms": 38.552,
+        "fps": 25.94,
+        "p95_ms": 45.384,
+        "within_30fps": 92,
+        "measurements": 270,
+        "boxes": 323,
+        "identical_on_repeats": true
+      },
+      "inventory": {
+        "clip_sha256": "853814864a0244cb326f9add1816c9117c629272f1dd4bd28a1ab98118da989c",
+        "frames": 45,
+        "repeats": 3,
+        "mean_ms": 7.918,
+        "fps": 126.29,
+        "p95_ms": 8.525,
+        "within_30fps": 135,
+        "measurements": 135,
+        "boxes": 0,
+        "identical_on_repeats": true
+      }
+    }
+  },
+  "accuracy": {
+    "standard": {
+      "sorting": {
+        "matched": 2,
+        "cartons": 70,
+        "proposals": 2,
+        "both_matched": 0,
+        "touching_pairs": 50,
+        "frames": 16
+      },
+      "packages": {
+        "matched": 161,
+        "cartons": 1035,
+        "proposals": 200,
+        "both_matched": 15,
+        "touching_pairs": 538,
+        "frames": 124
+      }
+    },
+    "printed": {
+      "sorting": {
+        "matched": 34,
+        "cartons": 70,
+        "proposals": 34,
+        "both_matched": 8,
+        "touching_pairs": 50,
+        "frames": 16
+      },
+      "packages": {
+        "matched": 161,
+        "cartons": 1035,
+        "proposals": 200,
+        "both_matched": 15,
+        "touching_pairs": 538,
+        "frames": 124
+      }
+    },
+    "moving_carton_outlines": {
+      "standard": {
+        "matched": 0,
+        "cartons": 14,
+        "proposals": 0
+      },
+      "printed": {
+        "matched": 0,
+        "cartons": 14,
+        "proposals": 0
+      },
+      "gate_disabled": {
+        "matched": 0,
+        "cartons": 14,
+        "proposals": 5
+      }
+    }
+  },
+  "metric": "One-to-one instance mask assignment at IoU >= 0.5. Sorting and Package-Seg use the same cv2.fillPoly references and assignments as carton_masked_crops.py. Moving cartons use eight original outline frames with occluders removed. Gate-disabled diagnostic bypasses only the initial texture gate, using the standard dense and mask models."
+}
