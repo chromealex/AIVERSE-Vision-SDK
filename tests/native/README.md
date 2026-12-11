@@ -507,3 +507,26 @@ recovered seven additional test appearances and two development appearances
 with no additional unmatched predictions in these replays. Complete test pairs
 were 27, 28 and 27 respectively, and development stayed at six. End-to-end
 inference speed and transfer to new conveyor recordings remain unverified.
+
+### Timed experimental video export
+
+Use a short local clip, the native parcel_rasters executable and trusted single-class
+detail256 segmentation weights. The replay needs FFmpeg, Node.js and the Python
+environment for parcel_instance_masks.py. It uses temporary disk space for
+304-square RGB frames and intermediate masks and loads the short review into memory.
+
+```sh
+python tests/native/benchmark_confirmed_video.py clip.mp4 build/parcel_rasters best.pt clip.mp4.parcels.json
+```
+
+On the 90-frame, three-second sorting excerpt (video SHA-256
+9862b05d4f654ef670267e2e12983df4b88ad70867f2f8ec3d3c560ec066ed44),
+the full CPU experiment took 16.28 s (5.53 frames/s), including decoding,
+native crop passes, CPU model startup and inference, verification and review export.
+The detail256 checkpoint SHA-256 was
+1b754468b2b5ed53b43c3b366cabf197700a7dc4e6c54a0e347eaf11cd956d8d.
+The single-worker native exporter alone took 1.95 s wall time. This is one
+local run of each path. The experiment produced zero additions on this excerpt.
+Both review files were byte-identical. The packaged 0.7.39 panel in Chrome
+loaded the video and the experimental sidecar, displayed three objects on the
+first frame and changed the rendered overlay when masks were toggled.
