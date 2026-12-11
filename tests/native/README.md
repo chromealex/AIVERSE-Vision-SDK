@@ -2114,3 +2114,21 @@ matched 812 with 491 unmatched. Both members were detected in 160 of 1,039
 touching pairs versus 97. On the held-out empty Heathrow recording false
 detections increased from 167 to 194; both models fired on all 57 frames.
 Keep the substituted-background weights experimental.
+
+For a precision-controlled comparison, calibrate the substituted-background
+model with the former refit's development precision at 0.35 as the floor:
+
+```sh
+python tests/belts/calibrate-parcel-masks.py "$SWAP/fit/weights/last.pt" "$DEV" --size 640 --single-pass --min-precision 0.5878962536023055
+```
+
+Among six development candidates, 0.45 had the highest recall meeting the
+floor (62.66% precision, 25.75% recall). At this fixed cutoff, the 292 test
+photos yielded 873 matches, 465 unmatched masks and 123 complete touching
+pairs. The original refit at 0.35 yielded 812, 491 and 97 respectively.
+Correct counts decreased from 30 to 18 photos; zero photos had every mask
+correct in either run. On square SLAM-2 inputs the candidate matched two
+of six partial labels. Heathrow detections fell from 167 to 148 but all
+57 empty frames still had false alarms. The package test and both recordings
+have been inspected in earlier experiments; fresh recordings are needed for
+a release decision.
