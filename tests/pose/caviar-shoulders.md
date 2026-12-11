@@ -254,3 +254,21 @@ MP4 contained 288 decoded frames at 12 fps and matched the review digest.
 In the packaged 0.7.40 panel under Chrome, the first two-skeleton frame
 was 128 (one-based); all 20 sampled playback frame indicators matched the
 presented video frames.
+
+### Pose coverage by source pixel height on the shop exit clip
+
+All 32 annotated appearances on the 24 sampled source frames have the XML
+role `walker`. The four solo boxes are 13, 21, 22 and 24 pixels tall. The
+paired appearances range from 15 to 60 pixels. Keep the medium model and
+1280 full-frame input unchanged. Repeat the shop exit command above with
+`--tile-input 640` or `--tile-input 960` to scan six overlapping
+192-square windows on the 384 × 288 raster. Translate the tile joints back
+to source coordinates and suppress duplicates with the existing pose matcher.
+Neither inference nor tile placement uses reference boxes. A matched
+appearance measures localization and does not verify each joint.
+
+| Mode | Matched under 32 px / 8 | Matched 32–63 px / 24 | Complete two-person frames / 14 | Unmatched on occupied frames | Predictions on six empty frames |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Full frame | 0 | 15 | 4 | 1 | 1 |
+| Plus 640 tile input | 0 | 15 | 4 | 1 | 3 |
+| Plus 960 tile input | 0 | 15 | 3 | 3 | 3 |
