@@ -2643,3 +2643,22 @@ Both modes also missed all five labels on the earlier four wrist frames.
 On a separate 22-frame baggage-line parcel-free control, both returned
 22 false detections across 21 frames. This control is additional to the
 174 frames that had no native false detections in the preceding experiment.
+
+Two offline full-frame segmentation models were also scored on these
+same RGB frames at input size 640 and confidence 0.45. "Half" centers
+a 152-square INTER_AREA resize in a 304-square RGB canvas filled with
+114. Crop the predicted pixel mask to the center 152 square, then restore
+it to 304 using nearest-neighbor before measuring IoU. Each variant uses
+one setting on both cameras. The seven wrist frames contain twelve labels.
+
+| Training sources | Input | Wrist matches (IoU ≥ 0.50) | Unmatched wrist masks | False baggage masks | Affected baggage frames / 22 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 96 | Original | 0/12 | 8 | 24 | 22 |
+| 678 | Original | 0/12 | 6 | 26 | 20 |
+| 96 | Half | 0/12 | 7 | 0 | 0 |
+| 678 | Half | 1/12 | 3 | 0 | 0 |
+
+The only half-scale match was on the earlier four-frame wrist sample.
+Both models still missed all seven appearances on the three additional
+frames. The baggage result covers one recording. These measurements do
+not establish recall on a new camera or support a runtime scale change.
