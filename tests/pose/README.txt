@@ -631,3 +631,16 @@ python tests/pose/compare_pose_runs.py "$OUT" "$OUT_COREML" comparison.json --ve
 Разброс полной скорости перекрывается; двух прогонов версии недостаточно
 для заявления о стабильном ускорении. Упаковка .pose.json и воспроизведение
 в Studio в замер не входят.
+
+Annotated skeleton-only group demo, generated from ShopAssistant1cor
+Run python tests/pose/shop_group_review.py CAVIAR_DIR RUNTIME NEW_OUTPUT_DIR.
+The exporter checks the source, XML and model digests. Every second source
+frame from 200 through 298 is presented in order at 12.5 fps. Inference uses
+the full image and the annotation is consulted only for frame-local scoring.
+The output includes a standalone silent MP4 plus a Studio review with
+predicted, matched and annotated counts on every frame. This excerpt has
+113 annotated appearances in 50 frames. CPU inference matched 100, missed
+13 and produced one unmatched pose. All 13 frames with three annotations
+missed one person; 36 of the other 37 frames had exactly two correct poses.
+These counts measure figure coverage, not joint accuracy. The four-second
+excerpt is from one camera, and the playback rate is not inference speed.
