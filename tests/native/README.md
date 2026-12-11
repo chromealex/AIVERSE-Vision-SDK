@@ -2804,3 +2804,12 @@ video callback time was 2.5–2.7 ms with 2D contours and 10.5–11.5 ms
 with volume enabled. These are Chrome playback measurements with a
 precomputed segmentation report. Native Studio, live inference, GPU
 presentation latency and detection accuracy are outside this measurement.
+
+The volume fitter now reuses two Float64 residual buffers across candidate
+shapes within one fit. On the same clip, six interleaved Chrome replays
+(before, after, after, before, before, after) gave callback p95 of
+10.5/11.2/11.3 ms before and 8.1/8.4/9.1 ms after. All observed counts
+matched and all 89 post-initial timestamps were present in each run.
+Comparing cartonFaces on the FFmpeg-decoded 304-square RGB frames with
+native mask ownership returned identical results for 319 box appearances,
+including all 37 accepted prisms and 282 rejected fits.

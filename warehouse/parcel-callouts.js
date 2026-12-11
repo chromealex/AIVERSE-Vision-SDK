@@ -33,7 +33,8 @@ function fitCarton(rgb,W,H,b,c,owner,id){
   if(cols.length<w*.58)return null;
   const left=cols[0][0]-.5,right=cols[cols.length-1][0]+.5,span=right-left;
   if(cols.length<span*.75)return null;
-  const median=a=>a.sort((a,b)=>a-b)[a.length>>1];
+  const t=new Float64Array(cols.length),z=new Float64Array(cols.length);
+  const middle=cols.length>>1;
   let best=null,loss=Infinity;
   // Search the shared vanishing directions of the two faces under weak
   // perspective. For each footprint, robustly estimate roof and base levels.
@@ -42,13 +43,13 @@ function fitCarton(rgb,W,H,b,c,owner,id){
     for(const a of [.08,.14,.22,.33,.48,.65])for(const q of [.08,.14,.22,.33,.48,.65]){
       const rise=d*q,skew=(span-d)*a;
       if(rise+skew>h*.78||Math.min(rise,skew)<1)continue;
-      const t=[],z=[];
-      for(const [i,lo,hi] of cols){
+      for(let k=0;k<cols.length;k++){
+        const [i,lo,hi]=cols[k];
         const u=i-left;
-        t.push(lo-Math.max((d-u)*q,(u-d)*a));
-        z.push(hi+Math.max((span-d-u)*a,(u-span+d)*q));
+        t[k]=lo-Math.max((d-u)*q,(u-d)*a);
+        z[k]=hi+Math.max((span-d-u)*a,(u-span+d)*q);
       }
-      const top=median(t),bottom=median(z),height=bottom-top-rise-skew;
+      const top=t.sort()[middle],bottom=z.sort()[middle],height=bottom-top-rise-skew;
       if(height<Math.max(2,h*.14)||top< -1||bottom>h+1)continue;
       let err=0;
       for(let i=0;i<t.length;i++)err+=Math.min(h*.25,Math.abs(t[i]-top))+Math.min(h*.25,Math.abs(z[i]-bottom));
