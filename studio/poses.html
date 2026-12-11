@@ -54,7 +54,7 @@ input[type=range]{width:100%;accent-color:#83cfff;margin:3px 0 9px;cursor:pointe
 'use strict';
 const el=id=>document.getElementById(id);
 const titles={'dock-1':'Склад 1','dock-2':'Склад 2',shop:'Магазин',new:'Багажная лента',empty:'Пустой кадр'};
-let video,rows=[],index=0,version=0,files=[];
+let video,rows=[],index=0,version=0,files=[],fps=12;
 function clear(){
  version++;
  if(video){video.pause();URL.revokeObjectURL(video.src);video.removeAttribute('src');video.load();video.remove();video=null}
@@ -79,7 +79,7 @@ function paint(i){
 }
 function seek(i){
  if(!video||!rows.length)return;
- video.pause();paint(i);video.currentTime=(index+.5)/12;
+ video.pause();paint(i);video.currentTime=(index+.5)/fps;
 }
 async function load(file){
  clear();const token=version;
@@ -88,7 +88,7 @@ async function load(file){
   if(!file||file.size>32*1024*1024)throw Error();
   const data=JSON.parse(await file.text());
   if(token!==version)return;
-  if(data.format!=='aiverse-pose-review/1'||data.fps!==12||!Object.hasOwn(titles,data.clip)||
+  if(data.format!=='aiverse-pose-review/1'||!Number.isFinite(data.fps)||data.fps<=0||typeof data.clip!=='string'||!data.clip.trim()||
     !Array.isArray(data.frames)||!data.frames.length||data.frames.length>10000||
     !data.frames.every(r=>Array.isArray(r)&&(r.length===1||r.length===3&&r[1]<=Math.min(r[0],r[2]))&&r.every(n=>Number.isSafeInteger(n)&&n>=0&&n<=1000))||
     typeof data.mp4!=='string'||typeof data.sha256!=='string')throw Error();
@@ -99,10 +99,10 @@ async function load(file){
   const v=document.createElement('video');video=v;v.muted=true;v.playsInline=true;
   v.onloadedmetadata=()=>{
    if(token!==version)return;
-   if(v.videoWidth!==data.width||v.videoHeight!==data.height||!Number.isFinite(v.duration)||Math.abs(v.duration*12-data.frames.length)>.1){
+   if(v.videoWidth!==data.width||v.videoHeight!==data.height||!Number.isFinite(v.duration)||Math.abs(v.duration*data.fps-data.frames.length)>.1){
     fail('Видео и отчёт различаются по размеру или длительности.');return;
    }
-   rows=data.frames;el('seek').max=rows.length-1;el('status').textContent=titles[data.clip]+' · 12 кадров/с';
+   fps=data.fps;rows=data.frames;el('seek').max=rows.length-1;el('status').textContent=(Object.hasOwn(titles,data.clip)?titles[data.clip]:data.clip)+' · '+fps+' кадров/с';
    el('intro').hidden=true;el('desk').hidden=false;
    el('bars').replaceChildren();el('jump').replaceChildren('Проверка');
    const max=Math.max(1,...rows.map(r=>r[0]));
@@ -120,7 +120,7 @@ async function load(file){
   v.onplay=()=>{if(token===version)el('play').textContent='Пауза'};
   v.onpause=()=>{if(token===version){el('play').textContent='Смотреть';sync(v.currentTime)}};
   v.onended=()=>{if(token===version)paint(rows.length-1)};
-  const sync=t=>{if(token===version&&!v.seeking)paint(Math.floor(t*12+1e-5))};
+  const sync=t=>{if(token===version&&!v.seeking)paint(Math.floor(t*fps+1e-5))};
   v.onseeked=()=>sync(v.currentTime);
   if(v.requestVideoFrameCallback){
    function tick(_,info){

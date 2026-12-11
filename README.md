@@ -327,7 +327,7 @@ On the familiar Package-Seg test split, matches at mask IoU ≥ 0.50 increased f
 
 Run the offline grid export and tile_report.py described in tests/pose/README.txt. In Vision SDK choose Позы людей → Открыть записи and select one or more .pose.json files. Step through frames or select a reviewed frame to compare the visible skeleton count against manual labels. Amber marks indicate a missed figure or an unmatched prediction. Unlabelled frames have no accuracy score.
 
-Each file embeds the rendered MP4. Treat it as video footage even though the report omits individual coordinates and persistent IDs. Playback supports the five benchmark clips at 12 FPS, up to 32 MiB per file. The panel does not run inference. To check a built ZIP, run node tests/pose-review-browser.cjs packages/Vision-SDK-0.7.37.zip /path/to/grid-output with Playwright and Chrome installed.
+Each file embeds the rendered MP4. Treat it as video footage even though the report omits individual coordinates and persistent IDs. Playback accepts local pose reports with a clip name and a positive constant frame rate, up to 32 MiB and 10,000 frames per file. Existing benchmark reports use 12 FPS. The panel does not run inference. To check a built ZIP, run node tests/pose-review-browser.cjs packages/Vision-SDK-0.7.37.zip /path/to/grid-output with Playwright and Chrome installed.
 
 ### Distant poses in 0.7.12
 

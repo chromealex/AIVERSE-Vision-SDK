@@ -2,9 +2,12 @@
 import base64
 import hashlib
 import json
+import math
 
 
-def package_review(video, rows, width, height):
+def package_review(video, rows, width, height, *, fps=12):
+    if type(fps) not in (int, float) or not math.isfinite(fps) or fps <= 0:
+        raise ValueError('Expected a positive finite frame rate')
     frames = []
     for index, row in enumerate(rows):
         if row['key'] != video.stem or row['i'] != index:
@@ -21,7 +24,7 @@ def package_review(video, rows, width, height):
         raise ValueError('Empty review')
     data = video.read_bytes()
     # Do not export source paths, coordinates, model input, or persistent identifiers.
-    payload = dict(format='aiverse-pose-review/1', clip=video.stem, fps=12,
+    payload = dict(format='aiverse-pose-review/1', clip=video.stem, fps=fps,
                    width=width, height=height, frames=frames,
                    sha256=hashlib.sha256(data).hexdigest(),
                    mp4=base64.b64encode(data).decode('ascii'))

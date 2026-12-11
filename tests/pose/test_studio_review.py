@@ -25,6 +25,17 @@ class StudioReviewTest(unittest.TestCase):
         self.assertEqual(base64.b64decode(data['mp4']), self.video.read_bytes())
         self.assertEqual(data['sha256'], hashlib.sha256(self.video.read_bytes()).hexdigest())
 
+    def test_custom_clip_and_fractional_rate(self):
+        clip = self.video.with_name('aisle.mp4')
+        clip.write_bytes(self.video.read_bytes())
+        row = dict(self.row, key='aisle')
+        package_review(clip, [row], 640, 360, fps=12.5)
+        report = json.loads(clip.with_suffix('.pose.json').read_text())
+        self.assertEqual((report['clip'], report['fps']), ('aisle', 12.5))
+        for invalid in [True, 0, -1, float('nan'), float('inf')]:
+            with self.assertRaises(ValueError):
+                package_review(clip, [row], 640, 360, fps=invalid)
+
     def test_reject_inconsistent_reports(self):
         for change in [dict(key='empty'), dict(i=1), dict(after=-1), dict(after=True),
                        dict(tile_matches=1, reference=2), dict(after=1, tile_matches=1, reference=0)]:
