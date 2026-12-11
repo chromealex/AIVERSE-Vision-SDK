@@ -113,7 +113,8 @@ function paint(mediaTime){
   let numbered=boxes;
   const ms=Math.round(time*1000);
   if(!contrast&&!dense&&!video.seeking){
-    if(!active())numbered=number(boxes,ms);
+    if(!active())numbered=belt.frame(boxes,ms,vertical,line,
+      multiSizeMode()?box=>parcelAppearance(pixels,w,h,box):undefined);
     const ratio=+el('Line').value/100;
     el('Passes').textContent='Прошло: '+belt.total;
     el('Numbers').textContent='Видимые номера '+(numbered.map(b=>'№'+b.id+(b.done?' ✓':'')).join(' · ')||'—');
