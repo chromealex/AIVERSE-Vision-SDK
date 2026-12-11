@@ -5,9 +5,18 @@ const {createInterface} = require('node:readline');
 const {decode} = require('../belts/mask-coverage.cjs');
 const {nativeRuns} = require('./confirmed_frame_masks.cjs');
 
-function confirm(original, proposals, witness) {
+function agreesWith(mask, other) {
+  let overlap = 0;
+  for (const pixel of mask) if (other.has(pixel)) overlap++;
+  return overlap >= .65 * (mask.size + other.size - overlap);
+}
+
+function confirm(original, proposals, witness, extraSupport) {
   const {owner} = decode(original);
   const support = decode(nativeRuns(witness));
+  // Separate scored predictions may overlap, so decode them independently.
+  const additional = extraSupport?.filter(item => item.score >= .75)
+    .map(item => decode([item.runs]).masks[0]);
   const result = original.slice();
   for (const [i, mask] of decode(proposals).masks.entries()) {
     if (!mask.size) continue;
@@ -25,7 +34,9 @@ function confirm(original, proposals, witness) {
     for (const [id, overlap] of intersections) {
       const union = mask.size + support.masks[id-1].size - overlap;
       if (overlap >= .65 * union) {
-        result.push(proposals[i]);
+        if (!additional || additional.some(other => agreesWith(mask, other))) {
+          result.push(proposals[i]);
+        }
         break;
       }
     }
@@ -34,19 +45,28 @@ function confirm(original, proposals, witness) {
 }
 
 async function replay(paths) {
-  assert.equal(paths.length, 3);
+  assert.ok(paths.length === 3 || paths.length === 4);
   const inputs = paths.map(path => createInterface({input:fs.createReadStream(path)}));
-  const [base, candidate, witness] = inputs.map(input => input[Symbol.asyncIterator]());
+  const [base, candidate, witness, extra] = inputs.map(input => input[Symbol.asyncIterator]());
   try {
     for await (const line of base) {
       const [next, support] = await Promise.all([candidate.next(), witness.next()]);
       assert.ok(!next.done && !support.done, 'Incomplete model replay');
       const original = JSON.parse(line), model = JSON.parse(next.value);
       assert.equal(original.image, model.image);
-      const runs = confirm(original.runs, model.runs, JSON.parse(support.value));
+      let extraSupport;
+      if (extra) {
+        const row = await extra.next();
+        assert.ok(!row.done, 'Incomplete additional model replay');
+        const record = JSON.parse(row.value);
+        assert.equal(record.image, original.image);
+        assert.ok(Array.isArray(record.extra));
+        extraSupport = record.extra;
+      }
+      const runs = confirm(original.runs, model.runs, JSON.parse(support.value), extraSupport);
       console.log(JSON.stringify({image:original.image, runs}));
     }
-    assert.ok((await candidate.next()).done && (await witness.next()).done, 'Unexpected extra frames');
+    assert.ok((await candidate.next()).done && (await witness.next()).done && (!extra || (await extra.next()).done), 'Unexpected extra frames');
   } finally {
     inputs.forEach(input => input.close());
   }

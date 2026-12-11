@@ -713,3 +713,32 @@ Even perfect mask boundaries for these 423 proposals could cover at most
 17.7% of the 2,389 reference instances under one-to-one assignment.
 Improving recall beyond that bound requires more distinct parcel proposals.
 The runtime keeps its original masks.
+
+### Additional confirmation from a second learned parcel checkpoint
+
+The fourth optional input to `confirmed_model_masks.cjs` is a scored proposal
+replay from dense169. Generate it with the
+[mirror proposal exporter](https://github.com/chromealex/AIVERSE-Vision-SDK/blob/47a998d8fb038c1bb2e999961d1c4f3c4e6dcc7d/tests/belts/mirror-proposals.py)
+using its default full-frame settings. Each row has an image name and an
+`extra` array of proposals with a confidence score and pixel runs.
+The exporter requires agreement between the original and reflected views.
+The additional check requires confidence of at least 0.75 and mask IoU of
+at least 0.65 with the specific detail256 proposal already supported by
+native crops. The first three arguments match the crop confirmation replay above.
+
+```sh
+node tests/native/confirmed_model_masks.cjs baseline.jsonl detail256.jsonl confirmed.jsonl dense169-mirror.jsonl > extra-confirmed.jsonl
+node tests/belts/full-frame-mask-score.cjs "$D" extra-confirmed.jsonl summary.json --pairs
+```
+
+| Dataset | Original matches / unmatched | With supplementary masks | Complete touching pairs before / after |
+| --- | ---: | ---: | ---: |
+| Package-Seg development | 168 / 35 | 168 / 35 | 6 / 6 |
+| Package-Seg test | 338 / 85 | 340 / 86 | 27 / 27 |
+| Parcel2D | 21 / 17 | 21 / 17 | 0 / 0 |
+| Sorting groups | 2 / 0 | 2 / 0 | 0 / 0 |
+| Empty controls | 0 / 0 | 0 / 0 | 0 / 0 |
+
+All three additions occurred on the Package-Seg test set. Requiring all
+three sources of evidence recovered fewer true instances than the existing
+crop-stability experiment and still introduced one unmatched prediction.
