@@ -469,3 +469,16 @@ field counts pose centres inside that reviewed panel in original JPEG coordinate
 after inference. For in-store occupancy these two displayed people are definite
 false positives. The region is an evaluation annotation and is never passed to
 the model. This single scene is a regression case for future recognition changes.
+
+The same command breaks down output by the number of eligible people per photo.
+A complete photo has one matched pose per eligible reference and zero unpaired
+predictions. Completeness measures person coverage; joint accuracy is scored
+separately. On the 23 photos with multiple eligible people, the default mode
+matched 87/106 people, produced seven unpaired poses and completed 11/23 photos.
+Of 613 visible annotated joints, 551 were returned and 528 were within tolerance:
+62 missing points and 23 returned outside tolerance. For wrists the result was
+84/103 and for shoulders 148/175. The two single-person photos had two matches,
+zero unpaired poses and 15/15 correct joints. The mirrored mode reproduced these
+aggregate counts. The four-view scan on group photos recovered one more person
+and one more correct joint, raised unpaired poses to nine and still completed
+11/23 photos. These fixed photographs do not measure video latency or continuity.

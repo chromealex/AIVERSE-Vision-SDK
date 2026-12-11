@@ -126,6 +126,13 @@ def evaluate(images, annotations, runtime):
                     x, y, _ = geom(pose)
                     total += any(l <= x <= r and t <= y <= b for l,t,r,b in PRINTED_PEOPLE[image_id])
                 modes[key]['printedDisplay'] = dict(image=image_id, poses=total)
+            group = 'multiple' if len(labels[image_id]) >= 2 else 'single' if labels[image_id] else 'empty'
+            groups = modes[key].setdefault('byEligibleCount', {})
+            summary = groups.setdefault(group, {'people': Counter(), 'joints': defaultdict(Counter)})
+            summary['people'].update(people)
+            summary['people']['completePhotos'] += int(people['matched'] == people['references'] and not people['unpaired'])
+            for joint, count in joints.items():
+                summary['joints'][joint].update(count)
             modes[key]['people'].update(people)
             for group, count in heights.items():
                 modes[key]['heights'][group].update(count)
