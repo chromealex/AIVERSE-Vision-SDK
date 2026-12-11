@@ -1193,6 +1193,24 @@ The earlier single-worker pass took 2.47 seconds. The updated binary at
 81c108b took 3.98 seconds on one worker and 1.72 seconds on four workers.
 The one- and four-worker updated sidecars were byte-identical.
 
+### Sorting errors during gripper motion
+
+The sorting-demo scorer also reports two diagnostic frames selected after observing
+overcounts and undercounts. Their visible-area polygons were drawn on the source
+images. They are reported separately from the original three frames and should
+not be used as independent release evidence. With the printed-carton pass:
+
+| Frame (zero-based) | Visible cartons | Predicted masks | Matched at IoU ≥ 0.5 |
+|---|---:|---:|---:|
+| 28 | 4 | 5 | 4 |
+| 52 | 4 | 2 | 2 |
+
+On frame 28 the extra mask is on the robot arm, below the parcels. On frame 52
+the arm partly covers the two left-hand cartons. Both have visible surfaces,
+and neither received a mask. The 24 consecutive undercounts on frames 41–64
+include frame 52. Only that frame and frame 45 have mask annotations in this
+interval, so attribution to occlusion across the entire interval is unverified.
+
 ### Whole-clip inventory on the sorting excerpt
 
 The source-frame review records four cartons physically present throughout

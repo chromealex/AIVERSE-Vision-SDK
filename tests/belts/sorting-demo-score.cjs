@@ -18,14 +18,14 @@ if (other) {
   assert.deepEqual(comparison.us, report.us);
 }
 const jointlyDetected = [], agreementFrames = [];
-const frames = reference.frames.map(({index, polygons}) => {
+function scoreFrame({index, polygons}, compare = false) {
   const time = report.us[index] / 1e6;
   const {masks} = decode(read(time).map(box => box.runs));
   const truth = polygons.map(raster);
   const detected = truth.map(() => false);
   const mask = evaluate(truth, masks, detected);
   const frame = {image: String(index), expected: polygons.length, mask};
-  if (other) {
+  if (compare && other) {
     const secondary = decode(other(time).map(box => box.runs)).masks;
     const secondaryHits = truth.map(() => false);
     evaluate(truth, secondary, secondaryHits);
@@ -37,7 +37,8 @@ const frames = reference.frames.map(({index, polygons}) => {
     agreementFrames.push({...frame, mask: evaluate(truth, confirmed)});
   }
   return frame;
-});
+}
+const frames = reference.frames.map(frame => scoreFrame(frame, true));
 function inventoryCounts(sidecar) {
   const {frames: expectedFrames, cartons} = reference.inventory;
   assert.equal(sidecar.frames.length, expectedFrames);
@@ -59,5 +60,12 @@ function inventoryCounts(sidecar) {
 }
 
 const result = {metrics: assess(frames), frames, inventory:inventoryCounts(report)};
+// Selected after inspecting count errors. Keep these out of the original
+// three-frame benchmark and out of any independent evaluation.
+result.errorReview = reference.errorReview.map(ref => {
+  const frame = scoreFrame(ref);
+  return {index:ref.index, visible:frame.expected, predictions:frame.mask.length,
+    matched:frame.mask.filter(iou => iou >= .5).length, maskIoUs:frame.mask};
+});
 if (other) Object.assign(result, {comparisonInventory:inventoryCounts(comparison), jointlyDetected, agreement: assess(agreementFrames)});
 console.log(JSON.stringify(result, null, 2));
