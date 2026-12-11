@@ -19,10 +19,12 @@ struct PackedLayer {
 #include "ParcelWeights.inc"
 static_assert(sizeof(gate)/sizeof(gate[0]) == 1 + 2 + 2*5*12 + 3*64, "Unexpected texture gate dimensions");
 
+constexpr int outputGroup = 8;
+
 struct Layer {
     int stride, dilation, kernel, outputs, inputs;
-    // Four independent output channels share each input sample.
-    std::vector<std::array<float, 4>> weights;
+    // Eight independent output channels share each input sample.
+    std::vector<std::array<float, outputGroup>> weights;
     const float* biases;
 };
 
@@ -32,10 +34,10 @@ std::vector<Layer> unpack(const PackedLayer (&packed)[N], int inputs, bool dilat
     for (const auto& p : packed) {
         Layer layer{dilated ? 1 : p.step, dilated ? p.step : 1, p.kernel, p.outputs, inputs, {}, p.biases};
         const int width = inputs * p.kernel * p.kernel;
-        layer.weights.resize(((p.outputs + 3) / 4) * width);
+        layer.weights.resize(((p.outputs + outputGroup - 1) / outputGroup) * width);
         for (int n = 0; n < p.outputs; ++n)
             for (int i = 0; i < width; ++i)
-                layer.weights[(n / 4) * width + i][n % 4] = p.weights[n * width + i] * p.scales[n];
+                layer.weights[(n / outputGroup) * width + i][n % outputGroup] = p.weights[n * width + i] * p.scales[n];
         result.push_back(std::move(layer));
         inputs = p.outputs;
     }
@@ -88,13 +90,13 @@ std::vector<float> convolve(std::vector<float> input, int size, const std::vecto
                     }
                 }
             }
-            for (int n = 0; n < layer.outputs; n += 4) {
-                std::array<double, 4> sums{};
-                const int channels = std::min(4, layer.outputs - n);
+            for (int n = 0; n < layer.outputs; n += outputGroup) {
+                std::array<double, outputGroup> sums{};
+                const int channels = std::min(outputGroup, layer.outputs - n);
                 for (int c = 0; c < channels; ++c) sums[c] = layer.biases[n + c];
-                const auto* weights = layer.weights.data() + (n / 4) * width;
+                const auto* weights = layer.weights.data() + (n / outputGroup) * width;
                 for (int i = 0; i < width; ++i)
-                    for (int c = 0; c < 4; ++c)
+                    for (int c = 0; c < outputGroup; ++c)
                         sums[c] += double(patch[i]) * weights[i][c];
                 for (int c = 0; c < channels; ++c)
                     output[(n + c) * plane + y * outSize + x] = layer.kernel == 1 ? sums[c] : std::max(0., sums[c]);

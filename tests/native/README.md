@@ -2769,3 +2769,22 @@ The mixed refit's second match appeared at both higher resolutions on
 these seven frames (twelve appearances). Preserving aspect at low
 resolution alone did not increase the match count. Even the original
 source missed ten appearances. This comparison covers a single camera.
+
+#### Native convolution output grouping
+
+The C++ segmenter packs eight independent output channels together. Input
+taps accumulate in the original order in double precision; padding lanes
+are excluded when writing output. On macOS arm64 with Apple Clang 17 at -O3,
+single-worker parcel_rasters --printed-cartons --timing on the 90-frame
+sorting-3s clip ran at 25.65 and 25.51 frames/s before, and 39.35 and
+39.41 after (before, after, after, before).
+
+The full single-worker export_parcel_video.py --printed-cartons replay
+including FFmpeg decoding and Studio review serialization rose from 23.88
+and 23.96 to 35.56 and 35.49 frames/s. The four review files had the same
+SHA-256. These timings do not include rendering a Studio window.
+
+Ordered boxes and mask runs were byte-identical across the 90-frame replay,
+292 Package-Seg test and 147 development photos (default mode), 174 empty
+controls, six sorting-group frames and 22 baggage-line frames (printed mode).
+The native camera registry, exit-with-frame and texture-bin tests also passed.
