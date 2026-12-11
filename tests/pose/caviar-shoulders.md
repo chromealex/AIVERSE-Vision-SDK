@@ -394,3 +394,21 @@ On OneShopOneWait2front the default, 640 and 1280 modes respectively put
 For a visible shoulder with its counterpart marked occluded, the totals were
 12, 12 and 18 out of 32. The 1280 mode still missed 44 of 120 person appearances.
 These are offline runs in one building. The comparison does not measure throughput.
+
+### Second-model crop confirmation at 1280
+
+Add `--verify-supplement` to the 1280 command above. Each new nonduplicate pose
+must pass the existing RTMPose crop check, which requires four joints to agree
+within 10% of crop span and accepts either anatomical side for the same joint type.
+The default skeletons are retained. The XML is read for evaluation only.
+
+| Recording | Reference | Default matched / extra | With additional pass | With crop confirmation |
+| --- | ---: | ---: | ---: | ---: |
+| ShopAssistant1cor | 75 | 66 / 32 | 68 / 45 | 66 / 42 |
+| ThreePastShop2front | 46 | 11 / 0 | 25 / 0 | 11 / 0 |
+| TwoEnterShop1front | 128 | 21 / 0 | 41 / 3 | 21 / 0 |
+| OneShopOneWait2front | 120 | 63 / 0 | 76 / 0 | 63 / 0 |
+
+On OneShopOneWait2front the crop check rejected all 13 additional correct
+person appearances. Visible shoulders within 10% of person height dropped
+from 110/160 to the default 100/160.

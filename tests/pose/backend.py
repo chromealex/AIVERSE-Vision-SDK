@@ -202,8 +202,8 @@ def load(runtime, *, include_tiles=False, verify_moderate=False, coreml=False, b
 
     skip_verification = .65 if verify_moderate else .55
 
-    def supported(im, q):
-        if q[0] >= skip_verification:
+    def supported(im, q, *, force=False):
+        if not force and q[0] >= skip_verification:
             return True
         xy = np.array(list(q[1].values()))
         (lo, hi) = (xy.min(axis=0), xy.max(axis=0))

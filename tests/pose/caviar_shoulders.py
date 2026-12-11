@@ -63,7 +63,8 @@ def review_frame(image, poses, rows, matched, frame_number):
     return canvas
 
 
-def evaluate(folder, metadata, infer, estimate, review_dir=None, extra_model=None, supplement_size=640):
+def evaluate(folder, metadata, infer, estimate, review_dir=None, extra_model=None, supplement_size=640,
+             verify_extra=None):
     name, annotation, length = metadata
     frames = ElementTree.parse(folder/(annotation+'.xml')).getroot()
     if frames.get('name') != name or len(frames.findall('frame')) != length:
@@ -106,9 +107,12 @@ def evaluate(folder, metadata, infer, estimate, review_dir=None, extra_model=Non
                     from tile_review import same
                     results = list(results)
                     for candidate in predict_poses(extra_model, image, supplement_size):
-                        if not any(same(candidate, pose) for pose in results):
-                            results.append(candidate)
-                            origins.append('supplement')
+                        if any(same(candidate, pose) for pose in results):
+                            continue
+                        if verify_extra and not verify_extra(image, (None, candidate), force=True):
+                            continue
+                        results.append(candidate)
+                        origins.append('supplement')
                 # Pixel-centre mapping from 640x480 to the native 384x288 labels.
                 def to_source(items):
                     return [{joint: tuple((v+.5)*.6-.5 for v in point) for joint, point in pose.items()}
@@ -182,7 +186,10 @@ def main():
     parser.add_argument('--review-video', type=Path, help='Export a sampled held-out review at 2 fps')
     parser.add_argument('--supplement', type=Path, help='Compare an additional full-frame COCO pose model')
     parser.add_argument('--supplement-size', type=int, default=640, choices=(640, 1280))
+    parser.add_argument('--verify-supplement', action='store_true', help='Require crop model agreement on extra poses')
     args = parser.parse_args()
+    if args.verify_supplement and not args.supplement:
+        parser.error('--verify-supplement requires --supplement')
     if args.review_video and not args.held_out:
         parser.error('--review-video requires --held-out')
     clips = [CLIPS[1], CLIPS[2], ENTRANCE[0]]
@@ -198,7 +205,7 @@ def main():
     for path, digest in inputs.items():
         if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
             raise ValueError('Unexpected input '+path.name)
-    infer, estimate, _ = load(args.runtime, include_tiles=True)
+    infer, estimate, supported = load(args.runtime, include_tiles=True)
     report = {'onnxruntime': onnxruntime.__version__, 'sequences': {}}
     extra_model = None
     if args.supplement:
@@ -206,19 +213,22 @@ def main():
         extra_model = YOLO(args.supplement)
         if extra_model.task != 'pose':
             raise ValueError('Expected COCO pose weights')
+        report['verify_supplement'] = args.verify_supplement
         report['supplement_size'] = args.supplement_size
         report['supplement_sha256'] = hashlib.sha256(args.supplement.read_bytes()).hexdigest()
+    verify_extra = supported if args.verify_supplement else None
     combined = []
     for clip in clips:
         if args.review_video:
             with TemporaryDirectory() as temp:
-                stats, observed = evaluate(args.data, clip, infer, estimate, Path(temp), extra_model, args.supplement_size)
+                stats, observed = evaluate(args.data, clip, infer, estimate, Path(temp), extra_model,
+                                           args.supplement_size, verify_extra)
                 subprocess.run(['ffmpeg', '-n', '-v', 'error', '-framerate', '2', '-i', str(Path(temp) / '%04d.png'),
                                 '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', '+faststart',
                                 str(args.review_video)], check=True)
         else:
             stats, observed = evaluate(args.data, clip, infer, estimate, extra_model=extra_model,
-                                       supplement_size=args.supplement_size)
+                                       supplement_size=args.supplement_size, verify_extra=verify_extra)
         report['sequences'][clip[0]] = {**stats, **{side: summarize(rows) for side, rows in observed.items()}}
         combined.extend(observed['left']+observed['right'])
     report['combined'] = summarize(combined)
