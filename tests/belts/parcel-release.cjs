@@ -41,6 +41,7 @@ function assess(frames){
 }
 function checks(m){
   return {precision:m.precision>=.95,recall:m.recall>=.90,exactCount:m.exactCount>=.90&&m.positiveExactCount>=.90,
+    completeMasks:m.frames>m.negative && m.completePositiveFrames >= .90*(m.frames-m.negative),
     emptyBelts:m.negative>0&&m.falseFrames===0};
 }
 module.exports={assess,checks,negativeFrames};

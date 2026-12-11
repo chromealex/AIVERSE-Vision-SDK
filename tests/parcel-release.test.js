@@ -42,3 +42,15 @@ test('Complete parcel frames require one passing mask per label and no extra out
   assert.equal(m.completePositiveFrames,1);
   assert.equal(m.correctCountWithWrongMasks,0);
 });
+test('High aggregate precision and correct totals cannot hide substituted parcel masks',()=>{
+  const masks=Array(20).fill(.8);
+  const good=i=>frame('good'+i,20,...masks);
+  const wrong=i=>frame('wrong'+i,20,...masks.slice(1),.2);
+  const control=frame('empty',0);
+  const rows=Array.from({length:8},(_,i)=>good(i));
+  const result=checks(assess([...rows,wrong(0),wrong(1),control]));
+  assert.ok(result.precision && result.recall && result.exactCount && result.emptyBelts);
+  assert.equal(result.completeMasks,false);
+  assert.equal(checks(assess([...rows,good(8),wrong(0),control])).completeMasks,true);
+  assert.equal(checks(assess([control])).completeMasks,false);
+});
