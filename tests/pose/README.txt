@@ -433,3 +433,25 @@ Studio exports allow up to 10,000 frames, up to 1,000 poses per frame and a
 32 MiB JSON file including base64 video and metadata. The shared writer checks the
 encoded size before copying the MP4, streams it to a temporary file and replaces
 the destination only after the video and checksum are complete.
+
+Retail photograph audit
+Run python -B tests/pose/coco_retail.py VAL2017_IMAGE_DIR annotations_trainval2017.zip RUNTIME.
+Use the official COCO val2017 JPEGs whose numeric IDs are listed in IMAGES. The
+25-image convenience sample was selected by retail/market/warehouse captions before
+inference. It covers photos rather than video and is not known to be independent of
+the external models' training data. No images or person-level results are distributed.
+
+Only non-crowd person annotations with at least one visible shoulder, elbow, wrist,
+hip, knee or ankle enter scoring. Match once per image using the shopping-centre
+box matcher. Each visible sided joint is a hit within 10% of annotated person height.
+A missing person or missing joint is a miss. Unpaired predictions may also belong to
+people outside this eligibility rule; they cannot all be called false positives.
+
+For the default exporter backend, 89 of 108 annotated people matched, with seven
+unpaired predictions. In the 640 x 480 evaluation raster the match counts were 2/6
+below 64 pixels in height, 22/33 at 64 to under 128, and 65/69 at 128 or taller.
+Across 628 visible joints, 566 were returned and 543 met tolerance. The shoulder,
+elbow, wrist, hip, knee and ankle hits were respectively 152/179, 104/118, 86/105,
+110/121, 58/66 and 33/39. Mirror agreement gave the same aggregate results.
+An exploratory four-view scan produced 90 matched people, nine unpaired predictions
+and 544 correct joints. It added no matches in the two smaller height groups.
