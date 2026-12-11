@@ -60,7 +60,8 @@ function parcelNumbers(){
       if(ms-p.ms>450 && !(ms<=p.until)){
         if(overlap<.65||!sameParcelAppearance(p.appearance,sample(a)))continue;
       }
-      if(overlap>=.18)pairs.push({p,b,score:overlap/(1+(ms-p.ms)/450)});
+      // Favor recent observations when two parcel numbers compete for one box.
+      if(overlap>=.18)pairs.push({p,b,score:overlap/(1+(ms-p.ms)/200)});
     }
     const used=new Set(),matched=new Map();
     for(const {p,b} of pairs.sort((a,b)=>b.score-a.score)){

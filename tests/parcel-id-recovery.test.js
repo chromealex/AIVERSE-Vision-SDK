@@ -22,3 +22,15 @@ test('A stationary parcel can recover its number at the previous footprint',()=>
 test('Narrow clipped regions cannot supply a reliable appearance',()=>{
   assert.equal(parcelAppearance(new Uint8Array(8*8*4),8,8,{x:7,y:0,w:8,h:4}),null);
 });
+
+test('A carton moving past an occluded neighbour keeps its number', () => {
+  const tracker = parcelNumbers();
+  const box = x => ({x, y: 10, w: 40, h: 40});
+  const run = (boxes, ms) => tracker.frame(boxes, ms, true, 80).map(b => b.id);
+  assert.deepEqual(run([box(63), box(30)], 0), [1, 2]);
+  for (let ms = 33; ms <= 330; ms += 33) {
+    assert.deepEqual(run([box(30 + ms / 33)], ms), [2]);
+  }
+  assert.deepEqual(run([box(58)], 363), [2]);
+  assert.equal(tracker.total, 0);
+});
