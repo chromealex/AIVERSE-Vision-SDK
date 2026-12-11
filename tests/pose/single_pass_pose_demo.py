@@ -13,10 +13,10 @@ from captions import Captions
 from display_filter import display_window, smooth
 from mall_review import SHA, references, measure
 from overlay import render
-from single_pass_pose_audit import DIGESTS, visible_poses
+from single_pass_pose_audit import DIGESTS, visible_poses, tile_supplement
 
 
-def export(weights, folder, output, report, device='cpu', batch_size=1):
+def export(weights, folder, output, report, device='cpu', batch_size=1, tiles=False):
     name = 'ThreePastShop2front'
     video, xml = folder / (name + '.mpg'), folder / 'f3ps2gt.xml'
     for path in (video, xml):
@@ -47,7 +47,10 @@ def export(weights, folder, output, report, device='cpu', batch_size=1):
                               for _ in indices]
                     results = model.predict(images, imgsz=1280, conf=.25, device=device, verbose=False)
                     for index, image, result in zip(indices, images, results, strict=True):
-                        yield index, image, visible_poses(result)
+                        poses = visible_poses(result)
+                        if tiles:
+                            poses = tile_supplement(model, image, poses, device)
+                        yield index, image, poses
             for (index, image, _), prev, raw, following in display_window(frames()):
                 shown = smooth(prev, raw, following)
                 frame = image.filter(ImageFilter.GaussianBlur(4)).resize((1152,864), Image.Resampling.BICUBIC)
@@ -63,7 +66,7 @@ def export(weights, folder, output, report, device='cpu', batch_size=1):
         movie.replace(output)
     elapsed = perf_counter()-begin
     totals = {k: sum(row[k] for row in rows) for k in rows[0] if k != 'frame'}
-    report.write_text(json.dumps(dict(source=video.name, weights=weights.name, device=device, batchSize=batch_size, frames=rows, totals=totals,
+    report.write_text(json.dumps(dict(source=video.name, weights=weights.name, device=device, batchSize=batch_size, tiles=tiles, frames=rows, totals=totals,
                                       exportSeconds=elapsed, exportFps=len(rows)/elapsed), indent=2)+'\n')
     print(totals, elapsed, flush=True)
 
@@ -74,4 +77,5 @@ if __name__ == '__main__':
         parser.add_argument(key, type=Path)
     parser.add_argument('--device', choices=('cpu', 'mps'), default='cpu')
     parser.add_argument('--batch-size', type=int, choices=(1, 4), default=1)
+    parser.add_argument('--tiles', action='store_true')
     export(**vars(parser.parse_args()))
