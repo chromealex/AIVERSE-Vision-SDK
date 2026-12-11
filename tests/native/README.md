@@ -1735,3 +1735,20 @@ python tests/native/zoomed_carton_masks.py "$TRACE" "$REFERENCE_BOX_MASKS" "$PAR
 All six outputs use the same test images. Mask scoring uses one-to-one
 assignment at IoU of at least 0.5. The parcel-free controls are counted in
 full and the moving-carton source hash is checked before decoding.
+
+### Large-carton head refit
+
+Prepare the training views in a new directory and run the existing native-head trainer:
+
+```sh
+python tests/native/prepare_large_carton_training.py "$PACKAGE_ARCHIVE" "$EMPTY_REPLAY" "$TRAIN" --negative-source Krispy_Kreme.ogv
+python tests/native/train_small_parcel_head.py "$TRAIN" "$CANDIDATE_JS" --small-weight 1 --tune-features
+```
+
+The preparation retains full training photos, enlarges labeled crops and
+recomputes visible boxes for all clipped instances. The named negative recording
+is excluded from the control evaluation. To evaluate the quantized export,
+generate ParcelWeights.inc in a separate candidate checkout using the generated
+dense-parcel-weights.js. The candidate uses the shipped mask weights.
+[Native mask and proposal results](large-carton-refit-results.json) cover both
+the ordinary frame gate and a diagnostic run bypassing that gate.
