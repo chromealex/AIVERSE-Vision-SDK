@@ -62,9 +62,40 @@ def evaluate(source, weights, confidence):
                   flush=True)
 
 
+def score_empty_replay(folder, weights, confidence):
+    names = json.loads((folder/'names.json').read_text())
+    polygons = json.loads((folder/'polygons.json').read_text())
+    if not names or len(set(names)) != len(names) or len(names) != len(polygons) or any(polygons):
+        raise ValueError('Expected distinct parcel-free control frames')
+    if not 0 < confidence <= 1:
+        raise ValueError('Expected a confidence cutoff in (0, 1]')
+    frames = np.memmap(folder/'test.rgb', mode='r', dtype=np.uint8).reshape(len(names),304,304,3)
+    model = load_model(weights)
+    clips = {}
+    for i in range(0,len(names),8):
+        batch = [np.ascontiguousarray(im[...,::-1]) for im in frames[i:i+8]]
+        results = model.predict(batch, imgsz=640, conf=confidence, device='cpu', verbose=False)
+        for name, result in zip(names[i:i+8],results,strict=True):
+            clip, _, timestamp = name.rpartition('@')
+            if not clip or not timestamp:
+                raise ValueError('Expected clip@time control names')
+            row = clips.setdefault(clip, dict(frames=0, falseFrames=0, predictions=0))
+            count = len(result.boxes)
+            row['frames'] += 1
+            row['falseFrames'] += int(count > 0)
+            row['predictions'] += count
+    return clips
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('source',type=Path)
     parser.add_argument('weights',type=Path)
     parser.add_argument('--confidence',type=float,default=.25)
-    evaluate(**vars(parser.parse_args()))
+    parser.add_argument('--empty-replay',action='store_true',
+                        help='Score all frames in a prepared parcel-free directory, grouped by source clip')
+    args = parser.parse_args()
+    if args.empty_replay:
+        print(json.dumps(score_empty_replay(args.source,args.weights,args.confidence)))
+    else:
+        evaluate(args.source,args.weights,args.confidence)

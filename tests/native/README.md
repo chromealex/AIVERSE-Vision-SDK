@@ -1972,3 +1972,37 @@ on 126, 109 and 54 frames respectively (CPU, square 304 input, network 640,
 batches of eight, filter returned confidences from 0.25). The four empty
 frames alone substantially understate the false-positive problem. Partial
 SLAM-2 annotations cannot determine precision there.
+
+### Parcel training with a held-out empty recording
+
+Start from the pilot checkpoint named above. Use the extracted Package-Seg
+YOLO training directory and the prepared 174-frame parcel-free replay:
+
+```sh
+python tests/belts/parcel_empty_clip_mix.py "$PACKAGE" "$EMPTY" "$MIX" Krispy_Kreme.ogv Conveyor.webm Ramgoolam.webm
+yolo segment train data="$MIX/data.yaml" model="$PILOT" epochs=2 imgsz=320 batch=8 workers=0 device=cpu optimizer=AdamW lr0=0.0004 warmup_epochs=0 mosaic=0 seed=42 amp=False val=False plots=False project="$MIX" name=fit
+python tests/native/slam2_resolution.py "$EMPTY" "$MIX/fit/weights/last.pt" --empty-replay --confidence .5
+```
+
+The mix contains 96 distinct Package-Seg training stems and 40 negative
+frames (16, 8 and 16 by training clip). The 57 Heathrow frames and SLAM-2
+are excluded from the mix. The trainer's internal final validation uses the
+training images; the table below uses separate replays of the last epoch.
+The new weights have SHA-256 `95d36d6bb6e232521edbe6376955cc880b0bfb037c69f26cd8ffbb4cd0eb803e`.
+All comparisons use 304-square inputs, network size 640 and confidence 0.50.
+
+| Evaluation | Original pilot | Pilot refit on the mix |
+|---|---:|---:|
+| Heathrow false detections / affected frames | 139 / 56 | 79 / 46 |
+| SLAM-2 matched partial mask labels, of 6 | 4 | 0 |
+| Package-Seg development matches / unmatched | 369 / 349 | 309 / 77 |
+| Package-Seg test matches / unmatched | 696 / 449 | 495 / 144 |
+| Both touching parcels found on test, of 1,039 pairs | 85 | 49 |
+
+An earlier three-epoch checkpoint trained on the Package-Seg train split and
+30 background crops (SHA-256 `069065755f19c251570ef4d3c34ea284f87f67ed0eaf8dcd3db4b9f04ef580e5`)
+matched five SLAM-2 labels at the same cutoff but produced 278 detections on
+all 57 Heathrow frames. At cutoff 0.25 the new two-epoch refit regained two
+SLAM-2 matches and produced 236 detections across all 57 Heathrow frames.
+This experiment does not isolate the effect of negatives from other refit
+effects. Neither change meets the positive and negative checks together.
