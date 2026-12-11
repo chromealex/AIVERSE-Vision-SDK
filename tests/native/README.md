@@ -913,3 +913,26 @@ also suppressed. Using sparse annotation samples as the history instead
 retained all four; that result misrepresents full-rate processing.
 The background veto remains offline because it suppresses real cartons
 whose appearance persists across consecutive frames.
+
+### Comparing background history over one frame and one second
+
+Use the same sorting replay command with `--stride 30` to sample frames
+30, 60, 90, 120 and 150 frames before the annotated instant. The default
+stride of one uses the immediately preceding five frames. Both use identical
+native or detail256 proposals; the source frame at the annotated instant
+must exactly match the benchmark raster in both runs. The clips are 30 Hz.
+The table reports matched / unmatched masks. The two sets comprise six and
+16 distinct annotated instants from the same two recordings.
+
+| Set / proposal generator | Unfiltered | One frame apart | One second apart |
+| --- | ---: | ---: | ---: |
+| sorting / native | 2 / 0 | 0 / 0 | 1 / 0 |
+| sorting / model | 7 / 22 | 1 / 11 | 3 / 19 |
+| outlines / native | 2 / 0 | 0 / 0 | 1 / 0 |
+| outlines / model | 26 / 42 | 3 / 16 | 11 / 37 |
+
+On the four parcel-free control recordings sampled once per second, the
+same five-sample background retained 507 of the 508 raw detail256 false
+masks. On the equipment recording sampled at the same cadence it retained
+12 of 42. A longer history interval helps some slow cartons but does not
+satisfy the retention or false-positive gates.

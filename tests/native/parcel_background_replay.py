@@ -31,12 +31,13 @@ def filter_masks(image, runs, history):
     return kept
 
 
-def adjacent_history(video, index, image):
+def adjacent_history(video, index, image, stride=1):
     # The sorting reference videos have constant 30 Hz timestamps starting at zero.
-    start = max(0, index - 5)
-    count = index - start + 1
+    count = min(5, index // stride) + 1
+    start = index - (count - 1) * stride
+    select = f"select='not(mod(n,{stride}))',scale=304:304"
     cmd = ['ffmpeg', '-v', 'error', '-nostdin', '-ss', f'{start/30:.9f}', '-i', video,
-           '-map', '0:v:0', '-vf', 'scale=304:304', '-frames:v', str(count),
+           '-map', '0:v:0', '-vf', select, '-frames:v', str(count),
            '-fps_mode', 'passthrough', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-']
     frames = np.frombuffer(subprocess.check_output(cmd), np.uint8).reshape(count, 304, 304, 3)
     if not np.array_equal(frames[-1], image):
@@ -44,7 +45,9 @@ def adjacent_history(video, index, image):
     return deque(frames[:-1], maxlen=5)
 
 
-def process(dataset, predictions, output, sorting_video_root=None):
+def process(dataset, predictions, output, sorting_video_root=None, stride=1):
+    if stride < 1 or (stride != 1 and not sorting_video_root):
+        raise ValueError('Frame stride requires a source video and a positive interval')
     history = deque(maxlen=5)
     previous = None
     with output.open('x') as out:
@@ -57,7 +60,7 @@ def process(dataset, predictions, output, sorting_video_root=None):
             if sorting_video_root:
                 if '#' not in name or not timestamp.is_integer():
                     raise ValueError('Expected an indexed sorting video frame')
-                history = adjacent_history(sorting_video_root/source, int(timestamp), image)
+                history = adjacent_history(sorting_video_root/source, int(timestamp), image, stride)
             kept = filter_masks(image, runs, history)
             print(json.dumps(dict(image=name, runs=kept), separators=(',', ':')), file=out)
             history.append(image)
@@ -69,4 +72,5 @@ if __name__ == '__main__':
     for key in ('dataset', 'predictions', 'output'):
         parser.add_argument(key, type=Path)
     parser.add_argument('--sorting-video-root', type=Path, help='Use the five adjacent frames from 30 Hz sorting videos')
+    parser.add_argument('--stride', type=int, default=1, help='Source frames between background samples')
     process(**vars(parser.parse_args()))
