@@ -1,0 +1,255 @@
+{
+  "cartons": {
+    "mode": "fastsam",
+    "weights_sha256": "c9f78716a81c7aff0d608ccc73e1b82ab3aaad86005049f6a92106a0be6d0844",
+    "options": {
+      "imgsz": 640,
+      "conf": 0.4,
+      "iou": 0.9
+    },
+    "totals": {
+      "matched": 4,
+      "cartons": 14,
+      "proposals": 6
+    },
+    "frames": [
+      {
+        "matched": 1,
+        "cartons": 1,
+        "proposals": 1,
+        "best_iou": [
+          0.763
+        ]
+      },
+      {
+        "matched": 0,
+        "cartons": 2,
+        "proposals": 0,
+        "best_iou": [
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "matched": 1,
+        "cartons": 2,
+        "proposals": 1,
+        "best_iou": [
+          0.004,
+          0.871
+        ]
+      },
+      {
+        "matched": 0,
+        "cartons": 3,
+        "proposals": 0,
+        "best_iou": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "matched": 1,
+        "cartons": 2,
+        "proposals": 1,
+        "best_iou": [
+          0.004,
+          0.864
+        ]
+      },
+      {
+        "matched": 0,
+        "cartons": 2,
+        "proposals": 0,
+        "best_iou": [
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "matched": 1,
+        "cartons": 1,
+        "proposals": 1,
+        "best_iou": [
+          0.824
+        ]
+      },
+      {
+        "matched": 0,
+        "cartons": 1,
+        "proposals": 2,
+        "best_iou": [
+          0.0
+        ]
+      }
+    ]
+  },
+  "controls": {
+    "Heathrow.ogv": {
+      "frames": 57,
+      "false_masks": 18,
+      "frames_with_false_masks": 18
+    },
+    "Krispy_Kreme.ogv": {
+      "frames": 93,
+      "false_masks": 9,
+      "frames_with_false_masks": 9
+    },
+    "Conveyor.webm": {
+      "frames": 8,
+      "false_masks": 2,
+      "frames_with_false_masks": 2
+    },
+    "Ramgoolam.webm": {
+      "frames": 16,
+      "false_masks": 6,
+      "frames_with_false_masks": 5
+    }
+  },
+  "training": {
+    "images": [
+      "w (220).jpg",
+      "3 (427).jpg",
+      "2770.jpg",
+      "459.jpg",
+      "2653.jpg",
+      "3 (88).jpg",
+      "l (104).jpg",
+      "6 (177).jpg",
+      "2304.jpg",
+      "993.jpg",
+      "1617.jpg",
+      "1 (93).jpg",
+      "3621.jpg",
+      "94.jpg",
+      "g2 (4).jpg",
+      "w (73).jpg",
+      "2415.jpg",
+      "IMG_20200917_091257.jpg",
+      "1 (107).jpg",
+      "3574.jpg",
+      "2 (208).jpg",
+      "2461.jpg",
+      "2 (332).jpg",
+      "111.jpg",
+      "2 (176).jpg",
+      "g2 (12).jpg",
+      "IMG_20191125_145020.jpg",
+      "3705.jpg",
+      "2420.jpg",
+      "3672.jpg",
+      "1131.jpg",
+      "3314.jpg",
+      "IMG_20200917_092458.jpg",
+      "IMG_20200917_132846.jpg",
+      "2 (135).jpg",
+      "2944.jpg",
+      "w (198).jpg",
+      "l (58).jpg",
+      "6 (91).jpg",
+      "IMG_20200917_142349.jpg",
+      "l (154).jpg",
+      "3084.jpg",
+      "2910.jpg",
+      "2 (243).jpg",
+      "6 (169).jpg",
+      "641.jpg",
+      "g3 (66).jpg",
+      "4 (25).jpg",
+      "4 (308).jpg",
+      "2 (86).jpg",
+      "3 (124).jpg",
+      "l (93).jpg",
+      "IMG_20191125_125959.jpg",
+      "2842.jpg",
+      "134.jpg",
+      "1 (358).jpg",
+      "165.jpg",
+      "3083.jpg",
+      "3697.jpg",
+      "591.jpg",
+      "2534.jpg",
+      "2 (242).jpg",
+      "2435.jpg",
+      "4 (185).jpg",
+      "2592.jpg",
+      "3 (22).jpg",
+      "y (90).jpg",
+      "4 (106).jpg",
+      "g3 (12).jpg",
+      "1680.jpg",
+      "3 (356).jpg",
+      "2964.jpg",
+      "w (169).jpg",
+      "w (139).jpg",
+      "IMG_20191125_132144.jpg",
+      "35.jpg",
+      "726c1.jpg",
+      "571 (2).jpg",
+      "4 (273).jpg",
+      "4 (399).jpg",
+      "2 (252).jpg",
+      "1690.jpg",
+      "3266.jpg",
+      "l (173).jpg",
+      "3220.jpg",
+      "1032.jpg",
+      "1797.jpg",
+      "2679.jpg",
+      "164.jpg",
+      "2 (213).jpg",
+      "IMG_20191125_142343_1.jpg",
+      "190-2.jpg",
+      "2571.jpg",
+      "3386.jpg",
+      "2342.jpg",
+      "3481.jpg",
+      "361.jpg",
+      "l (244).jpg",
+      "6 (167).jpg",
+      "3691.jpg",
+      "2583.jpg",
+      "2 (488).jpg",
+      "2662.jpg",
+      "1911.jpg",
+      "IMG_20191125_141651.jpg",
+      "2106.jpg",
+      "3373.jpg",
+      "2895.jpg",
+      "3082.jpg",
+      "3 (290).jpg",
+      "3052.jpg",
+      "1746.jpg",
+      "y (154).jpg",
+      "IMG_20200917_144122.jpg",
+      "y (196).jpg",
+      "2387.jpg",
+      "w (209).jpg",
+      "927.jpg",
+      "4 (349).jpg",
+      "IMG_20191125_145637.jpg",
+      "w (248).jpg",
+      "2413.jpg",
+      "2 (97).jpg",
+      "2340.jpg",
+      "4 (436).jpg",
+      "w (50).jpg",
+      "2664 (2).jpg",
+      "2235.jpg"
+    ],
+    "positives": 1282,
+    "negatives": 5378
+  },
+  "weights": {
+    "sam": "c9f78716a81c7aff0d608ccc73e1b82ab3aaad86005049f6a92106a0be6d0844",
+    "backbone": "55ed65c56c91713d23e8402371c6c49a6fd84f257f7dce452e8d70e41dcbe152",
+    "head": "6a450ba149eff86175b1c4d1b026e5150c6a394c05babd4309c9066dd61c5eb5"
+  },
+  "package_seg": {
+    "images": 124,
+    "matched": 4,
+    "cartons": 1035,
+    "proposals": 61
+  }
+}

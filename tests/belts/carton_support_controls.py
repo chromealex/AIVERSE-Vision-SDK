@@ -10,13 +10,16 @@ from ultralytics import FastSAM, YOLO
 from carton_visible_mask_audit import supported_masks
 
 
-def evaluate(replay, weights, support):
+def evaluate(replay, weights, support=None, crop_filter=None):
     names = json.loads((replay / 'names.json').read_text())
     polygons = json.loads((replay / 'polygons.json').read_text())
     if not names or len(polygons) != len(names) or any(row != [] for row in polygons):
         raise ValueError('Expected empty parcel annotations for every frame')
     images = np.memmap(replay / 'test.rgb', mode='r', dtype=np.uint8).reshape(len(names), 304, 304, 3)
-    model, detector = FastSAM(weights), YOLO(support)
+    model = FastSAM(weights)
+    detector = YOLO(support) if support else None
+    if detector is None and crop_filter is None:
+        raise ValueError('Expected a mask selector')
     counts = {}
     for name, rgb in zip(names, images, strict=True):
         source, sep, timestamp = name.rpartition('@')
@@ -27,7 +30,11 @@ def evaluate(replay, weights, support):
         result, = model.predict(image, imgsz=640, conf=.4, iou=.9, retina_masks=True,
                                 device='cpu', verbose=False)
         masks = [] if result.masks is None else result.masks.data.cpu().numpy() > .5
-        false_masks = len(supported_masks(image, masks, detector))
+        if crop_filter is not None:
+            masks = crop_filter(image, masks)
+        if detector is not None:
+            masks = supported_masks(image, masks, detector)
+        false_masks = len(masks)
         totals.update(frames=1, false_masks=false_masks, frames_with_false_masks=int(false_masks > 0))
     return counts
 

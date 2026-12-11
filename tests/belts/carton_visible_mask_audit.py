@@ -79,7 +79,7 @@ def supported_masks(image, masks, detector):
     return [masks[i] for i in sorted(selected)]
 
 
-def audit(source, weights, mode, verifier=None, motion=False, support=None):
+def audit(source, weights, mode, verifier=None, motion=False, support=None, crop_filter=None):
     root = Path(__file__).parent
     annotation = json.loads((root / 'cartons-visible-outlines.json').read_text())
     expected = json.loads((root / 'parcel-passes.json').read_text())[annotation['source']]['sha256']
@@ -109,6 +109,8 @@ def audit(source, weights, mode, verifier=None, motion=False, support=None):
         image = samples[-1]
         result, = model.predict(image, retina_masks=True, device='cpu', verbose=False, **options)
         masks = [] if result.masks is None else result.masks.data.cpu().numpy() > .5
+        if crop_filter is not None:
+            masks = crop_filter(image, masks)
         if detector is not None:
             masks = supported_masks(image, masks, detector)
         if motion:
