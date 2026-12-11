@@ -371,6 +371,10 @@ The pilot detected more test parcels on Package-Seg and produced spurious masks 
 
 A second offline experiment used supplemental masks when the same model agreed on the original and horizontally reflected image (mask IoU ≥ 0.65). Existing Studio masks kept their pixels. On 147 validation frames a minimum confidence of 0.85 on both views recovered eight annotations from eight additions. With that threshold fixed, the experiment recovered 26 annotations from 27 additions on Package-Seg, one from one on Parcel2D, and zero on six sorting frames. No previously matched annotation was lost. On 174 negative control frames the additional pass introduced 25 false masks. The shipped detector stays unchanged.
 
+Fine-tuning the same pilot on the 1,638 original training images and 30 manually reviewed empty training crops failed the release checks. The final third epoch at the fixed 0.85 cutoff matched 427/2,389 on Package-Seg versus 432 previously. It recovered 18 annotations but lost 23. On Parcel2D it recovered 18 without losing a match (291/408), while six sorting frames remained at 12/22. On 174 negative control frames unmatched masks increased from 25 to 33. Eight prior false masks disappeared and 16 new ones appeared. Keep these weights experimental.
+
+Run `python3 tests/belts/background-training.py DATASET PILOT_WEIGHTS EMPTY_OUTPUT_DIR` with the original YOLO-format training and validation directories. The command reconstructs the reviewed background crops and writes the training configuration. Use the final epoch for the comparison above.
+
 Reproduce the supplemental check with the same decoded inputs, five-epoch weights and baseline frames from the mask audit.
 
 ```sh
