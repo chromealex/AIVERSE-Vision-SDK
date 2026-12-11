@@ -2309,3 +2309,22 @@ size 640 and confidence 0.45 for all comparisons.
 The dense mix gained 83 Package-Seg matches and lost 318 previously matched
 instances. Selecting for the number of parcels per photo did not improve
 dense-scene recall in this run.
+
+Use `node tests/belts/parcel_training_contacts.cjs "$PACKAGE"` for per-stem
+training geometry, and pass `"$TEST" --prepared predictions.jsonl` for a
+prepared test replay. Both paths use the same 304-square pixel-centre raster
+and eight-neighbor contact rule. A small pair has at least one member with
+fewer than 1,024 raster pixels. Filter training rows by names in sources.json.
+
+| Sample | Photos with contact / photos | Pairs | Small pairs |
+|---|---:|---:|---:|
+| Available unique training stems | 176 / 678 | 344 | 235 |
+| Original 96-source mix | 29 / 96 | 50 | 41 |
+| Dense 96-source mix | 50 / 96 | 166 | 127 |
+| Development including image variants | 145 / 147 | 396 | 354 |
+| Test including image variants | 240 / 292 | 1,039 | 843 |
+
+At the frozen cutoff, complete small pairs on test increased from 67 to
+83 of 843 with dense sampling. Complete pairs with two larger members
+fell from 56 to 37 of 196. These totals reconcile with the full-frame
+scorer's 123 and 120 complete pairs; contacts are measured per image.
