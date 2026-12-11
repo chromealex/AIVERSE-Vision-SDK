@@ -36,6 +36,7 @@ def process(source, runtime, output, *, mirror_agreement=False):
     size = width * height * 3
     decode = decode_command(source, width, height, fps)
     rows = []
+    layout = []
     with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
         video = Path(tmp) / (output.name[:-len('.pose.json')] + '.mp4')
         encode = ['ffmpeg', '-nostdin', '-v', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24',
@@ -49,7 +50,7 @@ def process(source, runtime, output, *, mirror_agreement=False):
                     frame = Image.frombytes('RGB', (width, height), data)
                     joints = infer(frame, compare_agreement=mirror_agreement)[-1]
                     canvas = Image.new('RGB', (width, height), '#172235')
-                    count = render(canvas, joints, steady=True, layout=[])
+                    count = render(canvas, joints, steady=True, layout=layout)
                     rows.append(dict(key=video.stem, i=len(rows), after=count))
                     writer.stdin.write(canvas.tobytes())
             finally:
