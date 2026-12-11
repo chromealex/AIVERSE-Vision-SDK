@@ -2,7 +2,7 @@
 function parcelAnalysis(data,hash){
   const {format,sha256,us,frames}=data;
   if(format!=='parcel-304-v1'||sha256!==hash||!Array.isArray(us)||!Array.isArray(frames)||
-     !us.length||us[0]!==0||us.length!==frames.length||
+     !us.length||us[0]<0||us.length!==frames.length||
      us.some((t,i)=>!Number.isSafeInteger(t)||(i&&t<=us[i-1]))||
      frames.some(row=>!Array.isArray(row)||row.length>1024||row.some(b=>
        !Array.isArray(b)||b.length!==4||!b.every(Number.isInteger)||
@@ -34,9 +34,14 @@ function parcelAnalysis(data,hash){
     }
   }
   const row=i=>frames[i].map(([x,y,w,h],j)=>masks?{x,y,w,h,runs:masks[i][j]}:{x,y,w,h});
-  let previous=-1;
+  let previous=null;
   function read(time,visit){
     const stamp=Math.round(time*1e6);
+    if(stamp<us[0]){
+      if(!visit)return [];
+      previous=-1;
+      return visit([],stamp/1000);
+    }
     let lo=0,hi=us.length;
     while(lo+1<hi){
       const mid=(lo+hi)>>1;
@@ -44,12 +49,12 @@ function parcelAnalysis(data,hash){
     }
     if(!visit)return row(lo);
     // Display callbacks may skip decoded frames. Only advance a continuous run.
-    if(previous>=0)for(let i=previous+1;i<lo;i++)visit(row(i),us[i]/1000);
+    if(previous!==null)for(let i=previous+1;i<lo;i++)visit(row(i),us[i]/1000);
     previous=lo;
     return visit(row(lo),us[lo]/1000);
   }
   read.method=masks?'instance-masks':'dino';
-  read.reset=()=>{previous=-1};
+  read.reset=()=>{previous=null};
   return read;
 }
 function analysisMaskOwners(boxes){

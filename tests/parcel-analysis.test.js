@@ -14,7 +14,7 @@ test('Presentation timestamps support variable rates, empty frames and backward 
 });
 test('Reject a foreign clip, non-monotonic times, non-integer or out-of-bounds boxes',()=>{
   assert.throws(()=>parcelAnalysis(sample,'xyz'));
-  for(const invalid of [{format:'other'},{us:[0,0,1]},{us:[0,2,1]},{us:[2,3,4]},{us:[0]},
+  for(const invalid of [{format:'other'},{us:[0,0,1]},{us:[0,2,1]},{us:[-1,3,4]},{us:[0]},
      {us:[0,2,NaN]},{frames:[[],[],[[300,300,5,4]]]},{frames:[[],[],[[1,1,1,0]]]},
      {frames:[[],[],[[1,1.5,2,3]]]},{frames:[[],[],[[1,1,2,3,4]]]},{us:[],frames:[]}]){
     assert.throws(()=>parcelAnalysis({...sample,...invalid},'abc'));
@@ -58,4 +58,20 @@ test('Imported instance pixels retain their owner across replay and seeking',()=
   }
   assert.throws(()=>parcelAnalysis({...sample,frames:[[[1,2,3,4],[1,2,3,4]],[],[]],
     masks:[[[start,2],[start,1]],[],[]]},'abc'));
+});
+
+test('Delayed MP4 start preserves silence and mask ownership across variable frame durations',()=>{
+  const read=parcelAnalysis({...sample,us:[400000,433333,500000],
+    masks:[[[609,2]],[],[[],[16*304+12,1]]]},'abc');
+  assert.deepEqual(read(.399999),[]);
+  assert.deepEqual(read(.4)[0].runs,[609,2]);
+  assert.deepEqual(read(.433333),[]);
+  assert.equal(read(.5).length,2);
+  assert.deepEqual(read(.41)[0].runs,[609,2]);
+  const seen=[];
+  const visit=(row,t)=>seen.push([t,row.length]);
+  read(.2,visit);read(.5,visit);
+  assert.deepEqual(seen,[[200,0],[400,1],[433.333,0],[500,2]]);
+  read.reset();seen.length=0;read(.5,visit);
+  assert.deepEqual(seen,[[500,2]]);
 });
