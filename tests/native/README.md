@@ -1155,3 +1155,20 @@ With printed inference disabled, full native raster output was byte-identical
 to the previous build. On the sixteen outline frames, single-worker printed
 throughput fell from 69.3 to 27.6 frames/s (median of five local process runs
 with RGB input and JSONL output, excluding video decode and Studio rendering).
+
+### Native printed inference throughput
+
+The convolution now loads interior three-pixel kernel rows with a single
+bounds check. Group verification skips mirrored inference for fewer than two
+color candidates, reuses the first mask crop, and compares sorted mask pixels
+in one forward scan. Across the eight sets above (955 RGB frames), the entire
+raster-runner JSONL output matched the preceding build byte for byte with
+printed mode enabled and disabled, using four workers.
+
+For single-worker timings, compile both revisions' parcel_rasters with
+`c++ -O2 -std=c++17` and run each with `--printed-cartons` on identical
+in-memory RGB inputs, capturing stdout. Alternate execution order; discard
+one warmup and take the median of seven runs per binary. On local arm64,
+the sixteen outline frames went from 24.41 to 27.24 frames/s and the six
+group frames from 25.36 to 29.38. These process timings include JSONL output
+and exclude video decode and Studio rendering.

@@ -69,11 +69,23 @@ std::vector<float> convolve(std::vector<float> input, int size, const std::vecto
         std::vector<float> output(plane * layer.outputs), patch(width);
         for (int y = 0; y < outSize; ++y) for (int x = 0; x < outSize; ++x) {
             int k = 0;
-            for (int z = 0; z < layer.inputs; ++z) for (int j = 0; j < layer.kernel; ++j) {
-                const int sy = y * layer.stride + (j - layer.kernel / 2) * layer.dilation;
-                for (int i = 0; i < layer.kernel; ++i) {
-                    const int sx = x * layer.stride + (i - layer.kernel / 2) * layer.dilation;
-                    patch[k++] = sx < 0 || sx >= size || sy < 0 || sy >= size ? 0 : input[(z * size + sy) * size + sx];
+            const int originY = y * layer.stride - (layer.kernel / 2) * layer.dilation;
+            const int originX = x * layer.stride - (layer.kernel / 2) * layer.dilation;
+            for (int z = 0; z < layer.inputs; ++z) {
+                for (int j = 0; j < layer.kernel; ++j) {
+                    const int sy = originY + j * layer.dilation;
+                    if (layer.kernel == 3 && sy >= 0 && sy < size &&
+                        originX >= 0 && originX + 2 * layer.dilation < size) {
+                        const auto* row = input.data() + (z * size + sy) * size + originX;
+                        patch[k++] = row[0];
+                        patch[k++] = row[layer.dilation];
+                        patch[k++] = row[2 * layer.dilation];
+                    } else {
+                        for (int i = 0; i < layer.kernel; ++i) {
+                            const int sx = originX + i * layer.dilation;
+                            patch[k++] = sx < 0 || sx >= size || sy < 0 || sy >= size ? 0 : input[(z * size + sy) * size + sx];
+                        }
+                    }
                 }
             }
             for (int n = 0; n < layer.outputs; n += 4) {
@@ -387,8 +399,9 @@ void appendPrinted(ParcelFrame& base, const uint8_t* pixels, int channels, const
 
 // Compare repeated printed cartons using two detector sizes and four patch orientations.
 void appendPrintGroups(ParcelFrame& base, const uint8_t* pixels, int channels, const std::vector<ParcelBox>& direct) {
-    std::vector<ParcelBox> group, mirrored, fine;
-    bool mirrorReady = false, fineReady = false;
+    struct GroupMember { ParcelBox box; MaskCrop crop; };
+    std::vector<ParcelBox> colored, fine;
+    bool fineReady = false;
     for (const auto& b : direct) {
         if (std::min(b.w,b.h)<14 || std::max(b.w,b.h)>64 ||
             std::min({b.x,b.y,side-b.x-b.w,side-b.y-b.h})<3) continue;
@@ -400,17 +413,22 @@ void appendPrintGroups(ParcelFrame& base, const uint8_t* pixels, int channels, c
         }
         const int surface=b.w*b.h;
         if (blue<.22*surface || bright<.36*surface || joint<.08*surface) continue;
-        if (!mirrorReady) {
-            mirrored=denseCandidates(pixels,channels,sortingModel(),224,true,-1.2);
-            mirrorReady=true;
-        }
-        if (std::none_of(mirrored.begin(),mirrored.end(),[&](const auto& m){return overlap(b,m)>=.55;})) continue;
-        const auto crop=maskCrop(pixels,channels,b);
-        if (std::count_if(crop.logits.begin(),crop.logits.end(),[](float v){return v>2;})>=40) group.push_back(b);
+        colored.push_back(b);
     }
-    for (const auto& b : group) {
+    if (colored.size() < 2) return;
+    const auto mirrored = denseCandidates(pixels,channels,sortingModel(),224,true,-1.2);
+    std::vector<GroupMember> group;
+    for (const auto& b : colored) {
+        if (std::none_of(mirrored.begin(),mirrored.end(),[&](const auto& m){return overlap(b,m)>=.55;})) continue;
+        auto crop=maskCrop(pixels,channels,b);
+        if (std::count_if(crop.logits.begin(),crop.logits.end(),[](float v){return v>2;})>=40)
+            group.push_back({b,std::move(crop)});
+    }
+    for (const auto& member : group) {
+        const auto& b = member.box;
         if (std::any_of(base.boxes.begin(),base.boxes.end(),[&](const auto& a){return overlap(a,b)>=.25;})) continue;
-        if (std::none_of(group.begin(),group.end(),[&](const auto& a){
+        if (std::none_of(group.begin(),group.end(),[&](const auto& peer){
+            const auto& a = peer.box;
             return overlap(a,b)<.2 && std::min(a.w*a.h,b.w*b.h)>.4*std::max(a.w*a.h,b.w*b.h);
         }) || !printedPatchAgrees(pixels,channels,b,0,0)) continue;
         if (!fineReady) {
@@ -424,7 +442,7 @@ void appendPrintGroups(ParcelFrame& base, const uint8_t* pixels, int channels, c
         for (const auto& f : nearby) for (const auto& g : nearby) if (overlap(f,g)<.2) ambiguous=true;
         if (ambiguous) continue;
         std::vector<int> mask;
-        visitMask(maskCrop(pixels,channels,b),[&](int pos,float){mask.push_back(pos);});
+        visitMask(member.crop,[&](int pos,float){mask.push_back(pos);});
         if (mask.empty() || std::any_of(mask.begin(),mask.end(),[&](int p){return base.owners[p]!=0;})) continue;
         bool stable=true;
         for (double scale : {.8,1.25}) {
@@ -432,9 +450,11 @@ void appendPrintGroups(ParcelFrame& base, const uint8_t* pixels, int channels, c
             scaled.w=std::lround(b.w*scale); scaled.h=std::lround(b.h*scale);
             scaled.x=std::lround(b.x+(b.w-scaled.w)*.5); scaled.y=std::lround(b.y+(b.h-scaled.h)*.5);
             int shared=0, total=0;
+            auto original = mask.begin();
             visitMask(maskCrop(pixels,channels,scaled),[&](int pos,float){
                 ++total;
-                shared+=std::binary_search(mask.begin(),mask.end(),pos);
+                while (original != mask.end() && *original < pos) ++original;
+                shared += original != mask.end() && *original == pos;
             });
             if (shared<.6*(total+mask.size()-shared)) { stable=false; break; }
         }
