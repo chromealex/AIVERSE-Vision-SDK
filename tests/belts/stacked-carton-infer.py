@@ -40,7 +40,24 @@ def mirror_consensus(masks, scores, reflected):
     return keep
 
 
-def run(weights, sample, images, size, output, confidence=.25, mirror_check=False):
+def small_supplements(base, candidates, scores):
+    occupied = np.any(base, axis=0)
+    extra = []
+    for index in np.argsort(-scores, kind='stable'):
+        mask = candidates[index]
+        area = np.count_nonzero(mask)
+        if not 0 < area <= mask.size * .015:
+            continue
+        if np.count_nonzero(mask & occupied) > .20 * area:
+            continue
+        extra.append(mask & ~occupied)
+        occupied |= mask
+    if not extra:
+        return []
+    return encode_instances(np.asarray(extra), np.ones(len(extra)))
+
+
+def run(weights, sample, images, size, output, confidence=.25, mirror_check=False, small_pass=False):
     if not 0 < confidence < 1:
         raise ValueError('Confidence must be between zero and one')
     if size < 32 or size % 32:
@@ -59,6 +76,10 @@ def run(weights, sample, images, size, output, confidence=.25, mirror_check=Fals
                 keep = mirror_consensus(masks, scores, reflected[:, :, ::-1])
                 masks, scores = masks[keep], scores[keep]
             runs = encode_instances(masks, scores)
+            if small_pass:
+                detail = np.asarray(image.resize((960, 960), Image.Resampling.BILINEAR))
+                candidates, detail_scores = predict(model, detail, 960, max(confidence, .35))
+                runs.extend(small_supplements(masks, candidates, detail_scores))
             stream.write(json.dumps({'image': row['file_name'], 'runs': runs})+'\n')
 
 
@@ -69,4 +90,5 @@ if __name__ == '__main__':
     parser.add_argument('--size', type=int, default=640)
     parser.add_argument('--confidence', type=float, default=.25)
     parser.add_argument('--mirror-check', action='store_true', help='Require reflected mask IoU >= .65 for scores below .50')
+    parser.add_argument('--small-pass', action='store_true', help='Append small non-overlapping masks from a 960-square pass')
     run(**vars(parser.parse_args()))

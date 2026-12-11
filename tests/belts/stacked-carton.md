@@ -91,3 +91,14 @@ Repeat the single-pass specialist run at confidence 0.25 with `--size 480`, `--s
 | Second | 960 | 4 / 12 | 119 / 195 | 28 / 205 | 357 | 171 |
 
 At the training size of 480, unmatched masks fell on both samples relative to 640. On the first sample the model lost 17 matched cartons and 33 complete touching pairs. On the second it recovered 30 more cartons and 29 more complete pairs. These development results do not establish an operating resolution for other cameras.
+
+### Supplementing the training resolution with small masks
+
+Use `--size 480 --small-pass` on both samples with the transfer checkpoint. The second pass processes the full image at 960 square with confidence at least 0.35. Only proposals covering up to 1.5% of the scoring grid and overlapping previously occupied pixels by at most 20% of their own area are eligible. Original masks retain all their pixels. Supplementary candidates are processed by decreasing confidence.
+
+| Sample | Matched / labelled | Unmatched masks | Matched below 1% | Complete touching pairs |
+| --- | ---: | ---: | ---: | ---: |
+| First | 306 / 541 | 116 | 20 / 61 | 294 / 682 |
+| Second | 275 / 412 | 151 | 3 / 12 | 294 / 514 |
+
+All 80 frames retained the exact encoded masks from the 480-only run. On the first sample, the extra pass recovered 23 matches and added 44 unmatched predictions. On the second sample it recovered one match and added 41 unmatched predictions. The small-object gain was confined to the first sample. The option remains an offline experiment.
