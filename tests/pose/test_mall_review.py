@@ -85,7 +85,7 @@ class MallReviewTests(TestCase):
         with self.assertRaisesRegex(ValueError, 'retail detector'):
             run_clip(Path('.'), 'clip', 'xml', 50, None, detail_grid=True)
 
-    def test_detail_retains_full_frame_and_reports_empty_errors(self):
+    def test_detail_retains_full_frame_and_flags_unannotated_detections(self):
         from unittest.mock import Mock
         refs = {12:[label(0),label(80)],37:[]}
         images = [(n,n) for n in (10,12,14,35,37,39)]
@@ -99,7 +99,10 @@ class MallReviewTests(TestCase):
         self.assertEqual(detector.supplement.call_args_list[1].kwargs,{'grid':True})
         totals = report['totals']['detail']
         self.assertEqual((totals['gained'],totals['lost'],totals['complete']), (1,0,1))
-        self.assertEqual((totals['empty'],totals['falseOnEmpty'],totals['fullyMatched']), (1,1,1))
+        self.assertEqual((totals['empty'],totals['posesWithoutAnnotations'],totals['fullyMatched']), (1,1,1))
+
+        self.assertEqual(report['framesForManualReview']['detail'], [37])
+        self.assertEqual(report['framesForManualReview']['combined'], [])
 
     def test_entrance_demo_uses_equal_times_for_both_views(self):
         from mall_demo import excerpt

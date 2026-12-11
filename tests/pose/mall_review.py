@@ -123,7 +123,7 @@ def run_clip(folder, name, xml, length, pool, larger=False, supplement=None, *, 
     def evaluate(rows, poses):
         values = measure(rows, poses, half_pixel=entrance)
         if entrance or detail_grid:
-            values.update(empty=int(not rows), falseOnEmpty=len(poses) if not rows else 0,
+            values.update(empty=int(not rows), posesWithoutAnnotations=len(poses) if not rows else 0,
                           exact=int(len(rows)==len(poses)), fullyMatched=int(not values['missed'] and not values['unmatched']))
         return values
     frames = {}
@@ -160,6 +160,11 @@ def run_clip(folder, name, xml, length, pool, larger=False, supplement=None, *, 
     totals = {mode: {key:sum(f[mode][key] for f in frames.values()) for key in frames[12][mode]}
               for mode in frames[12]}
     result = dict(larger=larger, frames=frames, totals=totals, inferenceSeconds=duration, processed=3*len(frames))
+    result['framesForManualReview'] = {
+        mode: [i for i, frame in frames.items()
+               if frame[mode]['reference'] == 0 and frame[mode]['predicted'] > 0]
+        for mode in totals
+    }
     if detail_grid:
         result['gridSeconds'] = grid_duration
     return result
