@@ -908,6 +908,8 @@ python3 tests/belts/mask-train.py /path/to/package-seg.zip "$D" "$D/mask-weights
 python3 tests/belts/mask-data.py /path/to/package-seg.zip "$P"
 node tests/belts/package-seg.cjs "$P" tests/belts/cluster-model.cjs "$D/boxes.json" --details
 node tests/belts/mask-audit.cjs "$P" "$D/boxes.json" "$D/masks.json"
+# Run the three-scale detector directly on the same held-out rasters and polygons.
+node tests/belts/mask-audit.cjs "$P" - "$D/multiscale-masks.json" --multi-size
 node tests/belts/cluster-controls.cjs "$V" audit "$D/controls.json"
 ```
 

@@ -14,7 +14,7 @@ const replay=flags.includes('--replay');
 const groups=flags.includes('--groups');
 assert.ok([replay,groups,flags.includes('--sorting')].filter(Boolean).length<=1,'Choose a single sorting sample');
 const sorting=groups||replay||flags.includes('--sorting');
-const live=sorting && before==='-' && (single||multi);
+const live=before==='-' && (single||multi);
 const polygons=read(dir+'/polygons.json'),names=read(dir+'/names.json');
 const old=live?names.map((image,i)=>({image,expected:polygons[i].length})):read(before).frames;
 const raw=fs.readFileSync(dir+'/test.rgb'),W=304,N=W*W;
