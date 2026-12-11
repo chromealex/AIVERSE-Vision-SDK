@@ -13,3 +13,10 @@ test('accepts a touching group once per mask', () => {
   const masks = [[0, 3], [3, 5], [8, 4]];
   assert.deepEqual(pairedCartons([], masks, masks), masks);
 });
+
+test('overlapping scored witnesses keep their individual outlines and cutoff', () => {
+  const pair = [[0, 5], [5, 5]];
+  const witnesses = [{score:.75, runs:[0, 6]}, {score:.8, runs:[4, 6]}];
+  assert.deepEqual(pairedCartons([], pair, witnesses, true), pair);
+  assert.deepEqual(pairedCartons([], pair, [{...witnesses[0], score:.74}, witnesses[1]], true), []);
+});

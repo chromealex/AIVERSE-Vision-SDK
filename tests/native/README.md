@@ -1055,3 +1055,23 @@ No previously matched reference was lost. All 45 additional complete test
 pairs had both members missed by native inference. The 47 additional
 unmatched test masks relative to the anchor-only variant prevent promotion.
 These measurements use offline model replays.
+
+For recordings with only a 304-square source, compare detail256 with the
+dense169 original/reflected scored proposals described above. Run
+`node tests/native/paired_carton_replay.cjs --scored-witness baseline.jsonl detail304.jsonl dense169-mirror.jsonl > paired.jsonl`.
+Scored witnesses can overlap, so each mask is compared individually. Both
+members need support at confidence ≥ 0.75 and IoU ≥ 0.65. This experiment
+starts with native masks only on all five sets.
+
+| Set | Frames | Additional matched / unmatched masks | Complete touching pairs before → after |
+| --- | ---: | ---: | ---: |
+| Package-Seg development | 147 | 0 / 0 | 6 → 6 of 396 |
+| Package-Seg test | 292 | 1 / 1 | 27 → 28 of 1039 |
+| Parcel2D | 294 | 0 / 0 | 0 → 0 of 19 |
+| Sorting groups | 6 | 0 / 0 | 0 → 0 of 5 |
+| Parcel-free controls | 174 | 0 / 0 | 0 → 0 of 0 |
+
+Neither missed member of a wholly missed reference pair was recovered as
+part of a complete pair on any set. The stricter checkpoint agreement
+did not recover touching pairs on the transfer sets. Re-running the existing
+two-resolution mode yielded byte-identical development and test outputs.

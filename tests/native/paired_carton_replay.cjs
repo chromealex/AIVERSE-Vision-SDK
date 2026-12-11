@@ -4,25 +4,20 @@ const assert = require('node:assert/strict');
 const {decode} = require('../belts/mask-coverage.cjs');
 const {touchingPairs} = require('./touching_pairs.cjs');
 
-function pairedCartons(original, proposals, otherView) {
+function pairedCartons(original, proposals, otherView, scoredWitnesses = false) {
   const {owner} = decode(original);
-  const witness = decode(otherView);
+  // Scored detections may overlap; keep each witness intact.
+  const witnesses = scoredWitnesses
+    ? otherView.filter(item => item.score >= .75).map(item => decode([item.runs]).masks[0])
+    : decode(otherView).masks;
   const candidates = [];
   for (const [index, mask] of decode(proposals).masks.entries()) {
-    const overlaps = new Map();
-    let occupied = false;
-    for (const pixel of mask) {
-      if (owner[pixel]) {
-        occupied = true;
-        break;
-      }
-      const id = witness.owner[pixel];
-      if (id) overlaps.set(id, (overlaps.get(id) || 0) + 1);
-    }
-    if (occupied) continue;
-    for (const [id, overlap] of overlaps) {
-      const union = mask.size + witness.masks[id-1].size - overlap;
-      if (overlap >= .65 * union) {
+    if (!mask.size || Array.from(mask).some(pixel => owner[pixel])) continue;
+    for (const witness of witnesses) {
+      if (Math.min(mask.size, witness.size) < .65 * Math.max(mask.size, witness.size)) continue;
+      let overlap = 0;
+      for (const pixel of mask) if (witness.has(pixel)) overlap++;
+      if (overlap >= .65 * (mask.size + witness.size - overlap)) {
         candidates.push({mask, index});
         break;
       }
@@ -33,14 +28,17 @@ function pairedCartons(original, proposals, otherView) {
 }
 
 if (require.main === module) {
-  const inputs = process.argv.slice(2).map(p => fs.readFileSync(p, 'utf8').trimEnd().split('\n').map(l => JSON.parse(l)));
+  const args = process.argv.slice(2);
+  const scored = args[0] === '--scored-witness';
+  if (scored) args.shift();
+  const inputs = args.map(p => fs.readFileSync(p, 'utf8').trimEnd().split('\n').map(l => JSON.parse(l)));
   assert.equal(inputs.length, 3);
   const [base, model, witness] = inputs;
   for (const rows of inputs) assert.equal(rows.length, base.length);
   for (const [i, row] of base.entries()) {
     assert.equal(model[i].image, row.image);
     assert.equal(witness[i].image, row.image);
-    console.log(JSON.stringify({image:row.image, runs:pairedCartons(row.runs, model[i].runs, witness[i].runs)}));
+    console.log(JSON.stringify({image:row.image, runs:pairedCartons(row.runs, model[i].runs, scored ? witness[i].extra : witness[i].runs, scored)}));
   }
 }
 module.exports = {pairedCartons};
