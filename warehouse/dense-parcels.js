@@ -236,13 +236,78 @@ function addSurfaceParcels(boxes,regions,medium,low){
   return boxes;
 }
 
+// A second detector scale must support the same carton. Only then pay
+// for the reflected masks, once per surviving ambiguous proposal.
+function mirroredParcelAgreement(box,w,h,original,render){
+  // Agreement can be misleading on a narrow strip spanning two cartons.
+  // Require a solid foreground inside the original proposal.
+  let inside=0;
+  for(let y=box.y;y<box.y+box.h;y++)for(let x=box.x;x<box.x+box.w;x++)
+    if(original[y*w+x])inside++;
+  if(inside<.55*box.w*box.h)return false;
+  for(const scale of [1,.9,1.1]){
+    const reflected=render({x:w-box.x-box.w+(1-scale)*box.w/2,
+      y:box.y+(1-scale)*box.h/2,w:box.w*scale,h:box.h*scale});
+    let shared=0,union=0;
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+      const left=original[y*w+x],right=reflected[y*w+w-1-x];
+      if(left||right)union++;
+      if(left&&right)shared++;
+    }
+    if(!union||shared*10<9*union)return false;
+  }
+  return true;
+}
+
+// Reflections of a uniform highlight can agree at every scale. Require
+// contrast across the middle half of the proposed foreground, so a thin
+// strip of background does not count as texture.
+function parcelForegroundContrast(data,c,mask){
+  const histogram=new Uint32Array(256);
+  let count=0;
+  for(let i=0;i<mask.length;i++)if(mask[i]){
+    const p=i*c;
+    histogram[Math.round((data[p]+data[p+1]+data[p+2])/3)]++;
+    count++;
+  }
+  if(!count)return false;
+  let lo=-1,total=0;
+  for(let i=0;i<histogram.length;i++){
+    total+=histogram[i];
+    if(lo<0&&4*total>=count)lo=i;
+    if(4*total>=3*count)return i-lo>=16;
+  }
+  return false;
+}
+
+function restoreMirroredParcels(data,w,h,c,boxes,rejected,medium){
+  let reflected;
+  for(const b of rejected){
+    if(boxes.some(a=>parcelOverlap(a,b)>.25))continue;
+    if(!medium.some(a=>a.score>=-.8&&parcelOverlap(a,b)>.6))continue;
+    if(cartonPatchScore(data,c,b)<1||cartonPatchScore(data,c,b,true)<1)continue;
+    if(!reflected){
+      reflected=new Uint8Array(w*h*c);
+      for(let y=0;y<h;y++)for(let x=0;x<w;x++)for(let z=0;z<c;z++)
+        reflected[(y*w+w-1-x)*c+z]=data[(y*w+x)*c+z];
+    }
+    const original=parcelMasks(data,w,h,[b],c);
+    if(!parcelForegroundContrast(data,c,original))continue;
+    if(mirroredParcelAgreement(b,w,h,original,a=>parcelMasks(reflected,w,h,[a],c)))boxes.push(b);
+  }
+  return boxes;
+}
+
 // Optional second look for cartons that cover a large part of the frame.
 // The standard detector keeps priority and the two smaller views must agree.
 function multiSizeParcelBoxes(data,w,h,c=4){
   const first=denseParcelCandidates(data,w,h,c);
   const rejected=[];
   const boxes=selectDenseParcels(data,w,h,c,first,rejected);
-  const finish=()=>restoreCartonPatches(data,w,h,c,boxes,rejected);
+  const finish=()=>{
+    restoreCartonPatches(data,w,h,c,boxes,rejected);
+    return restoreMirroredParcels(data,w,h,c,boxes,rejected,medium);
+  };
   denseParcelModel??=denseParcelLayers.map(unpackCluster);
   const medium=clusterView(data,c,160,false,denseParcelModel,2.5);
   const eligible=b=>b.w*2>=b.h&&b.h*2>=b.w;
