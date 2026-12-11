@@ -15,10 +15,11 @@ for i in range(0,len(net),3):
     layers.append([conv.stride[0],conv.kernel_size[0],conv.out_channels,
                    base64.b64encode(params+packed).decode()])
 dense = sys.argv[3:] == ['--dense']
-if sys.argv[3:] and not dense:
-    raise ValueError('Use --dense only for the 224px single-pass model')
-name = 'denseParcelLayers' if dense else 'clusterLayers'
-gate = '' if dense else Path(sys.argv[1]).with_name('gate.js').read_text()
+patch = sys.argv[3:] == ['--carton-patch']
+if sys.argv[3:] and not (dense or patch):
+    raise ValueError('Expected --dense or --carton-patch')
+name = 'cartonPatchLayers' if patch else 'denseParcelLayers' if dense else 'clusterLayers'
+gate = '' if dense or patch else Path(sys.argv[1]).with_name('gate.js').read_text()
 notice = '// Package-Seg, CC BY 4.0. See README for attribution.\n'
 if dense:
     notice += '// Sorting adaptation uses puheliang file-001, Apache-2.0. See README.\n'

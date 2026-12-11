@@ -31,7 +31,7 @@ async function render(input,output,rate="30",mode){
   const page=await browser.newPage();
   page.setDefaultTimeout(15000);
   await page.setContent('<video muted preload="auto"></video><canvas width="960" height="720"></canvas>');
-  const detector=single?['dense-parcel-weights','parcel-quality-weights','parcel-quality','dense-parcels']:[];
+  const detector=single?['dense-parcel-weights','parcel-quality-weights','carton-patch-weights','parcel-quality','dense-parcels']:[];
   for(const name of [...detector,'dense-count','cluster-weights','cluster-boxes','mask-weights','parcel-masks','parcel-numbers','parcel-callouts']){
    await page.addScriptTag({path:path.join(__dirname,'../../warehouse',name+'.js')});
   }

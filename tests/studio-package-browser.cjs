@@ -3,7 +3,7 @@ const {chromium}=require('playwright');
 const {execFileSync}=require('node:child_process');
 const path=require('node:path');
 const assert=require('node:assert/strict');
-const zip=path.resolve(process.argv[2]||'packages/Vision-SDK-0.7.20.zip');
+const zip=path.resolve(process.argv[2]||'packages/Vision-SDK-0.7.21.zip');
 const html=execFileSync('python3',['-c',[
   'import sys,zipfile',
   'z=zipfile.ZipFile(sys.argv[1])',
@@ -29,7 +29,8 @@ const html=execFileSync('python3',['-c',[
   await frame.locator('nav #models').click();
   const models=frame.frameLocator('[title=models]');
   await models.getByText('YOLO11s',{exact:true}).waitFor();
-  assert.equal(await models.locator('article').count(),7);
+  await models.getByText('carton-patch-weights.js',{exact:true}).waitFor();
+  assert.equal(await models.locator('article').count(),8);
   console.log('model inventory visible');
   await frame.locator('nav #media').click();
   const media=frame.frameLocator('[title=media]');

@@ -56,10 +56,73 @@ function confirmSmallParcel(check){
   }
   return false;
 }
+let cartonPatchModel;
+function cartonPatchScore(data,c,b,flipX=false,flipY=false){
+  cartonPatchModel??=cartonPatchLayers.map(unpackCluster);
+  const x=new Float32Array(3*1024);
+  for(let j=0;j<32;j++){
+    const py=Math.max(0,Math.min(303,Math.floor(b.y+((j+.5)/20-.3)*b.h)));
+    for(let i=0;i<32;i++){
+      const px=Math.max(0,Math.min(303,Math.floor(b.x+((i+.5)/20-.3)*b.w)));
+      const p=(py*304+px)*c;
+      const index=(flipY?31-j:j)*32+(flipX?31-i:i);
+      for(let z=0;z<3;z++)x[z*1024+index]=data[p+z];
+    }
+  }
+  for(let z=0;z<3;z++){
+    const start=z*1024;
+    let sum=0,sq=0;
+    for(let i=start;i<start+1024;i++){sum+=x[i];sq+=x[i]*x[i]}
+    const mean=sum/1024,scale=Math.sqrt(Math.max(576,sq/1024-mean*mean));
+    for(let i=start;i<start+1024;i++)x[i]=(x[i]-mean)/scale;
+  }
+  const scores=parcelConvolve(x,32,3,cartonPatchModel);
+  let total=0;
+  for(const s of scores)total+=s;
+  return total/scores.length;
+}
+
+// A faint proposal needs two independent checks. The patch classifier
+// sees local context, while the mask must survive a change of crop size.
+function consistentCartonPatch(b,predict){
+  const direct=predict(false,false);
+  if(direct<2)return false;
+  const reflected=predict(true,false);
+  if(reflected<2)return false;
+  if(Math.min(direct,reflected)>=4)return true;
+  return Math.min(b.w,b.h)>=.55*Math.max(b.w,b.h)&&
+    predict(false,true)>=2&&predict(true,true)>=2;
+}
+
+function stableCartonMask(b,render){
+  const original=render(b);
+  for(const s of [.8,1.25]){
+    const other=render({x:b.x+(1-s)*b.w/2,y:b.y+(1-s)*b.h/2,w:b.w*s,h:b.h*s});
+    let shared=0,union=0;
+    for(let i=0;i<original.length;i++){
+      if(original[i]||other[i])union++;
+      if(original[i]&&other[i])shared++;
+    }
+    if(!union||shared<.8*union)return false;
+  }
+  return true;
+}
+
+function restoreCartonPatches(data,w,h,c,boxes,rejected){
+  for(const b of rejected){
+    // Do not validate a 1.25x crop against repeated edge pixels.
+    if(Math.min(b.x,w-b.x-b.w)<b.w/8||Math.min(b.y,h-b.y-b.h)<b.h/8)continue;
+    if(boxes.some(a=>parcelOverlap(a,b)>.25))continue;
+    if(!consistentCartonPatch(b,(x,y)=>cartonPatchScore(data,c,b,x,y)))continue;
+    if(stableCartonMask(b,a=>parcelMasks(data,w,h,[a],c)))boxes.push(b);
+  }
+  return boxes;
+}
+
 function denseParcelBoxes(data,w,h,c=4){
   return selectDenseParcels(data,w,h,c,denseParcelCandidates(data,w,h,c));
 }
-function selectDenseParcels(data,w,h,c,candidates){
+function selectDenseParcels(data,w,h,c,candidates,rejected){
   return denseParcelSelect(candidates,-.8).filter(b=>{
     const rank=parcelQualityScore(parcelQualityFeatures(data,c,b,candidates));
     // Strong local evidence can survive weak segmentation of printed surfaces.
@@ -73,8 +136,10 @@ function selectDenseParcels(data,w,h,c,candidates){
     // decision when the learned appearance check also supports the box.
     const supported=b.score>=-.25&&core+45*b.score>=140&&rank>=(b.w*b.h<900?1:2);
     if(rank>0&&(supported||core+10*rank+20*b.score>=170))return true;
-    return small&&core>=80&&core+45*b.score>=140&&
-      confirmSmallParcel((span,mirror)=>parcelCropAgreement(data,c,b,span,mirror));
+    if(small&&core>=80&&core+45*b.score>=140&&
+       confirmSmallParcel((span,mirror)=>parcelCropAgreement(data,c,b,span,mirror)))return true;
+    if(rejected&&rank>0&&core>=100)rejected.push(b);
+    return false;
   });
 }
 
@@ -175,7 +240,9 @@ function addSurfaceParcels(boxes,regions,medium,low){
 // The standard detector keeps priority and the two smaller views must agree.
 function multiSizeParcelBoxes(data,w,h,c=4){
   const first=denseParcelCandidates(data,w,h,c);
-  const boxes=selectDenseParcels(data,w,h,c,first);
+  const rejected=[];
+  const boxes=selectDenseParcels(data,w,h,c,first,rejected);
+  const finish=()=>restoreCartonPatches(data,w,h,c,boxes,rejected);
   denseParcelModel??=denseParcelLayers.map(unpackCluster);
   const medium=clusterView(data,c,160,false,denseParcelModel,2.5);
   const eligible=b=>b.w*2>=b.h&&b.h*2>=b.w;
@@ -183,7 +250,7 @@ function multiSizeParcelBoxes(data,w,h,c=4){
   const cutoff=first.length?-.8:0;
   const proposals=denseParcelSelect(medium,cutoff).filter(b=>eligible(b)&&separate(b));
   const regions=parcelSurfaceRegions(data,c);
-  if(!proposals.length&&!regions.length)return boxes;
+  if(!proposals.length&&!regions.length)return finish();
   const low=clusterView(data,c,112,false,denseParcelModel,2.5);
   const peers=denseParcelSelect(low,cutoff).filter(separate);
   let full;
@@ -207,5 +274,6 @@ function multiSizeParcelBoxes(data,w,h,c=4){
     if(!full.some(a=>a.score>=cutoff&&parcelOverlap(a,b)>=.7&&parcelOverlap(a,peer)>=.7))continue;
     boxes.push(b);
   }
-  return addSurfaceParcels(boxes,regions,medium,low);
+  addSurfaceParcels(boxes,regions,medium,low);
+  return finish();
 }
