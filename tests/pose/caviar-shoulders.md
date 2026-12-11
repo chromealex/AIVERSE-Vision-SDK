@@ -373,3 +373,24 @@ scored frames with the default inferred skeletons on blurred footage. The
 footer gives annotation count, inferred count and matched people for the
 displayed frame. The 29-second review presents two samples per second,
 each sampled one second apart in the source.
+
+### Additional full-frame COCO pose pass
+
+Run the same CAVIAR shoulder command with `--supplement /path/to/yolo11m-pose.pt` and
+`--supplement-size 640` or `1280`. Keep default poses. Append a candidate only if the
+existing tile-review duplicate check finds no nearby pose already present. Both passes
+consume the same full frame before the matching step reads the annotations. Values below
+count person appearances across sampled frames. Extra is the number of unmatched poses.
+
+| Recording | Reference | Default matched / extra | 640 matched / extra | 1280 matched / extra |
+| --- | ---: | ---: | ---: | ---: |
+| ShopAssistant1cor | 75 | 66 / 32 | 66 / 32 | 68 / 45 |
+| ThreePastShop2front | 46 | 11 / 0 | 11 / 0 | 25 / 0 |
+| TwoEnterShop1front | 128 | 21 / 0 | 21 / 0 | 41 / 3 |
+| OneShopOneWait2front | 120 | 63 / 0 | 64 / 0 | 76 / 0 |
+
+On OneShopOneWait2front the default, 640 and 1280 modes respectively put
+100, 100 and 110 of 160 visible shoulders within 10% of annotated person height.
+For a visible shoulder with its counterpart marked occluded, the totals were
+12, 12 and 18 out of 32. The 1280 mode still missed 44 of 120 person appearances.
+These are offline runs in one building. The comparison does not measure throughput.

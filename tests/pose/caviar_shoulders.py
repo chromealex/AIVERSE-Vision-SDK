@@ -63,7 +63,7 @@ def review_frame(image, poses, rows, matched, frame_number):
     return canvas
 
 
-def evaluate(folder, metadata, infer, estimate, review_dir=None):
+def evaluate(folder, metadata, infer, estimate, review_dir=None, extra_model=None, supplement_size=640):
     name, annotation, length = metadata
     frames = ElementTree.parse(folder/(annotation+'.xml')).getroot()
     if frames.get('name') != name or len(frames.findall('frame')) != length:
@@ -99,7 +99,16 @@ def evaluate(folder, metadata, infer, estimate, review_dir=None):
                     if pose in reflected:
                         return 'reflected'
                     raise ValueError('Pose did not originate in either inference pass')
+                default_results = results
                 origins = [orientation(pose) for pose in results]
+                if extra_model is not None:
+                    from caviar_single_pass import predict_poses
+                    from tile_review import same
+                    results = list(results)
+                    for candidate in predict_poses(extra_model, image, supplement_size):
+                        if not any(same(candidate, pose) for pose in results):
+                            results.append(candidate)
+                            origins.append('supplement')
                 # Pixel-centre mapping from 640x480 to the native 384x288 labels.
                 def to_source(items):
                     return [{joint: tuple((v+.5)*.6-.5 for v in point) for joint, point in pose.items()}
@@ -115,9 +124,12 @@ def evaluate(folder, metadata, infer, estimate, review_dir=None):
                     preview = review_frame(image, results, rows, len(pairs), frame.get('number'))
                     preview.save(review_dir / f'{index:04d}.png')
                 occupancy = 'multiple' if len(rows) >= 2 else 'single' if rows else 'empty'
-                for stage, items in [('initial', initial), ('selected', selected),
-                                     ('default', results), ('agreement', recovered)]:
-                    matched_count = len(pairs) if stage == 'default' else len(assign(rows, to_source(items)))
+                stages = [('initial', initial), ('selected', selected), ('default', default_results),
+                          ('agreement', recovered)]
+                if extra_model is not None:
+                    stages.append(('supplemented', results))
+                for stage, items in stages:
+                    matched_count = len(pairs) if items is results else len(assign(rows, to_source(items)))
                     coverage[occupancy][stage].update(
                         frames=1, references=len(rows), matched=matched_count,
                         missed=len(rows)-matched_count, unmatched=len(items)-matched_count,
@@ -168,6 +180,8 @@ def main():
     parser.add_argument('--held-out', action='store_true',
                         help='Evaluate only the prespecified OneShopOneWait2front sequence')
     parser.add_argument('--review-video', type=Path, help='Export a sampled held-out review at 2 fps')
+    parser.add_argument('--supplement', type=Path, help='Compare an additional full-frame COCO pose model')
+    parser.add_argument('--supplement-size', type=int, default=640, choices=(640, 1280))
     args = parser.parse_args()
     if args.review_video and not args.held_out:
         parser.error('--review-video requires --held-out')
@@ -186,16 +200,25 @@ def main():
             raise ValueError('Unexpected input '+path.name)
     infer, estimate, _ = load(args.runtime, include_tiles=True)
     report = {'onnxruntime': onnxruntime.__version__, 'sequences': {}}
+    extra_model = None
+    if args.supplement:
+        from ultralytics import YOLO
+        extra_model = YOLO(args.supplement)
+        if extra_model.task != 'pose':
+            raise ValueError('Expected COCO pose weights')
+        report['supplement_size'] = args.supplement_size
+        report['supplement_sha256'] = hashlib.sha256(args.supplement.read_bytes()).hexdigest()
     combined = []
     for clip in clips:
         if args.review_video:
             with TemporaryDirectory() as temp:
-                stats, observed = evaluate(args.data, clip, infer, estimate, Path(temp))
+                stats, observed = evaluate(args.data, clip, infer, estimate, Path(temp), extra_model, args.supplement_size)
                 subprocess.run(['ffmpeg', '-n', '-v', 'error', '-framerate', '2', '-i', str(Path(temp) / '%04d.png'),
                                 '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', '+faststart',
                                 str(args.review_video)], check=True)
         else:
-            stats, observed = evaluate(args.data, clip, infer, estimate)
+            stats, observed = evaluate(args.data, clip, infer, estimate, extra_model=extra_model,
+                                       supplement_size=args.supplement_size)
         report['sequences'][clip[0]] = {**stats, **{side: summarize(rows) for side, rows in observed.items()}}
         combined.extend(observed['left']+observed['right'])
     report['combined'] = summarize(combined)
