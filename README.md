@@ -1058,6 +1058,11 @@ The replay also exports the raster, frame index, temporary parcel number and bou
 
 The [sixth crossing close-up](tests/belts/slam-sixth-crossing.jpg) shows that the original sixth reference window ended too early. The visible midpoint of the carton passed the red line between 7.92 and 8.00 seconds. The counter increment at 8.04 seconds (frame 201, parcel 14) corresponds to that carton, about 40–120 ms after the visible crossing. Keep the original time-window score for comparison. This second inspection used the detector event times and is a diagnostic review. Both images are cropped or resized annotated frames from Marc Auledas Noguera’s [SLAM machine recording](https://commons.wikimedia.org/wiki/File:SLAM_machine_in_BRS2_Amazon_fulfilment_centre_in_Swindon_01.webm), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
+The replay also scores the best predicted box against approximate visible carton bounds on two fixed frames, independently of when the tracker increments. Pass an optional detector module as the second argument to compare variants. In a connectivity experiment, the ordinary component search (up to two grid columns and one row away) was restricted to four direct neighbours. On frames 18 and 86 the default box IoUs were 0.284 and 0.328. Four-neighbour grouping gave 0.697 and 0.328. Both modes counted seven passes, but the third event moved from frame 86 to 85. Its narrower box at the new event did not persist on the following frame.
+
+Using the same variant with `tests/belts/package-seg.cjs` reduced Package-Seg box matches at IoU ≥ 0.5 from 23 to 2 of 2,389, with 142 and 123 predictions respectively. On 174 negative control frames the default returned four boxes and the variant three. This experiment evaluates the Studio box detector. The four-neighbour rule was rejected as a global change.
+
+
 
 
 ### Fallback (0.5.6)
