@@ -5,6 +5,8 @@
 
 [en](README.md) · [ru](README.ru.md) · [de](README.de.md) · [fr](README.fr.md) · [es](README.es.md) · [pt-BR](README.pt-BR.md) · [ja](README.ja.md) · [ko](README.ko.md) · [zh-CN](README.zh-CN.md)
 
+
+Для интеграции в приложение доступны [API JavaScript и TypeScript](sdk/js/README.md) и [навыки Codex](skills) для анализа кадров и работы с записями поз.
 # Vision SDK 0.7.38 · Preview
 
 **В пакете · детектор посылок, отдельные маски и оценка количества**

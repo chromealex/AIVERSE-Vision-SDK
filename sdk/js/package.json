@@ -1,0 +1,15 @@
+{
+  "name": "@aiverse/vision-sdk",
+  "version": "0.1.0",
+  "description": "AIVERSE Vision frame adapters, parcel instance masks and pose review counts",
+  "main": "./index.cjs",
+  "module": "./index.mjs",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "import": {"types": "./index.d.mts", "default": "./index.mjs"},
+      "require": {"types": "./index.d.cts", "default": "./index.cjs"}
+    }
+  },
+  "engines": {"node": ">=18"}
+}

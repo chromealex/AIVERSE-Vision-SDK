@@ -5,6 +5,8 @@
 
 [en](README.md) · [ru](README.ru.md) · [de](README.de.md) · [fr](README.fr.md) · [es](README.es.md) · [pt-BR](README.pt-BR.md) · [ja](README.ja.md) · [ko](README.ko.md) · [zh-CN](README.zh-CN.md)
 
+
+Use the [JavaScript and TypeScript API](sdk/js/README.md) to integrate Vision into your application. The [Codex skills](skills) cover frame analysis and offline pose reviews.
 # AIVERSE Vision SDK
 
 **Included · parcel detection, instance masks and dense counts**
