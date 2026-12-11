@@ -36,6 +36,7 @@ function parcelNumbers(){
   function frame(boxes,ms,vertical,line,sample){
     if(ms===last)return recent;
     if(last!==null&&ms<last)reset();
+    const previousFrame=last;
     last=ms;
     active=active.filter(p=>ms-p.ms<=450||ms<=p.until||(sample&&p.steady>=3&&ms-p.ms<=750));
     // Retire a stale merged proposal as soon as separate flat faces
@@ -51,6 +52,7 @@ function parcelNumbers(){
       return right-left<a.w*.25;
     });
     const pairs=[];
+    const staleCandidates=new Set();
     for(const p of active)for(const b of boxes){
       const a=p.box;
       const dx=Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x);
@@ -60,9 +62,15 @@ function parcelNumbers(){
       if(ms-p.ms>450 && !(ms<=p.until)){
         if(overlap<.65||!sameParcelAppearance(p.appearance,sample(a)))continue;
       }
-      // Favor recent observations when two parcel numbers compete for one box.
-      if(overlap>=.18)pairs.push({p,b,score:overlap/(1+(ms-p.ms)/200)});
+      if(overlap<.18)continue;
+      const areaRatio=Math.min(a.w*a.h,b.w*b.h)/Math.max(a.w*a.h,b.w*b.h);
+      // A joined silhouette can be several times larger than one carton.
+      // Prefer a consecutive observation only when its size is comparable.
+      const continuity=p.ms===previousFrame && areaRatio>=.5 ? 1+.5*areaRatio : 1;
+      if(ms-p.ms>=200)staleCandidates.add(b);
+      pairs.push({p,b,continuity,score:overlap/(1+(ms-p.ms)/450)});
     }
+    for(const pair of pairs)if(staleCandidates.has(pair.b))pair.score*=pair.continuity;
     const used=new Set(),matched=new Map();
     for(const {p,b} of pairs.sort((a,b)=>b.score-a.score)){
       if(used.has(p)||matched.has(b))continue;

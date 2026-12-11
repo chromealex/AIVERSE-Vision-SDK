@@ -34,3 +34,14 @@ test('A carton moving past an occluded neighbour keeps its number', () => {
   assert.deepEqual(run([box(58)], 363), [2]);
   assert.equal(tracker.total, 0);
 });
+
+test('A small visible box has no recency advantage on a merged silhouette', () => {
+  const tracker = parcelNumbers();
+  const group = {x: 80, y: 48, w: 66, h: 75};
+  const small = {x: 91, y: 58, w: 45, h: 38};
+  const merged = {x: 53, y: 25, w: 98, h: 87};
+  const run = (boxes, ms) => tracker.frame(boxes, ms, true, 180).map(b => b.id);
+  assert.deepEqual(run([group, small], 0), [1, 2]);
+  for (let ms = 33; ms <= 396; ms += 33) assert.deepEqual(run([small], ms), [2]);
+  assert.deepEqual(run([merged], 429), [1]);
+});
