@@ -1,0 +1,120 @@
+{
+  "cartons": {
+    "mode": "fastsam",
+    "weights_sha256": "c9f78716a81c7aff0d608ccc73e1b82ab3aaad86005049f6a92106a0be6d0844",
+    "options": {
+      "imgsz": 640,
+      "conf": 0.4,
+      "iou": 0.9,
+      "support_sha256": "cfbf9041d05f8dbd55a3848f8fd795fc4699b3f5e35688a6d07708966cdade59",
+      "support_conf": 0.08,
+      "support_image_size": 480,
+      "support_nms": 0.5,
+      "support_mask_iou": 0.5
+    },
+    "totals": {
+      "matched": 2,
+      "cartons": 14,
+      "proposals": 9
+    },
+    "frames": [
+      {
+        "matched": 1,
+        "cartons": 1,
+        "proposals": 1,
+        "best_iou": [
+          0.763
+        ]
+      },
+      {
+        "matched": 0,
+        "cartons": 2,
+        "proposals": 2,
+        "best_iou": [
+          0.001,
+          0.0
+        ]
+      },
+      {
+        "matched": 0,
+        "cartons": 2,
+        "proposals": 1,
+        "best_iou": [
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "matched": 1,
+        "cartons": 3,
+        "proposals": 3,
+        "best_iou": [
+          0.005,
+          0.003,
+          0.891
+        ]
+      },
+      {
+        "matched": 0,
+        "cartons": 2,
+        "proposals": 0,
+        "best_iou": [
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "matched": 0,
+        "cartons": 2,
+        "proposals": 1,
+        "best_iou": [
+          0.003,
+          0.004
+        ]
+      },
+      {
+        "matched": 0,
+        "cartons": 1,
+        "proposals": 1,
+        "best_iou": [
+          0.002
+        ]
+      },
+      {
+        "matched": 0,
+        "cartons": 1,
+        "proposals": 0,
+        "best_iou": [
+          0.0
+        ]
+      }
+    ]
+  },
+  "controls": {
+    "Heathrow.ogv": {
+      "frames": 57,
+      "false_masks": 228,
+      "frames_with_false_masks": 57
+    },
+    "Krispy_Kreme.ogv": {
+      "frames": 93,
+      "false_masks": 238,
+      "frames_with_false_masks": 63
+    },
+    "Conveyor.webm": {
+      "frames": 8,
+      "false_masks": 2,
+      "frames_with_false_masks": 2
+    },
+    "Ramgoolam.webm": {
+      "frames": 16,
+      "false_masks": 73,
+      "frames_with_false_masks": 16
+    }
+  },
+  "control_sha256": {
+    "names.json": "bcaba0e2e7d80d85a1f4fdbe9f0ca38ea70195e01277793722a7495016b40194",
+    "polygons.json": "bf8eff7cdcf83f584539cd2035fc67ab9c502005fd53271695993a2852fc7ba7",
+    "test.rgb": "b65bfec468c3d5f4cb6a9085b4773b3b4b95d48758d33f8543e1aca17e2d443c"
+  }
+}

@@ -1,0 +1,40 @@
+"""Count accepted parcel masks on a replay annotated as parcel-free."""
+import argparse
+from collections import Counter
+import json
+from pathlib import Path
+
+import numpy as np
+from ultralytics import FastSAM, YOLO
+
+from carton_visible_mask_audit import supported_masks
+
+
+def evaluate(replay, weights, support):
+    names = json.loads((replay / 'names.json').read_text())
+    polygons = json.loads((replay / 'polygons.json').read_text())
+    if not names or len(polygons) != len(names) or any(row != [] for row in polygons):
+        raise ValueError('Expected empty parcel annotations for every frame')
+    images = np.memmap(replay / 'test.rgb', mode='r', dtype=np.uint8).reshape(len(names), 304, 304, 3)
+    model, detector = FastSAM(weights), YOLO(support)
+    counts = {}
+    for name, rgb in zip(names, images, strict=True):
+        source, sep, timestamp = name.rpartition('@')
+        if not (source and sep and timestamp):
+            raise ValueError('Expected a source and timestamp for each image')
+        totals = counts.setdefault(source, Counter(frames=0, false_masks=0, frames_with_false_masks=0))
+        image = np.ascontiguousarray(rgb[:, :, ::-1])
+        result, = model.predict(image, imgsz=640, conf=.4, iou=.9, retina_masks=True,
+                                device='cpu', verbose=False)
+        masks = [] if result.masks is None else result.masks.data.cpu().numpy() > .5
+        false_masks = len(supported_masks(image, masks, detector))
+        totals.update(frames=1, false_masks=false_masks, frames_with_false_masks=int(false_masks > 0))
+    return counts
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    for argument in ('replay', 'weights', 'support'):
+        parser.add_argument(argument, type=Path)
+    args = parser.parse_args()
+    print(json.dumps(evaluate(args.replay, args.weights, args.support), indent=2))

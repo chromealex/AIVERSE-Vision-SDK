@@ -58,7 +58,28 @@ def moving_masks(previous, image, masks):
     return [mask for mask in masks if textured_displacement(flow, mask, textured)]
 
 
-def audit(source, weights, mode, verifier=None, motion=False):
+def supported_masks(image, masks, detector):
+    """Keep distinct segment boundaries corroborated by the full-frame parcel model."""
+    result, = detector.predict(image, imgsz=480, conf=.08, iou=.5, retina_masks=True,
+                               device='cpu', verbose=False)
+    if result.masks is None or not len(masks):
+        return []
+    support = result.masks.data.cpu().numpy() > .5
+    pairs = []
+    for i, mask in enumerate(masks):
+        for j, other in enumerate(support):
+            overlap = np.count_nonzero(mask & other) / max(1, np.count_nonzero(mask | other))
+            if overlap >= .5:
+                pairs.append((overlap, i, j))
+    selected, used = set(), set()
+    for _, i, j in sorted(pairs, reverse=True):
+        if i not in selected and j not in used:
+            selected.add(i)
+            used.add(j)
+    return [masks[i] for i in sorted(selected)]
+
+
+def audit(source, weights, mode, verifier=None, motion=False, support=None):
     root = Path(__file__).parent
     annotation = json.loads((root / 'cartons-visible-outlines.json').read_text())
     expected = json.loads((root / 'parcel-passes.json').read_text())[annotation['source']]['sha256']
@@ -78,6 +99,7 @@ def audit(source, weights, mode, verifier=None, motion=False):
     images = np.frombuffer(data, np.uint8).reshape(len(labels), samples_per_frame, height, width, 3)
     model = (FastSAM if mode == 'fastsam' else YOLO)(weights)
     options = dict(imgsz=640, conf=.4, iou=.9) if mode == 'fastsam' else dict(imgsz=480, conf=.02, iou=.95)
+    detector = YOLO(support) if support else None
     verify = None
     if verifier:
         from parcel_shape_verifier import scorer
@@ -87,11 +109,16 @@ def audit(source, weights, mode, verifier=None, motion=False):
         image = samples[-1]
         result, = model.predict(image, retina_masks=True, device='cpu', verbose=False, **options)
         masks = [] if result.masks is None else result.masks.data.cpu().numpy() > .5
+        if detector is not None:
+            masks = supported_masks(image, masks, detector)
         if motion:
             masks = moving_masks(samples[0], image, masks)
         if verify:
             masks = verified_masks(image, masks, verify)
         report.append(compare(masks, list(visible_masks(frame, width, height))))
+    if support:
+        options.update(support_sha256=hashlib.sha256(support.read_bytes()).hexdigest(),
+                       support_conf=.08, support_image_size=480, support_nms=.5, support_mask_iou=.5)
     if motion:
         options.update(motion=True)
     if verifier:
@@ -108,5 +135,6 @@ if __name__ == '__main__':
     parser.add_argument('--mode', required=True, choices=('fastsam', 'parcel'))
     parser.add_argument('--verifier', type=Path, help='Pretrained parcel shape classifier')
     parser.add_argument('--motion', action='store_true', help='Require coherent motion on textured pixels')
+    parser.add_argument('--support', type=Path, help='Require independent parcel segmentation evidence')
     args = parser.parse_args()
-    print(json.dumps(audit(args.source, args.weights, args.mode, args.verifier, args.motion), indent=2))
+    print(json.dumps(audit(args.source, args.weights, args.mode, args.verifier, args.motion, args.support), indent=2))
