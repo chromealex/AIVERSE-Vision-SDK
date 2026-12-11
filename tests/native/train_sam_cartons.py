@@ -10,7 +10,7 @@ import numpy as np
 import torch
 from ultralytics import FastSAM
 
-from parcel_shape_verifier import classifier, features, spatial_features, scorer
+from parcel_shape_verifier import classifier, features, spatial_features, scorer, PrototypeFeatures
 from slam_localization import iou
 
 
@@ -42,8 +42,9 @@ def collect_photo(sam, photo, annotation, vectors, targets, describe):
 
 
 def hard_negatives(sam, directory, checkpoint, describe):
-    predictor = scorer(checkpoint)
-    if predictor.features is not describe:
+    predictor = scorer(checkpoint, sam)
+    if predictor.features is not describe and not (
+            isinstance(describe, PrototypeFeatures) and isinstance(predictor.features, PrototypeFeatures)):
         raise ValueError('Mining checkpoint uses a different feature representation')
     names = json.loads((directory/'names.json').read_text())
     refs = json.loads((directory/'polygons.json').read_text())
@@ -68,9 +69,13 @@ def hard_negatives(sam, directory, checkpoint, describe):
     return kept
 
 
-def train(weights, archive, equipment, output, stacked=None, spatial=False, mine=None):
+def train(weights, archive, equipment, output, stacked=None, spatial=False, mine=None, prototype=False):
     describe = spatial_features if spatial else features
     sam = FastSAM(str(weights))
+    if prototype:
+        if spatial:
+            raise ValueError("Choose either spatial features or mask prototypes")
+        describe = PrototypeFeatures(sam)
     vectors, targets = [], []
     with ZipFile(archive) as source:
         photos = sorted(n for n in source.namelist() if n.startswith('images/train/') and n.endswith('.jpg'))
@@ -111,7 +116,7 @@ def train(weights, archive, equipment, output, stacked=None, spatial=False, mine
         loss.backward()
         optimizer.step()
     with output.open('xb') as f:
-        torch.save(dict(weights=net.state_dict(), mean=mean, scale=scale, spatial=spatial), f)
+        torch.save(dict(weights=net.state_dict(), mean=mean, scale=scale, spatial=spatial, prototype=prototype), f)
     print(f'{int(y.sum())} positive and {int((1-y).sum())} negative proposals')
 
 
@@ -121,5 +126,6 @@ if __name__ == '__main__':
         parser.add_argument(key, type=Path)
     parser.add_argument('--stacked', type=Path, help='Prepared LSCD training subset')
     parser.add_argument('--spatial', action='store_true', help='Include within-mask edge and occupancy grids')
+    parser.add_argument('--prototype', action='store_true', help='Pool frozen FastSAM prototype channels')
     parser.add_argument('--mine', nargs=2, type=Path, metavar=('CONTROLS', 'CHECKPOINT'))
     train(**vars(parser.parse_args()))

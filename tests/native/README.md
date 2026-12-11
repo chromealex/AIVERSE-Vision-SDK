@@ -1396,3 +1396,36 @@ Both fixed criteria discard most correctly localized carton proposals and
 retain moving equipment. They remain diagnostic options in the offline
 audit. The empty OGV generated a demux warning, but all 375 requested frames
 were decoded and all eight annotated sample positions were scored.
+
+### Frozen FastSAM mask prototypes
+
+Add `--prototype` to the stacked training command to append the mean of
+each prototype channel under the proposal mask to the appearance vector.
+The scorer captures the current frame's prototype planes during the usual
+segmentation pass, removes letterbox padding and area-resamples the mask to
+weight the planes. The classifier, 1,598 positive proposals, 6,199 negative
+proposals and 0.5 decision threshold are the same as the stacked baseline.
+A third run used the prototype classifier to mine 625 additional false
+proposals from the three training control recordings.
+
+| Evaluation | Stacked baseline | With prototypes | With prototypes and mining |
+| --- | ---: | ---: | ---: |
+| Moving cartons, box matches / extra | 3 / 14 | 10 / 11 | 2 / 7 |
+| Empty conveyor, extra detections | 2 | 38 | 30 |
+| First LSCD sample, mask matches / extra | 306 / 130 | 363 / 142 | 334 / 138 |
+| Next LSCD sample, mask matches / extra | 306 / 147 | 309 / 167 | 291 / 153 |
+| Both in touching pairs, first sample (682) | 302 | 392 | 354 |
+| Both in touching pairs, next sample (514) | 308 | 320 | 294 |
+
+Use `stacked_sam_filter.py DATASET WEIGHTS CLASSIFIER --package --export RUNS`
+on a prepared Package-Seg validation or test split, followed by
+`node tests/belts/full-frame-mask-score.cjs DATASET RUNS REPORT --pairs`.
+This mode uses the existing 304-square reference polygons. Evaluation inputs
+are excluded from fitting. The empty-conveyor regression precludes promotion.
+
+| Package-Seg split | Classifier | Matched / labelled | Extra masks | Both in touching pairs |
+| --- | --- | ---: | ---: | ---: |
+| 147 validation | Baseline | 401 / 1538 | 461 | 31 / 396 |
+| 147 validation | Prototypes | 365 / 1538 | 433 | 31 / 396 |
+| 292 test | Baseline | 743 / 2389 | 560 | 85 / 1039 |
+| 292 test | Prototypes | 774 / 2389 | 1029 | 124 / 1039 |

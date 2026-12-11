@@ -124,7 +124,31 @@ def fit(args):
     print(f'{sum(y)} matched and {len(y)-sum(y)} unmatched training proposals')
 
 
-def scorer(model):
+class PrototypeFeatures:
+    """Pool the current image's frozen FastSAM mask prototypes inside each proposal."""
+
+    def __init__(self, sam):
+        if sam is None:
+            raise ValueError('This classifier requires a FastSAM inference session')
+        self.planes = None
+        sam.model.model[-1].proto.register_forward_hook(self.capture)
+
+    def capture(self, module, inputs, output):
+        self.planes = output.detach().cpu().numpy()[0]
+
+    def __call__(self, image, mask):
+        height, width = mask.shape
+        _, rows, cols = self.planes.shape
+        gain = min(rows / height, cols / width)
+        dx, dy = (cols - width * gain) / 2, (rows - height * gain) / 2
+        planes = self.planes[:, round(dy-.1):rows-round(dy+.1), round(dx-.1):cols-round(dx+.1)]
+        _, crop_height, crop_width = planes.shape
+        weights = cv2.resize(mask.astype(np.float32), (crop_width, crop_height), interpolation=cv2.INTER_AREA)
+        pooled = np.einsum('chw,hw->c', planes, weights) / weights.sum()
+        return [*features(image, mask), *pooled]
+
+
+def scorer(model, sam=None):
     state = torch.load(model, map_location='cpu', weights_only=True)
     net = classifier(len(state['mean']))
     net.load_state_dict(state['weights'])
@@ -134,7 +158,10 @@ def scorer(model):
     def score(batch):
         values = torch.tensor(np.asarray(batch), dtype=torch.float32)
         return net((values - state['mean']) / state['scale']).flatten().sigmoid()
-    score.features = spatial_features if state.get('spatial') else features
+    if state.get('prototype'):
+        score.features = PrototypeFeatures(sam)
+    else:
+        score.features = spatial_features if state.get('spatial') else features
     return score
 
 

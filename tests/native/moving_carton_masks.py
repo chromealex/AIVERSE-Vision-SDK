@@ -141,6 +141,6 @@ if __name__ == '__main__':
     if hashlib.sha256(args.weights.read_bytes()).hexdigest() != 'c9f78716a81c7aff0d608ccc73e1b82ab3aaad86005049f6a92106a0be6d0844':
         raise ValueError('Unexpected FastSAM-s weights')
     sam = FastSAM(str(args.weights))
-    classify = scorer(args.classifier) if args.classifier else None
+    classify = scorer(args.classifier, sam) if args.classifier else None
     for video in args.videos:
         print(json.dumps({video.name:evaluate(video,sam,classify)}), flush=True)
