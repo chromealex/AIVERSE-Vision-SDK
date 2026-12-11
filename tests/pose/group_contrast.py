@@ -18,6 +18,12 @@ from mall_review import assign
 from tile_review import same
 
 
+def enhance_contrast(frame, equalize):
+    lab = cv2.cvtColor(np.asarray(frame), cv2.COLOR_RGB2LAB)
+    lab[:, :, 0] = equalize.apply(lab[:, :, 0])
+    return Image.fromarray(cv2.cvtColor(lab, cv2.COLOR_LAB2RGB))
+
+
 def secondary_pass(infer, weights, image_size):
     if weights is not None:
         from caviar_single_pass import YOLO, predict_poses
@@ -28,10 +34,7 @@ def secondary_pass(infer, weights, image_size):
 
     equalize = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
     def contrast(frame):
-        lab = cv2.cvtColor(np.asarray(frame), cv2.COLOR_RGB2LAB)
-        lab[:, :, 0] = equalize.apply(lab[:, :, 0])
-        enhanced = Image.fromarray(cv2.cvtColor(lab, cv2.COLOR_LAB2RGB))
-        return infer(enhanced, compare_agreement=True)[-1]
+        return infer(enhance_contrast(frame, equalize), compare_agreement=True)[-1]
     return 'contrast', contrast
 
 
