@@ -1,0 +1,11 @@
+{
+  "source": "videos/observation.images.left_wrist/chunk-000/file-000.mp4",
+  "sha256": "12b5123a48a3844f028a04822efb520651a9b8924ab286678ea832b9a079ab4f",
+  "raster": [304, 304],
+  "description": "Approximate manual outlines of visible parcels on FFmpeg scale=304:304 frames. Include visible edge fragments. Zero-based source frame indices. Traced before running either detector on these frames.",
+  "frames": {
+    "210": [[13,139,51,114,106,96,164,89,304,92,304,304,39,304,24,218],[0,216,23,222,39,304,0,304]],
+    "800": [[178,274,179,235,184,218,237,225,249,228,263,245,265,292],[269,287,270,243,284,244,298,246,304,251,304,290,278,289],[272,304,272,292,277,289,304,291,304,304]],
+    "3100": [[148,269,150,214,155,212,204,215,217,220,231,236,231,247,218,248,218,277],[218,249,232,248,276,249,304,272,304,304,223,304,218,291]]
+  }
+}

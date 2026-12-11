@@ -2620,3 +2620,26 @@ two unmatched for the runtime. No baseline matches were lost. The 174 empty
 frames remained clear and Package-Seg and Parcel2D totals were unchanged.
 This is a regression comparison on familiar footage; additional labeled
 recordings are required to assess transfer.
+
+#### Peer recovery on the wrist camera and a baggage line
+
+Three additional wrist frames were outlined before scoring either mode.
+The source is the left-wrist recording used for the earlier four-frame check;
+its camera differs from the two sorting recordings. Frame 210 shows a close
+crop with a partly visible neighbor. Frame 800 includes three visible parcels
+at the image boundary, and frame 3100 includes two. These seven appearances
+are not necessarily different physical parcels. The manual polygons, source
+hash and frame indices are in tests/belts/wrist-transfer-reference.json.
+To reproduce the RGB input, decode the verified MP4 with FFmpeg using
+`select=eq(n\,210)+eq(n\,800)+eq(n\,3100),scale=304:304`,
+`-fps_mode passthrough -pix_fmt rgb24 -f rawvideo` and use the polygon
+arrays in frame order for score_parcels.cjs.
+
+Both the native printed mode and the shape-confirmed peer replay missed
+all seven appearances. Across the direct 224, mirrored 224 and direct 256
+views the sorting proposal model returned zero boxes meeting its −1.2
+cutoff and minimum size on each frame. There was no candidate to verify.
+Both modes also missed all five labels on the earlier four wrist frames.
+On a separate 22-frame baggage-line parcel-free control, both returned
+22 false detections across 21 frames. This control is additional to the
+174 frames that had no native false detections in the preceding experiment.
