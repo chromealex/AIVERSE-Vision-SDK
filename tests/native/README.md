@@ -2132,3 +2132,25 @@ of six partial labels. Heathrow detections fell from 167 to 148 but all
 57 empty frames still had false alarms. The package test and both recordings
 have been inspected in earlier experiments; fresh recordings are needed for
 a release decision.
+
+#### Frozen comparison on Parcel2D Real
+
+Use the prepared Parcel2D Real test directory as the dataset in
+parcel_instance_masks.py and full-frame-mask-score.cjs. Run the original
+two-epoch refit at 0.35 and the substituted-background refit at 0.45, both
+at network size 640 with square 304 inputs. Both cutoffs were selected on
+Package-Seg development before this comparison. The 294 photos contain 408
+parcel instances; this benchmark has been used in earlier SDK experiments.
+
+| Result | Original refit | Substituted background |
+|---|---:|---:|
+| Matched parcels / unmatched predictions | 120 / 59 | 269 / 83 |
+| Precision / recall | 67.04% / 29.41% | 76.42% / 65.93% |
+| Correct count / all masks correct (photos) | 69 / 48 | 155 / 140 |
+| Both touching parcels detected, of 19 pairs | 3 | 10 |
+
+Pairing by annotated instance, both models matched 119 parcels. The
+substituted-background refit recovered 150 and lost one previously matched
+parcel. Both missed 138. All photos contain parcels, so the empty-belt
+check requires separate footage. The candidate still fails the test
+precision, recall and count criteria.
