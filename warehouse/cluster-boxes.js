@@ -197,15 +197,22 @@ function parcelConvolve(x,size,channels,layers){
       patch.set(bias,result-n);
     }
     const offsets=parcelKernelOffsets(size,stride,k,dilation);
+    // A zero before each channel supplies out-of-bounds samples (offset -1).
+    const channelSize=size*size;
+    const padded=new Float32Array((channelSize+1)*channels);
+    for(let z=0;z<channels;z++)
+      padded.set(x.subarray(z*channelSize,(z+1)*channelSize),z*(channelSize+1)+1);
     const step=k*k*8;
     for(let j=0;j<plane;j+=8){
       let p=0;
       const start=j*k*k;
       for(let z=0;z<channels;z++){
-        const base=z*size*size;
-        for(let l=start;l<start+step;l++){
-          const index=offsets[l];
-          patch[p++]=index<0?0:x[base+index];
+        const base=z*(channelSize+1)+1;
+        for(let l=start;l<start+step;l+=4){
+          patch[p++]=padded[base+offsets[l]];
+          patch[p++]=padded[base+offsets[l+1]];
+          patch[p++]=padded[base+offsets[l+2]];
+          patch[p++]=padded[base+offsets[l+3]];
         }
       }
       if(fast){

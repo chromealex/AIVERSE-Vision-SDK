@@ -2852,3 +2852,17 @@ parcel-panel-playback.cjs. In two runs of each mode (single, multi, multi,
 single), single-pass covered all 89 post-initial timestamps with callback
 p95 of 23.0–23.1 ms. Multi-scale covered 60/89 both times with p95 of
 62.5–64.8 ms. This includes masks and labels in the packaged Chrome panel.
+
+#### Live panel convolution padding
+
+The panel's convolution copies each channel after a zero sentinel so its
+spatial offset table can read padding directly. Both SIMD and scalar kernels
+continue to accumulate taps in their original order. On macOS arm64,
+interleaved before/after/after/before packaged Chrome runs in live multi-scale
+3D on sorting-3s covered 61/68/69/61 of 89 post-initial timestamps, with
+callback p95 of 62.3/57.4/54.6/61.5 ms. This still misses the 30 Hz budget.
+
+Comparing ordered JS boxes (including scores) and the complete Uint16 mask
+ownership rasters gave identical SHA-256 per set for all 90 sorting-3s
+frames, 292 Package-Seg test photos and 22 baggage-line frames. Four scalar
+fallback shapes also agreed exactly when WebAssembly was unavailable.
