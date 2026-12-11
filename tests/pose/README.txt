@@ -695,3 +695,28 @@ including 45 verified background appearances. Recovery left shoulder hits
 at 174/212. For 50 frames on four CPU threads the two default model-call
 times were 8.49 and 8.84 seconds, versus 8.49 and 8.86 seconds with recovery
 (one pass per mode and excerpt). No throughput improvement is established.
+
+Box coverage on the shop-group demo. From the repository root run
+
+    python tests/pose/shop_group_boxes.py CAVIAR_DIR yolo11s.pt FIRST_METRICS ENTRY_METRICS --joint-archive RUNTIME/rtm.zip
+
+Supply the two default reports from shop_group_review.py. Using YOLO11s
+(SHA-256 85a76fe86dd8afe384648546b56a7a78580c7cb7b404fc595f97969322d502d5)
+at size 640 and confidence .30, the full-frame box detector matched 107/113
+and 117/127 official appearances. The reports identify the same source
+frame and XML box for each baseline skeleton miss. Of 13 and 40 misses,
+7 and 31 had a predicted box with IoU >= .50. One-to-one matching uses
+the existing normalized center distance before the IoU check. The annotations
+are used only after inference. Box counts alone do not measure pose accuracy.
+
+The optional partial RTMPose estimator runs on every predicted person box.
+It requires at least four confident joints and three connected bones.
+Across the two excerpts it matched 102/113 and 109/127, including 2 and
+23 of the baseline misses. Among those previously missed appearances,
+31/40 visible shoulders were within 10% of annotated figure height and
+7/40 within 5%. The other joints lack independent labels here. Results
+are for two adjacent excerpts of one recording; neither real-time
+performance nor release quality is established by this check.
+In the continuation, 48 of the 49 XML-unmatched crop poses coincided with
+the previously reviewed distant figure. One pose remained unmatched after
+that supplementary check.
