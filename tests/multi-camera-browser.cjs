@@ -1,47 +1,93 @@
-const {chromium}=require('playwright');
-const assert=require('node:assert/strict');
-const path=require('node:path');
-const {pathToFileURL}=require('node:url');
-(async()=>{
- const browser=await chromium.launch({channel:'chrome'});
- try{
-  const p=await browser.newPage({viewport:{width:1450,height:940}});
-  const errors=[];p.setDefaultTimeout(7500);p.on('pageerror',e=>errors.push(String(e)));
-  await p.goto(pathToFileURL(path.resolve(process.env.PANEL||'multi-camera.html')).href);
-  await p.waitForFunction(()=>document.querySelector('#shared').textContent==='3');
-  await p.click('#play');
-  assert.equal(await p.textContent('#total'),'3');
-  if(process.env.PREVIEW)await p.screenshot({path:process.env.PREVIEW});
-  await p.locator('#time').evaluate(el=>{el.value=4.5;el.dispatchEvent(new Event('input'))});
-  assert.equal(await p.textContent('#shared'),'2');
-  await p.click('#play');
-  await p.waitForFunction(()=>document.querySelector('#shared').textContent==='3');
-  assert.equal(await p.textContent('#total'),'3');
-  if(process.argv[2]&&process.argv[3]){
-   await p.setInputFiles('#a',process.argv[2]);await p.setInputFiles('#b',process.argv[3]);
-   await p.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('Камера А'));
-   const cv=p.locator('canvas');
-   for(let i=0;i<2;i++){
-    const r=await cv.nth(i).boundingBox();
-    for(const [x,y] of [[.01,.01],[.99,.01],[.99,.99],[.01,.99]])
-     await p.mouse.click(r.x+(i?1-x:x)*r.width,r.y+y*r.height);
-   }
-   await p.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('Распознавание'));
-   await p.click('#play');await p.waitForTimeout(1100);await p.click('#play');
-   console.log('Detector observations',await p.textContent('#visible'),await p.textContent('#shared'),await p.textContent('#total'));
-   await p.click('#restart');
-   const cameras=[0,1].map(i=>Array.from({length:100},(_,j)=>({ms:40*j,objects:[
-    {localId:i?84:5,category:'Погрузчик',box:[i?.7:.2,.2,.1,.3]},
-    {localId:i?17:8,category:'Покупатель',box:[i?.3:.6,.4,.1,.4]}]})));
-   await p.setInputFiles('#file',{name:'example.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({cameras}))});
-   await p.waitForFunction(()=>document.querySelector('#shared').textContent==='2'&&document.querySelector('#legend').textContent.includes('Погрузчик'));
-   await p.click('#play');await p.waitForTimeout(650);await p.click('#play');
-   assert.equal(await p.textContent('#total'),'2');
-   assert.equal(await p.textContent('#shared'),'2');
-   assert.match(await p.textContent('#legend'),/№01.*Погрузчик.*№02.*Покупатель/);
-   await p.setInputFiles('#file',{name:'bad.json',mimeType:'application/json',buffer:Buffer.from('{}')});
-   await p.waitForFunction(()=>document.querySelector('#status').classList.contains('error'));
+const {chromium} = require('playwright');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const {pathToFileURL} = require('node:url');
+
+async function exerciseCameras(panel, files) {
+  const sources = panel.locator('.views .source');
+  const canvases = panel.locator('.views canvas');
+  const status = panel.locator('#status');
+  const shared = panel.locator('#shared');
+  const play = panel.locator('#play');
+  await canvases.first().waitFor();
+  assert.equal(await sources.count(), 1);
+  assert.equal(await canvases.count(), 1);
+  await panel.locator('#total').filter({hasText: /^3$/}).waitFor();
+  assert.equal(await shared.textContent(), '0');
+
+  async function calibrateAll(count) {
+    await panel.locator('#calibrate').click();
+    for (let i = 0; i < count; i++) {
+      const canvas = canvases.nth(i);
+      await canvas.scrollIntoViewIfNeeded();
+      const bounds = await canvas.boundingBox();
+      for (const [x, y] of [[.01, .01], [.99, .01], [.99, .99], [.01, .99]]) {
+        await canvas.click({position: {x: x * bounds.width, y: y * bounds.height}});
+      }
+    }
   }
-  assert.deepEqual(errors,[]);console.log('PASS');
- }finally{await browser.close()}
-})().catch(err=>{console.error(err);process.exitCode=1});
+
+  async function verifyRecording(count) {
+    for (let i = 0; i < count; i++) {
+      await sources.nth(i).setInputFiles(path.resolve(files[i % files.length]));
+    }
+    const videos = panel.locator('video');
+    await Promise.all(Array.from({length: count}, (_, i) =>
+      videos.nth(i).evaluate(video => video.readyState >= 2 || new Promise((ok, fail) => {
+        const timeout = setTimeout(() => fail(Error(
+          'Video readiness ' + video.readyState + ', media error ' + (video.error?.message || 'none')
+        )), 5000);
+        const ready = () => {clearTimeout(timeout); ok()};
+        video.addEventListener('loadeddata', ready, {once: true});
+        video.addEventListener('error', () => {clearTimeout(timeout); fail(Error('Video decode failed'))}, {once: true});
+      }))
+    ));
+    await calibrateAll(count);
+    await play.click();
+    await panel.locator('#clock').filter({hasText: /0\.[2-9]|[1-9]\d*\./}).waitFor();
+    await play.click();
+    await panel.locator('#restart').click();
+
+    // Identical floor coordinates across inputs represent one reference parcel.
+    const cameras = Array.from({length: count}, (_, i) =>
+      Array.from({length: 100}, (_, j) => ({ms: 40*j, objects: [
+        {localId: 7+i, category: 'Parcel', box: [.2,.3,.1,.2]}
+      ]})));
+    const upload = (rows) => panel.locator('#file').setInputFiles({
+      name: 'annotations.json', mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify({cameras: rows}))
+    });
+    await upload(cameras);
+    await panel.locator('#legend').filter({hasText: 'Parcel'}).waitFor();
+    assert.equal(await panel.locator('#visible').textContent(), '1');
+    assert.equal(await shared.textContent(), count === 1 ? '0' : '1');
+    await upload(cameras.slice(1));
+    await status.locator('xpath=self::*[contains(@class,"error")]').waitFor();
+    console.log('Verified local video, calibration and detection import on', count, 'camera(s)');
+  }
+
+  if (files.length) await verifyRecording(1);
+  for (let count = 2; count <= 3; count++) {
+    await panel.locator('#add-camera').click();
+    assert.equal(await canvases.count(), count);
+    assert.equal(await sources.count(), count);
+  }
+  if (files.length) await verifyRecording(3);
+  else await shared.filter({hasText: /^3$/}).waitFor();
+}
+
+module.exports = {exerciseCameras};
+if (require.main === module) (async () => {
+  const browser = await chromium.launch({channel: 'chrome'});
+  try {
+    const page = await browser.newPage({viewport: {width: 1450, height: 940}});
+    const errors = [];
+    page.setDefaultTimeout(7500);
+    page.on('pageerror', error => errors.push(error.message));
+    await page.goto(pathToFileURL(path.resolve(process.env.PANEL || 'multi-camera.html')).href);
+    await exerciseCameras(page, process.argv.slice(2));
+    if (process.env.PREVIEW) await page.screenshot({path: process.env.PREVIEW});
+    assert.deepEqual(errors, []);
+    console.log('PASS');
+  } finally { await browser.close(); }
+})().catch(error => {console.error(error); process.exitCode = 1});

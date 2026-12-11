@@ -1,10 +1,12 @@
 ---
 name: aiverse-vision-frames
-description: Integrate AIVERSE Vision SDK frame adapters or parcel instance segmentation into a JavaScript, TypeScript or browser application.
+description: Configure video source entries in the AIVERSE Vision engine plugin from C++ game code or UI Lua.
 ---
 
-Use the public package `@aiverse/vision-sdk`. From a Vision checkout build it with `python3 scripts/pack_vision_api.py dist`, then install the resulting tarball in the consuming project. In an installed package read its README for signatures.
+Install the Vision checkout's `plugins/vision-sdk` directory under the game's `plugins/`, enable `"vision-sdk": {}` in the game.json plugins block, and rebuild. See the installed plugin README for tested calls and reply types.
 
-For arbitrary model detections use `objectFrame(width, height, objects)`. Preserve user-defined model fields. For corner-coordinate exports convert with `cornerDetections(rows)` first. Use `detectFrame` for a synchronous detector callback.
+Use `cameras.list` on startup. A new process already has one empty source with ID `camera-1`. Set its source with `cameras.setSource` and add further entries with `cameras.add`. Use the returned IDs. Source strings are application-owned video references and are held in memory.
 
-For built-in parcel inference decode and resize the complete image into interleaved 304 × 304 RGB or RGBA bytes. Call `segmentParcels(pixels, 3)` for RGB or pass 4 for RGBA. Count objects per frame. Use the returned owners raster to render each mask, where zero is background and positive values are one-based indexes into the current frame. Carry the resize transform into any source-video overlay. Validate against a known positive frame and a parcel-negative scene.
+From C++ use `aiverse::plugins::call` and check `Result.ok` in the asynchronous callback. From client UI Lua use `plugins.call("vision-sdk", method, args, function(ok, value) ... end)`. Pass nil when calling a method without arguments.
+
+The current native methods manage source metadata. Run parcel segmentation in the Studio review workflow when a task requires pixel inference.

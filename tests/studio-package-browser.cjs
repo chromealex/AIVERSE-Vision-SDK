@@ -3,7 +3,7 @@ const {chromium}=require('playwright');
 const {execFileSync}=require('node:child_process');
 const path=require('node:path');
 const assert=require('node:assert/strict');
-const zip=path.resolve(process.argv[2]||'packages/Vision-SDK-0.7.38.zip');
+const zip=path.resolve(process.argv[2]||'packages/Vision-SDK-0.7.39.zip');
 const html=execFileSync('python3',['-c',[
   'import sys,zipfile',
   'z=zipfile.ZipFile(sys.argv[1])',
@@ -37,8 +37,9 @@ const html=execFileSync('python3',['-c',[
   await page.setContent('<iframe style="width:940px;height:570px" sandbox="allow-scripts allow-downloads"></iframe>');
   await page.evaluate(html=>{document.querySelector('iframe').srcdoc=html},html);
   const frame=page.frameLocator('iframe'),cam=frame.frameLocator('[title=cameras]'),wh=frame.frameLocator('[title=warehouse]');
-  await cam.locator('#play').waitFor();
-  await cam.locator('#play').click();
+  await require('./multi-camera-browser.cjs').exerciseCameras(cam, process.argv.slice(3));
+  if(await cam.locator('#play').textContent()==='Пауза')await cam.locator('#play').click();
+  if(process.env.CAMERA_ONLY){assert.deepEqual(errors,[]);return}
   assert.equal(await frame.locator('nav details').evaluate(el=>el.open),false);
   await frame.locator('nav #models').click();
   const models=frame.frameLocator('[title=models]');
