@@ -319,7 +319,24 @@ def crop_selector(backbone, head):
     return select
 
 
-def size_selector(backbone, shared_head, detail_head):
+def neighbors_of_small(seeds, candidates):
+    if not seeds:
+        return []
+    kernel = np.ones((3, 3), np.uint8)
+    borders = [(mask, cv2.dilate(mask.astype(np.uint8), kernel).astype(bool) & ~mask,
+                np.count_nonzero(mask)) for mask in seeds]
+    neighbors = []
+    for mask in candidates:
+        if np.count_nonzero(mask) * 304**2 >= 64**2 * mask.size:
+            continue
+        for seed, border, area in borders:
+            if np.count_nonzero(mask & border) >= 3 and np.count_nonzero(mask & seed) <= .1 * area:
+                neighbors.append(mask)
+                break
+    return neighbors
+
+
+def size_selector(backbone, shared_head, detail_head, *, neighbors=False):
     """Use the crop encoder for proposals smaller than 32 squared on the 304 scoring raster."""
     if not shared_head.get('shared') or detail_head.get('shared'):
         raise ValueError('Expected a shared classifier and a separate crop classifier')
@@ -334,7 +351,12 @@ def size_selector(backbone, shared_head, detail_head):
             if area:
                 group = small if area * 304**2 < 32**2 * mask.size else large
                 group.append(mask)
-        accepted = {id(mask) for mask in detail(image, small) + shared(image, large)}
+        selected_small = detail(image, small)
+        accepted = {id(mask) for mask in selected_small + shared(image, large)}
+        if neighbors:
+            remaining = [mask for mask in large if id(mask) not in accepted]
+            extra = neighbors_of_small(selected_small, remaining)
+            accepted.update(id(mask) for mask in detail(image, extra))
         return [mask for mask in masks if id(mask) in accepted]
     return select
 
@@ -367,6 +389,7 @@ def main():
     sorting = sub.add_parser('sorting')
     sorting.add_argument('replay', type=Path)
     for check_mode in (check, packages, sorting):
+        check_mode.add_argument('--neighbors', action='store_true', help='Recheck touching medium masks with crop features')
         check_mode.add_argument('--small-head', type=Path, help='Use separate crop features for small mask proposals')
     args = parser.parse_args()
     torch.set_num_threads(3)
@@ -375,9 +398,11 @@ def main():
         fit(args, backbone)
         return
     head = torch.load(args.head, map_location='cpu', weights_only=True)
+    if args.neighbors and not args.small_head:
+        parser.error('--neighbors requires --small-head')
     if args.small_head:
         detail = torch.load(args.small_head, map_location='cpu', weights_only=True)
-        select = size_selector(backbone, head, detail)
+        select = size_selector(backbone, head, detail, neighbors=args.neighbors)
     else:
         select = crop_selector(backbone, head)
     if args.command in ('packages', 'sorting'):

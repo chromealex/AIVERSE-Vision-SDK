@@ -6,7 +6,7 @@ import cv2
 import numpy as np
 import torch
 
-from carton_masked_crops import crop_vectors, size_selector
+from carton_masked_crops import crop_vectors, neighbors_of_small, size_selector
 
 
 class ResolutionTests(TestCase):
@@ -48,3 +48,18 @@ class ResolutionTests(TestCase):
             self.assertEqual(list(map(id, result)), list(map(id, masks[:2])))
             self.assertEqual(list(map(id, detail.call_args.args[1])), [id(masks[1])])
             self.assertEqual(list(map(id, shared.call_args.args[1])), [id(masks[0])])
+
+    def test_selects_adjacent_region_once_and_excludes_containing_region(self):
+        def rectangle(y, x, height, width):
+            mask = np.zeros((304, 304), bool)
+            mask[y:y+height, x:x+width] = True
+            return mask
+
+        seeds = [rectangle(20, 10, 10, 10), rectangle(40, 10, 10, 10)]
+        adjacent = rectangle(18, 20, 34, 34)
+        containing = rectangle(18, 9, 40, 40)
+        separate = rectangle(55, 20, 32, 32)
+        oversized = rectangle(0, 20, 70, 70)
+        masks = [containing, adjacent, separate, oversized]
+        self.assertEqual(list(map(id, neighbors_of_small(seeds, masks))), [id(adjacent)])
+        self.assertEqual(neighbors_of_small([], masks), [])

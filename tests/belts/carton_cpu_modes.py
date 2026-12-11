@@ -47,7 +47,9 @@ def run(args):
             raise ValueError('Expected a classifier trained with shared full-frame features')
         shared = crop_selector(YOLO(args.backbone).model.cpu().eval(), candidate)
         mixed = size_selector(YOLO(args.backbone).model.cpu().eval(), candidate, head)
-        modes = [('baseline', 8, plain), ('shared', 8, shared), ('small_crops', 8, mixed)]
+        neighbors = size_selector(YOLO(args.backbone).model.cpu().eval(), candidate, head, neighbors=True)
+        modes = [('baseline', 8, plain), ('shared', 8, shared), ('small_crops', 8, mixed),
+                 ('neighbors', 8, neighbors)]
     else:
         encoder = YOLO(args.backbone).model.cpu().eval().fuse(verbose=False)
         fused = crop_selector(encoder, head)
