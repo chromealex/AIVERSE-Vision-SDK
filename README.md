@@ -1047,7 +1047,10 @@ Reproduce the browser smoke test with FFmpeg, Playwright and Chrome:
 ```sh
 ffmpeg -f lavfi -i "color=c=0x5a5a5a:s=360x202:r=20:d=5" -f lavfi -i "color=c=0x101010:s=50x24:r=20:d=5" -filter_complex "[0][1]overlay=x='40+46*t':y=74" -c:v libx264 -pix_fmt yuv420p -crf 10 one.mp4
 node tests/parcel-numbers-browser.cjs one.mp4 warehouse.html
+node tests/belts/crossing-gap-video.cjs one.mp4
 ```
+
+The gap replay runs the box detector on all 100 decoded fixture frames, then substitutes empty-belt detections around the crossing. At 20 fps, hiding 1, 4 or 8 consecutive detections preserved the number and produced one pass. With 9 hidden detections, the interval between visible observations reached 500 ms, the number expired and the crossing was missed. This is a controlled single-parcel continuity check. Accuracy on crowded production belts requires video-level reference counts.
 
 ### Fallback (0.5.6)
 
