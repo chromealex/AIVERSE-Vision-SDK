@@ -1,0 +1,199 @@
+{
+  "training": {
+    "total": 1049,
+    "lscd_photos": 113,
+    "composites": 452,
+    "median_box_pct": 22.14
+  },
+  "model_sha256": "7fd877b2fc0d5a23b89b3dcc52d1904cae1924e88ff5e21236f3f3eee1e4da4a",
+  "native_results": {
+    "baseline": {
+      "lscd": {
+        "frames": 40,
+        "matched": 1,
+        "references": 541,
+        "false_masks": 9,
+        "both_matched": 0,
+        "touching_pairs": 917
+      },
+      "moving": {
+        "frames": 8,
+        "matched": 0,
+        "references": 14,
+        "false_masks": 0,
+        "both_matched": 0,
+        "touching_pairs": 6
+      },
+      "sorting": {
+        "frames": 16,
+        "matched": 2,
+        "references": 70,
+        "false_masks": 0,
+        "both_matched": 0,
+        "touching_pairs": 50
+      },
+      "packages": {
+        "frames": 124,
+        "matched": 161,
+        "references": 1035,
+        "false_masks": 39,
+        "both_matched": 15,
+        "touching_pairs": 538
+      },
+      "controls": {
+        "frames": 81,
+        "matched": 0,
+        "references": 0,
+        "false_masks": 0,
+        "both_matched": 0,
+        "touching_pairs": 0
+      }
+    },
+    "refit": {
+      "lscd": {
+        "frames": 40,
+        "matched": 0,
+        "references": 541,
+        "false_masks": 0,
+        "both_matched": 0,
+        "touching_pairs": 917
+      },
+      "moving": {
+        "frames": 8,
+        "matched": 0,
+        "references": 14,
+        "false_masks": 0,
+        "both_matched": 0,
+        "touching_pairs": 6
+      },
+      "sorting": {
+        "frames": 16,
+        "matched": 0,
+        "references": 70,
+        "false_masks": 0,
+        "both_matched": 0,
+        "touching_pairs": 50
+      },
+      "packages": {
+        "frames": 124,
+        "matched": 34,
+        "references": 1035,
+        "false_masks": 3,
+        "both_matched": 0,
+        "touching_pairs": 538
+      },
+      "controls": {
+        "frames": 81,
+        "matched": 0,
+        "references": 0,
+        "false_masks": 0,
+        "both_matched": 0,
+        "touching_pairs": 0
+      }
+    },
+    "refit_ungated": {
+      "lscd": {
+        "frames": 40,
+        "matched": 0,
+        "references": 541,
+        "false_masks": 0,
+        "both_matched": 0,
+        "touching_pairs": 917
+      },
+      "moving": {
+        "frames": 8,
+        "matched": 0,
+        "references": 14,
+        "false_masks": 0,
+        "both_matched": 0,
+        "touching_pairs": 6
+      },
+      "sorting": {
+        "frames": 16,
+        "matched": 0,
+        "references": 70,
+        "false_masks": 0,
+        "both_matched": 0,
+        "touching_pairs": 50
+      },
+      "packages": {
+        "frames": 124,
+        "matched": 38,
+        "references": 1035,
+        "false_masks": 3,
+        "both_matched": 0,
+        "touching_pairs": 538
+      },
+      "controls": {
+        "frames": 81,
+        "matched": 0,
+        "references": 0,
+        "false_masks": 4,
+        "both_matched": 0,
+        "touching_pairs": 0
+      }
+    }
+  },
+  "box_coverage": {
+    "inventory_standard": {
+      "refs": 14,
+      "passed_frame_gate": 0,
+      "frames": 8,
+      "before_nms": 0,
+      "after_nms": 0,
+      "with_gate": 0
+    },
+    "inventory_weak": {
+      "refs": 14,
+      "passed_frame_gate": 0,
+      "frames": 8,
+      "before_nms": 1,
+      "after_nms": 1,
+      "with_gate": 0
+    },
+    "sorting_standard": {
+      "refs": 70,
+      "passed_frame_gate": 4,
+      "frames": 16,
+      "before_nms": 3,
+      "after_nms": 3,
+      "with_gate": 0
+    },
+    "sorting_weak": {
+      "refs": 70,
+      "passed_frame_gate": 4,
+      "frames": 16,
+      "before_nms": 33,
+      "after_nms": 30,
+      "with_gate": 8
+    },
+    "packages_standard": {
+      "refs": 1035,
+      "passed_frame_gate": 121,
+      "frames": 124,
+      "before_nms": 70,
+      "after_nms": 70,
+      "with_gate": 65
+    },
+    "packages_weak": {
+      "refs": 1035,
+      "passed_frame_gate": 121,
+      "frames": 124,
+      "before_nms": 402,
+      "after_nms": 379,
+      "with_gate": 366
+    }
+  },
+  "training_probe": {
+    "baseline": {
+      "training_images": 113,
+      "box_hits": 1,
+      "after_gate": 0
+    },
+    "candidate": {
+      "training_images": 113,
+      "box_hits": 12,
+      "after_gate": 0
+    }
+  }
+}

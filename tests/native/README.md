@@ -1752,3 +1752,13 @@ generate ParcelWeights.inc in a separate candidate checkout using the generated
 dense-parcel-weights.js. The candidate uses the shipped mask weights.
 [Native mask and proposal results](large-carton-refit-results.json) cover both
 the ordinary frame gate and a diagnostic run bypassing that gate.
+
+For large-carton composites add `--lscd "$LSCD_TRAIN"` to the preparation
+command. The directory must contain the LSCD training annotations and photos.
+The generator samples four annotated cutouts per qualifying photo, skips edge
+truncations, blends the resized mask into a training background and records the
+visible bounding box. The fixed seed and input order determine all placements.
+[Composite refit results](lscd-composite-refit-results.json) compare the same
+native build and scoring options. The training probe scores one composite per
+source photo before and after the frame gate. Its boxes measure fit on seen
+examples. The real-video and validation-photo rows use separate source images.
