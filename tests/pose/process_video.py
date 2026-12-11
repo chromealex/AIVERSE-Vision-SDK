@@ -58,7 +58,7 @@ def process(source, runtime, output, *, mirror_agreement=False, cpu_threads=4, t
                     infer_seconds += start_render - start_infer
                     canvas = Image.new('RGB', (width, height), '#172235')
                     count = render(canvas, joints, steady=True, layout=layout)
-                    rows.append(dict(key=video.stem, i=len(rows), after=count))
+                    rows.append(dict(key=video.stem, i=len(rows), after=count, skeleton_only=True))
                     start_write = perf_counter()
                     render_seconds += start_write - start_render
                     writer.stdin.write(canvas.tobytes())
