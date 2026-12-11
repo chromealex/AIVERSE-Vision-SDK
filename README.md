@@ -358,6 +358,17 @@ python3 tests/belts/parcel_instance_video.py input.mp4 best.pt input.mp4.parcels
 
 The Python exports run locally on CPU by default and accept --device for another supported device. Use the same decoded images and scoring command for the Studio comparison. The panel loads results from the file and does not install Python dependencies.
 
+On the five-epoch pilot, with a confidence threshold of 0.25 and one-to-one mask IoU of at least 0.5, the offline weights produced the following results. The SDK comparison uses its three-scale detector on the same decoded inputs.
+
+| Sample | Reference instances | Studio matches / unmatched predictions | Pilot matches / unmatched predictions |
+| --- | ---: | ---: | ---: |
+| Package-Seg test, 292 images | 2,389 | 406 / 78 | 960 / 1,653 |
+| Parcel2D real test, 294 images | 408 | 272 / 16 | 251 / 98 |
+| Two other sorting recordings, 6 frames | 22 | 12 / 0 | 10 / 51 |
+| Four control recordings, 174 frames | 0 | 0 / 0 | 0 / 617 |
+
+The pilot detected more test parcels on Package-Seg and produced spurious masks on 146 control frames. Its weights remain experimental. The training-time validator on MPS reported NMS timeouts. These comparison counts were recomputed separately on CPU with the saved checkpoint.
+
 ### Offline full-frame parcel mask experiment
 
 The experiment learns parcel interiors from polygons in the Package-Seg training split. It predicts one mask for each connected foreground region. Run it on the decoded 304 px test images prepared by `package-seg.py` and `mask-data.py`. The output stays separate from Studio's models. The audit uses the same rasterization, one-to-one assignment, and mask IoU threshold as the SDK benchmark.
