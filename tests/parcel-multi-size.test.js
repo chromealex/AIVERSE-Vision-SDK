@@ -9,6 +9,7 @@ const shifted=x=>({...box,x});
 function scan({first=[box],base=[],medium=[box],low=[box],original=[box],core=100,rank=2}={}){
   const detect=new Function('views','base','core','rank',src+`
     denseParcelModel=[];
+    parcelSurfaceRegions=()=>[];
     denseParcelCandidates=()=>views.first;
     selectDenseParcels=()=>base.slice();
     clusterView=(_,c,size)=>views[size];

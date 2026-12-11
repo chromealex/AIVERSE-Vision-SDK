@@ -90,6 +90,87 @@ function originalParcelBoxes(data,w,h,c=4){
   });
 }
 
+function parcelSurfaceRegions(data,c){
+  // Estimate the dominant surface on each scanline, using one median per colour channel.
+  const grid=76,n=grid*grid,values=new Float32Array(n*3),med=new Float32Array(grid*3);
+  for(let y=0;y<grid;y++){
+    for(let x=0;x<grid;x++){
+      const p=((y*4+1)*304+4*x+1)*c;
+      for(let z=0;z<3;z++)values[3*(y*grid+x)+z]=(data[p+z]+data[p+c+z]+data[p+304*c+z]+data[p+305*c+z])*.25;
+    }
+    for(let z=0;z<3;z++){
+      const a=[];for(let x=0;x<grid;x++)a.push(values[3*(y*grid+x)+z]);
+      med[3*y+z]=a.sort((a,b)=>a-b)[38];
+    }
+  }
+  const delta=new Float32Array(n);
+  let uniform=0,clipped=0;
+  for(let y=0;y<grid;y++)for(let x=0;x<grid;x++){
+    const i=y*grid+x;
+    for(let z=0;z<3;z++)delta[i]=Math.max(delta[i],Math.abs(values[i*3+z]-med[3*y+z]));
+    if(delta[i]<24)uniform++;
+    if(values[i*3+1]<12||values[i*3+1]>243)clipped++;
+  }
+  // The surface must dominate the frame. Exclude heavily clipped images.
+  if(uniform<n/2||clipped>=n*.1)return [];
+  const rows=[];
+  for(const t of [28,44,64]){
+    const m=new Uint8Array(n);
+    for(let k=grid+1;k<n-grid-1;k++){
+      if(k%grid===0||k%grid===grid-1)continue;
+      let s=0;
+      for(const d of [-77,-76,-75,-1,0,1,75,76,77])if(delta[k+d]>t)s++;
+      m[k]=s>=5?1:0;
+    }
+    for(let i=0;i<n;i++){
+      if(!m[i])continue;
+      const queue=[i];m[i]=0;
+      let l=grid,r=0,top=grid,bottom=0;
+      for(let j=0;j<queue.length;j++){
+        const k=queue[j],x=k%grid,y=Math.floor(k/grid);
+        l=Math.min(l,x);r=Math.max(r,x);top=Math.min(top,y);bottom=Math.max(bottom,y);
+        for(const v of [k-1,k+1,k-grid,k+grid])if(m[v]){m[v]=0;queue.push(v)}
+      }
+      const w=r-l+1,h=bottom-top+1,fill=queue.length/(w*h);
+      if(Math.min(w,h)<4||Math.min(l,top,75-r,75-bottom)<2||fill<.4)continue;
+      rows.push({x:l*4,y:top*4,w:w*4,h:h*4,t,fill});
+    }
+  }
+  // Keep a connected region only if its outline survives a contrast change.
+  return rows.filter(b=>b.t===44&&b.fill>=.55&&
+    rows.some(a=>a.t!==b.t&&parcelOverlap(a,b)>.7));
+}
+
+function addSurfaceParcels(boxes,regions,medium,low){
+  const views=medium.concat(low);
+  const separate=b=>boxes.every(a=>parcelOverlap(a,b)<=.25);
+  for(const region of regions){
+    if(!separate(region))continue;
+    let best;
+    for(const a of views){
+      if(a.score>=-1.2&&(!best||a.score>best.score)&&parcelOverlap(a,region)>=.4)best=a;
+    }
+    if(!best)continue;
+    // A printed label can be much smaller than its carton. Conversely, a
+    // connected region spanning two neighbouring cartons can be too large.
+    const ratio=region.w*region.h/(best.w*best.h);
+    if(ratio<.5||ratio>2)continue;
+    if(Math.abs(best.x+best.w/2-region.x-region.w/2)>region.w/3||
+       Math.abs(best.y+best.h/2-region.y-region.h/2)>region.h/3)continue;
+    if(ratio>1.5&&views.some(a=>a.score>=-.8&&parcelOverlap(a,best)<.25&&parcelOverlap(a,region)>.15))continue;
+    // Use the outer extent to keep low-contrast sides. Retain a quarter
+    // of the component estimate to limit expansion into shadows.
+    const left=Math.min(region.x,best.x),top=Math.min(region.y,best.y);
+    const right=Math.max(region.x+region.w,best.x+best.w);
+    const bottom=Math.max(region.y+region.h,best.y+best.h);
+    const box={x:Math.round((3*left+region.x)/4),y:Math.round((3*top+region.y)/4),
+      w:Math.round((3*(right-left)+region.w)/4),h:Math.round((3*(bottom-top)+region.h)/4),
+      score:best.score};
+    if(separate(box))boxes.push(box);
+  }
+  return boxes;
+}
+
 // Optional second look for cartons that cover a large part of the frame.
 // The standard detector keeps priority and the two smaller views must agree.
 function multiSizeParcelBoxes(data,w,h,c=4){
@@ -101,7 +182,8 @@ function multiSizeParcelBoxes(data,w,h,c=4){
   const separate=b=>!boxes.some(a=>parcelOverlap(a,b)>.25);
   const cutoff=first.length?-.8:0;
   const proposals=denseParcelSelect(medium,cutoff).filter(b=>eligible(b)&&separate(b));
-  if(!proposals.length)return boxes;
+  const regions=parcelSurfaceRegions(data,c);
+  if(!proposals.length&&!regions.length)return boxes;
   const low=clusterView(data,c,112,false,denseParcelModel,2.5);
   const peers=denseParcelSelect(low,cutoff).filter(separate);
   let full;
@@ -125,5 +207,5 @@ function multiSizeParcelBoxes(data,w,h,c=4){
     if(!full.some(a=>a.score>=cutoff&&parcelOverlap(a,b)>=.7&&parcelOverlap(a,peer)>=.7))continue;
     boxes.push(b);
   }
-  return boxes;
+  return addSurfaceParcels(boxes,regions,medium,low);
 }
