@@ -18,10 +18,8 @@ const raw = execFileSync('ffmpeg', ['-v', 'error', '-i', clip, '-t', '10', '-map
   {maxBuffer: stride * 251});
 assert.equal(raw.length, stride * 250);
 
-// Visible carton centres moving right to left through the vertical image midpoint.
-// Windows recorded from source frames before inspecting detector output.
-const references = [[.35, 1.10], [1.65, 2.25], [2.85, 3.55], [4.65, 5.45],
-  [5.95, 6.60], [7.20, 7.90], [8.50, 9.20]];
+// Time windows traced on source frames before inspecting detector output.
+const references = require('./slam-crossing-reference.json');
 // Approximate visible carton bounds on the 360 x 202 detector input, traced
 // from source pixels. Evaluate fixed frames even if event timestamps change.
 const cartonBounds = new Map([[18, [144, 158, 54, 24]], [86, [145, 156, 54, 26]]]);

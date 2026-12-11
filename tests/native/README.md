@@ -540,3 +540,28 @@ previous file byte-for-byte. A separate replay of all 292 Package-Seg test
 frames compared the ordered boxes and every owner run for the native baseline
 and crop witnesses against the single-worker reference. All matched,
 including the 118 supplementary crop masks before model verification.
+
+### Counting actual conveyor crossings in Studio reviews
+
+Export the original 16.157-second SLAM conveyor video with export_parcel_video.py.
+Run `node tests/native/slam_review_count.cjs clip.webm.parcels.json` on each
+sidecar. This uses the Studio reader, parcel numbering and vertical midpoint line.
+The original clip hash is required. Only the first ten seconds have reference
+windows. Each window can receive one event, and each event can match once.
+The test repeats playback with a callback every fifth frame and checks that
+catch-up visits every frame and produces the same event times.
+
+On the first 299 presentation frames the default native export counted one event
+at 7.978 seconds, 78 ms after the sixth reference window ended. It matched
+zero of seven windows. Four windows had no boxes anywhere in any frame.
+Of the 145 frames inside all seven windows, only one had a box covering the
+line. The optional printed-carton export was byte-identical over all 482 frames.
+The Studio live belt detector, audited separately at 25 fps using
+`node tests/belts/slam-crossings.cjs clip.webm`, counted seven events.
+Six matched their reference windows and the seventh occurred at 8.04 seconds,
+140 ms after the sixth window ended. These timings do not establish whether
+an out-of-window event corresponds to a late detection or another object.
+
+The experimental two-model export processed the full 482 frames in 63.27 s
+(7.62 frames/s), adding one mask across the video. Its ten-second crossing
+events and per-window coverage matched the default native export exactly.
