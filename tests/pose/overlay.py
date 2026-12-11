@@ -30,7 +30,7 @@ def layer_bounds(points, layout, w, h):
          min(w,ceil(max(xs))+10),min(h,ceil(max(ys))+10))
 
 
-def render(im,points,*,steady=False,layout=None,captions=None):
+def render(im,points,*,steady=False,layout=None,captions=None,joint_label='Суставы'):
  candidates=[(None,p,[(p[i],p[j]) for i,j in links if i in p and j in p]) for p in points]
  poses=candidates if steady else sorted(candidates,key=lambda q:center(q)[0])
  w,h=im.size
@@ -45,7 +45,7 @@ def render(im,points,*,steady=False,layout=None,captions=None):
  groups=disjoint_layers(points,layout,w,h) if steady and len(poses)>1 else []
  if not groups:
   groups=[(layer_bounds(points,layout,w,h),range(len(poses)))]
- layers=[draw_layer(im,poses,steady,layout,bounds,indices) for bounds,indices in groups]
+ layers=[draw_layer(im,poses,steady,layout,bounds,indices,joint_label) for bounds,indices in groups]
  if poses:
   # Preserve the original resampling boundary at the outer edges. Internal
   # edges need extra transparent pixels for the full Lanczos kernel.
@@ -82,7 +82,7 @@ def marker_scale(joints):
  return max(.54,min(1.,max(max(xs)-min(xs),max(ys)-min(ys))/72))
 
 
-def draw_layer(im,poses,steady,layout,bounds,indices):
+def draw_layer(im,poses,steady,layout,bounds,indices,joint_label):
  w,h=im.size
  ink='#071827'
  scale=3
@@ -133,7 +133,7 @@ def draw_layer(im,poses,steady,layout,bounds,indices):
   panel(x,y,x+width,y+37,ink,c)
   panel(x+5,y+5,x+56,y+32,c,corner=6)
   d.text(p((x+30.5,y+18)),f'№{k:02}',font=font,fill=ink,anchor='mm')
-  d.text(p((x+(56+width)/2,y+18)),(f'Суставы {count}/12' if width>=166 else f'{count}/12'),font=font,fill='white',anchor='mm')
+  d.text(p((x+(56+width)/2,y+18)),(f'{joint_label} {count}/12' if width>=166 else f'{count}/12'),font=font,fill='white',anchor='mm')
  if tags:
   box=canvas.getbbox()
   box=tuple(v+a*scale for v,a in zip(box,(ox,oy,ox,oy)))
