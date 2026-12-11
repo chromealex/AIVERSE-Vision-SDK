@@ -1054,6 +1054,11 @@ The gap replay runs the box detector on all 100 decoded fixture frames, then sub
 
 For a real conveyor event check, download the original [SLAM machine recording by Marc Auledas Noguera](https://commons.wikimedia.org/wiki/File:SLAM_machine_in_BRS2_Amazon_fulfilment_centre_in_Swindon_01.webm) and run `node tests/belts/slam-crossings.cjs original.webm`. The replay checks the source digest and analyzes the first ten seconds at 25 fps using the Studio box detector. Seven visually marked, non-overlapping time windows cover carton centres crossing the image midpoint from right to left. The scorer pairs events to windows once, by time only. Seven counter increments were observed. Six fell inside the annotated windows. The 8.04-second increment followed the end of the sixth window by 0.14 seconds. This single-camera development clip has already appeared in SDK demos.
 
+The replay also exports the raster, frame index, temporary parcel number and bounding rectangle for each counter increment. In the [seven event frames](tests/belts/slam-event-boxes.jpg), cyan outlines show the rectangles that actually triggered the count. The first and third rectangles extend from the brown carton across the neighbouring red-lit machinery. Timing agreement alone would conceal these localization errors.
+
+The [sixth crossing close-up](tests/belts/slam-sixth-crossing.jpg) shows that the original sixth reference window ended too early. The visible midpoint of the carton passed the red line between 7.92 and 8.00 seconds. The counter increment at 8.04 seconds (frame 201, parcel 14) corresponds to that carton, about 40–120 ms after the visible crossing. Keep the original time-window score for comparison. This second inspection used the detector event times and is a diagnostic review. Both images are cropped or resized annotated frames from Marc Auledas Noguera’s [SLAM machine recording](https://commons.wikimedia.org/wiki/File:SLAM_machine_in_BRS2_Amazon_fulfilment_centre_in_Swindon_01.webm), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+
 
 ### Fallback (0.5.6)
 

@@ -22,12 +22,18 @@ assert.equal(raw.length, stride * 250);
 const references = [[.35, 1.10], [1.65, 2.25], [2.85, 3.55], [4.65, 5.45],
   [5.95, 6.60], [7.20, 7.90], [8.50, 9.20]];
 const tracker = parcelNumbers(), events = [];
+const counted = new Set(), eventBoxes = [];
 for (let frame = 0; frame < 250; frame++) {
   const pixels = raw.subarray(frame * stride, (frame + 1) * stride);
   const boxes = beltParcels(pixels, width, height, 3);
-  const before = tracker.total;
-  tracker.frame(boxes, frame * 1000 / fps, true, width / 2);
-  for (let n = before; n < tracker.total; n++) events.push(frame / fps);
+  const visible = tracker.frame(boxes, frame * 1000 / fps, true, width / 2);
+  for (const {id, done, x, y, w, h} of visible) {
+    if (!done || counted.has(id)) continue;
+    counted.add(id);
+    events.push(frame / fps);
+    eventBoxes.push({frame, id, x, y, w, h});
+  }
+  assert.equal(events.length, tracker.total);
 }
 const used = new Set();
 const matches = references.map(([start, end]) => {
@@ -36,5 +42,5 @@ const matches = references.map(([start, end]) => {
   used.add(index);
   return events[index];
 });
-console.log(JSON.stringify({references, events, matches, missed: references.length - used.size,
+console.log(JSON.stringify({references, events, raster: [width, height], eventBoxes, matches, missed: references.length - used.size,
   unmatched: events.filter((_, i) => !used.has(i))}, null, 2));
