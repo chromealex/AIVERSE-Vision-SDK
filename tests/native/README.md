@@ -2039,3 +2039,20 @@ size. For a diagnostic replay only, lowering the square-input cutoff to
 This produced 160 predictions across four partially annotated frames.
 These results point to low scores on visible parcels in this recording;
 the partial reference does not measure precision across the whole frame.
+
+To reproduce the single-frame CPU throughput comparison on the same refit,
+run the following from the SDK checkout:
+
+```sh
+python tests/belts/parcel_cpu_benchmark.py "$MIX/fit/weights/last.pt" "$DEV" --frames 24 --threads 2 4 6 8
+```
+
+The test samples evenly across the 147 development photos. Each pass uses
+the same 24 images, network size 640 and confidence 0.35. Timing includes
+inference and conversion to pixel runs, excluding startup, decoding, drawing
+and digest computation. The runs produced identical parcel masks. Eight
+threads (the backend default here) delivered 17.42 FPS at the start and
+9.40 FPS at the end. The intervening eight-thread passes gave 17.21 and
+17.20 FPS. Four threads gave 17.02 and 16.12 FPS. Six gave 17.40 and
+13.93 FPS. Two gave 13.50 and 8.70 FPS. The baseline drift limits timing
+comparisons; none of these measurements reached 25 FPS.
