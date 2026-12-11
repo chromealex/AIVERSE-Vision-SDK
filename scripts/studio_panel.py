@@ -74,7 +74,8 @@ figcaption{font-size:13px;margin:6px 0;color:#d4dfeb}
 <figure><img src="__VEHICLE__" alt="Результат распознавания машин на видео с дороги"><figcaption>Транспорт · пример с внешней моделью</figcaption></figure>
 </div>
 <h2>Подключение к проекту</h2>
-<p>Для игры на AIVERSE распакуйте архив Vision-SDK-Runtime в папку <code>plugins/</code> проекта, включите <code>"vision-sdk": {}</code> в разделе <code>plugins</code> файла <code>game.json</code> и пересоберите игру. Через C++ и Lua можно получить список камер, назначить источник первой и добавить следующие. Анализ видео, просмотр поз и разметка доступны в демо Studio.</p>
+<p>В проекте AIVERSE через C++ и Lua доступны список и настройка камер, а также экспериментальная сегментация посылок. Передайте декодированный кадр, чтобы получить контуры объектов в виде масок. Демо ниже можно открыть прямо в Studio.</p>
+<details><summary>Как подключить Vision SDK</summary><p>Распакуйте Vision-SDK-Runtime в папку <code>plugins/</code> проекта, включите <code>"vision-sdk": {}</code> в разделе <code>plugins</code> файла <code>game.json</code> и пересоберите игру.</p><p>Первая камера уже создана. Назначьте ей источник через <code>cameras.setSource</code>, следующие добавляйте через <code>cameras.add</code>. Для сегментации используйте <code>aiverse::vision::segmentParcels</code> в C++ или <code>parcels.segment</code> в Lua.</p></details>
 <h2>Открыть демо</h2><div class="links"></div>
 <details><summary>Источники кадров</summary><p>Кадры уменьшены и дополнены разметкой. SLAM machine — Marc Auledas Noguera, CC BY 4.0. Motorway A40 — Kathinka Engels, Sounds of Changes, CC BY 3.0. Ссылки на оригиналы и лицензии приведены в README пакета Vision SDK.</p></details>
 </article><div id="status" role="status">Vision SDK…</div></main>
