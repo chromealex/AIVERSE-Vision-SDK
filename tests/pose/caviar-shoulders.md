@@ -94,3 +94,15 @@ The measured checkpoint SHA-256 was 29b17eaf3a3117cbea906090dbedf9159f7c6a49db58
 | Single-pass YOLO11m-pose | 60 / 0 / 15 | 15 / 0 / 0 |
 
 Among the 81 development frames with no annotated person, the default exporter produced ten skeletons, mirror agreement eleven and YOLO none. All three produced zero skeletons on the ten such frames of the additional sequence. Agreement recovers group members on both splits, but also raises the number of unpaired poses on development. YOLO at this operating point misses 99 of 114 group appearances on the additional sequence. This comparison evaluates frame-local person coverage; only the separate anatomical benchmark evaluates shoulder accuracy.
+
+## Consecutive group frames
+
+Run `python -B tests/pose/group_sequence.py CAVIAR_DIR RUNTIME` and repeat with `--mirror-agreement`. Using only the XML counts, select the first 25-frame run in each third of OneShopOneWait2front with at least two annotated people on every frame. Run the exporter backend over each entire 640×480 frame independently. Annotations supply no inference regions. A frame is complete when every annotated person matches one pose and there are no unpaired poses. Count adjacent complete pairs only within each run. This measures continuous group coverage, not joint jitter or identity.
+
+| Inclusive frame range | Annotated appearances | Default matched | Mirror matched | Default complete frames | Mirror complete frames |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 255–279 | 50 | 3 | 12 | 0 | 1 |
+| 487–511 | 51 | 35 | 47 | 11 | 21 |
+| 974–998 | 50 | 25 | 25 | 0 | 0 |
+
+Neither run produced an unpaired pose. Both adjacent frames were complete in 8/72 pairs by default and 19/72 with mirror agreement. The local serial CPU measurements were 168.02 and 170.27 ms median inference time respectively, with aggregate throughput of 5.87 and 5.90 frames/s. Timing excludes decoding, rendering, encoding and model initialization. This is one camera and three selected group intervals.

@@ -33,7 +33,7 @@ ENTRANCE_SHA = {
 }
 
 
-def references(path, name, length):
+def references(path, name, length, *, all_frames=False):
     doc = ElementTree.parse(path).getroot()
     frames = doc.findall('frame')
     if doc.get('name') != name or len(frames) != length:
@@ -42,7 +42,7 @@ def references(path, name, length):
     for i, frame in enumerate(frames):
         if int(frame.attrib['number']) != i:
             raise ValueError('Discontinuous annotation sequence')
-        if i % 25 != 12:
+        if not all_frames and i % 25 != 12:
             continue
         rows = []
         for obj in frame.findall('objectlist/object'):
