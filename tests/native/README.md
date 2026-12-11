@@ -85,6 +85,24 @@ Relaxing overlap suppression from 0.40 to 0.65 recovered one additional test mat
 
 Neither threshold change was adopted. The lower cutoff recovered additional Package-Seg instances but increased unmatched predictions on Parcel2D without recovering a parcel there. The pre-suppression alignment counts point to the scored box candidates as the first stage to improve.
 
+### Where touching pairs disappear
+
+Append `--pairs` to the proposal_losses.cjs command above. Each contacting pair is counted once per frame. First credit pairs with two one-to-one mask matches. For each remaining pair, check if **two distinct** proposal indices can cover its two reference boxes at box IoU ≥ 0.50. Sharing the same single candidate fails this test. Each pair is classified at its first failing stage. In a group of three, a parcel can belong to multiple pairs. Candidate availability is a local box diagnostic and does not guarantee two good masks.
+
+| Pair outcome | Package-Seg test | Development | Parcel2D Real | Sorting groups |
+| --- | ---: | ---: | ---: | ---: |
+| Touching pairs | 1,039 | 396 | 19 | 5 |
+| Both masks matched | 27 | 6 | 0 | 0 |
+| Neither parcel had an aligned raw candidate | 733 | 332 | 10 | 1 |
+| Only one parcel had an aligned raw candidate | 220 | 47 | 7 | 2 |
+| Both parcels shared the only aligned candidate | 6 | 0 | 0 | 0 |
+| Two distinct candidates lost during overlap suppression | 4 | 0 | 0 | 0 |
+| Frame rejected after two distinct proposals survived suppression | 3 | 0 | 0 | 2 |
+| Selection failed to retain two distinct aligned boxes | 46 | 11 | 2 | 0 |
+| Two distinct final boxes without two matched masks | 0 | 0 | 0 | 0 |
+
+On the 292 test frames, 959 of 1,012 unsuccessful pairs lacked two distinct aligned candidates before overlap suppression. On development, the corresponding figure was 379 of 390. Changing suppression or mask boundaries alone cannot supply the missing box proposals at that stage.
+
 ### Frozen-backbone training experiment
 
 Run `python3 tests/belts/fit_dense_head.py package-seg.zip candidate.js` in the PyTorch training environment to refit the final scoring and box regression layer. This uses the 1,758 named training images selected by the original trainer, a fixed seed, four passes and the same soft centre targets. In a separate checkout, replace warehouse/dense-parcel-weights.js with candidate.js, regenerate ParcelWeights.inc, then rebuild parcel_rasters. All comparison runs used the default inference thresholds and downstream mask model.

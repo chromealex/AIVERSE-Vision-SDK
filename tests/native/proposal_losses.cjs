@@ -3,7 +3,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const {raster, evaluate} = require('../belts/mask-metrics.cjs');
-const [dataset, traces, predictions] = process.argv.slice(2);
+const {touchingPairs} = require('./touching_pairs.cjs');
+const [dataset, traces, predictions, mode] = process.argv.slice(2);
+assert.ok(mode === undefined || mode === '--pairs');
 const rows = file => fs.readFileSync(file, 'utf8').trimEnd().split('\n').map(line => JSON.parse(line));
 const polygons = JSON.parse(fs.readFileSync(path.join(dataset, 'polygons.json')));
 const traced = rows(traces), outputs = rows(predictions);
@@ -26,6 +28,39 @@ function aligned([x,y,w,h], [a,b,c,d]) {
 }
 const totals = {frames:polygons.length, labels:0, emptyReferenceRaster:0, maskMatched:0, noAlignedDenseCandidate:0, lostAlignmentDuringSuppression:0,
     frameRejectedWithProposal:0, noAlignedRetainedBox:0, retainedBoxWithoutMaskMatch:0};
+const pairTotals = {
+    total: 0, bothMaskMatched: 0, neitherHasCandidate: 0, onlyOneHasCandidate: 0,
+    shareOnlyCandidate: 0, lostDuringSuppression: 0, frameRejected: 0,
+    lostDuringSelection: 0, retainedBoxesWithoutTwoMaskMatches: 0
+};
+function alignedIndices(reference, boxes) {
+    return reference.map(pixels => {
+        if (!pixels.length) return [];
+        const target = bounds(pixels);
+        return boxes.flatMap((box, index) => aligned(target, box) ? [index] : []);
+    });
+}
+function distinct(a, b) {
+    return a.length > 0 && b.length > 0 && (a.length > 1 || b.length > 1 || a[0] !== b[0]);
+}
+function auditPairs(reference, found, trace, frame) {
+    const pairs = touchingPairs(reference);
+    if (!pairs.length) return;
+    const raw = alignedIndices(reference, trace.beforeSuppression);
+    const kept = alignedIndices(reference, trace.proposals);
+    const final = alignedIndices(reference, frame.objects);
+    for (const [i, j] of pairs) {
+        pairTotals.total++;
+        if (found[i] && found[j]) pairTotals.bothMaskMatched++;
+        else if (!raw[i].length && !raw[j].length) pairTotals.neitherHasCandidate++;
+        else if (!raw[i].length || !raw[j].length) pairTotals.onlyOneHasCandidate++;
+        else if (!distinct(raw[i], raw[j])) pairTotals.shareOnlyCandidate++;
+        else if (!distinct(kept[i], kept[j])) pairTotals.lostDuringSuppression++;
+        else if (!trace.acceptedFrame) pairTotals.frameRejected++;
+        else if (!distinct(final[i], final[j])) pairTotals.lostDuringSelection++;
+        else pairTotals.retainedBoxesWithoutTwoMaskMatches++;
+    }
+}
 for (const [i, frame] of outputs.entries()) {
     const trace = traced[i];
     const references=polygons[i].map(raster), found=references.map(()=>false);
@@ -39,6 +74,7 @@ for (const [i, frame] of outputs.entries()) {
     assert.ok(trace.acceptedFrame || frame.objects.length===0);
     for(const box of frame.objects) assert.ok(trace.proposals.some(p=>p.every((v,k)=>v===box[k])));
     evaluate(references,masks,found);
+    if (mode) auditPairs(references, found, trace, frame);
     for (const [j, ref] of references.entries()) {
         totals.labels++;
         if (found[j]) { totals.maskMatched++; continue; }
@@ -51,4 +87,5 @@ for (const [i, frame] of outputs.entries()) {
         else totals.retainedBoxWithoutMaskMatch++;
     }
 }
+if (mode) totals.touchingPairs = pairTotals;
 console.log(JSON.stringify(totals,null,2));
