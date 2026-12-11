@@ -380,6 +380,15 @@ These controls include conveyor footage with moving non-parcel objects. Of the 3
 Requiring both the original and the dense-mosaic checkpoints to agree (each two-view score ≥ 0.85, cross-checkpoint mask IoU ≥ 0.65) reduced false supplemental masks from 39 to 19 across the 174 controls. On Package-Seg all 22 supplemental predictions matched labels, reaching 428/2,389 total. Validation gained three matches. Sorting and Parcel2D gained none. The zero-false-mask release criterion remains unmet.
 
 
+An optional offline audit uses a second segmentation model to screen supplemental detections for visually similar objects. Class names come from that model. For the baggage experiment the following command used the stock YOLO11n segmentation weights (SHA-256 `55ed65c56c91713d23e8402371c6c49a6fd84f257f7dce452e8d70e41dcbe152`). It discards supplemental proposals below 0.85 and those with mask IoU ≥ 0.50 against a suitcase prediction at confidence ≥ 0.25.
+
+```sh
+python3 tests/belts/filter_confounders.py yolo11n-seg.pt "$P" dense-mirror-proposals.jsonl filtered.jsonl --labels suitcase --min-proposal-score .85
+node tests/belts/mirror-score.cjs "$P" studio-baseline.json filtered.jsonl .85
+```
+
+On the dense-mosaic checkpoint the audit reduced false masks from 39 to eight across 174 parcel-negative samples. Five remained at Heathrow and three at Krispy Kreme. Every final mask was pixel-identical before and after the filter on 147 Package-Seg validation, 292 Package-Seg test, 294 Parcel2D test and six sorting images. Package-Seg test recall remained 457/2,389. Heathrow informed the choice of the suitcase label. Specificity on unfamiliar baggage footage and end-to-end video throughput require separate checks.
+
 For a separate contour experiment, export raw masks at 0.25 as above, then run the following commands with the official [FastSAM-s checkpoint](https://github.com/ultralytics/assets/releases/download/v8.3.0/FastSAM-s.pt). The script checks the checkpoint digest. It uses only image pixels and model predictions. Use the same input directory and scorer before and after refinement.
 
 ```sh
