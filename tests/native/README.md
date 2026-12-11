@@ -24,3 +24,5 @@ node tests/belts/sorting-video.cjs sorting.mp4 sorting-review.mp4 30
 ```
 
 For the checked-in model, the 292 Package-Seg test frames produce 423 masks, of which 338 match at IoU ≥ 0.50. The SHA-256 of the LF-terminated `parcel_rasters` JSONL is `49acdb897e929efd4d2dddd2220c5da3f471f0a648c9f084547ce4b35919873d`. Use the same prepared RGB file when comparing compilers. A divergence on the 24 × 24 crop boundary can change the mask without changing its box.
+
+The integration test pauses its worker before the real inference call to exercise overload deterministically. It checks that 15 concurrent requests fail with the busy error, camera metadata remains accessible during that frame, the accepted frame returns once via the game-thread pump, and a subsequent frame is accepted. It also unregisters the plugin with a frame in flight. A separate process-exit check verifies worker teardown without requiring another pump. These tests use no timing threshold to simulate a target frame rate.

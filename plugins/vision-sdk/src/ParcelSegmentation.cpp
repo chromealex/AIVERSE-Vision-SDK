@@ -39,6 +39,16 @@ std::vector<Layer> unpack(const PackedLayer (&packed)[N], int inputs, bool dilat
     return result;
 }
 
+const std::vector<Layer>& denseModel() {
+    static const auto layers = unpack(denseLayers, 3, false);
+    return layers;
+}
+
+const std::vector<Layer>& maskModel() {
+    static const auto layers = unpack(maskLayers, 5, true);
+    return layers;
+}
+
 std::vector<float> convolve(std::vector<float> input, int size, const std::vector<Layer>& layers) {
     for (const auto& layer : layers) {
         const int outSize = size / layer.stride, plane = outSize * outSize;
@@ -142,8 +152,7 @@ std::vector<ParcelBox> detect(const uint8_t* data, int channels) {
             input[(z*size+y)*size+x] = ((1-ty)*upper + ty*lower - 128)/96;
         }
     }
-    static const auto model = unpack(denseLayers, 3, false);
-    const auto logits = convolve(std::move(input), size, model);
+    const auto logits = convolve(std::move(input), size, denseModel());
     std::vector<ParcelBox> candidates, selected;
     constexpr double unit = double(side)/grid;
     for (int i = 0; i < plane; ++i) {
@@ -193,11 +202,17 @@ MaskCrop maskCrop(const uint8_t* data, int channels, const ParcelBox& b) {
         const double mean = sum/plane, stddev = std::sqrt(std::max(576.,sq/plane-mean*mean));
         for (int i = 0; i < plane; ++i) channel[i] = (channel[i]-mean)/stddev;
     }
-    static const auto model = unpack(maskLayers,5,true);
-    crop.logits = convolve(std::move(input),size,model);
+    crop.logits = convolve(std::move(input),size,maskModel());
     return crop;
 }
 } // namespace
+
+// Initialize the model caches before the process-owned worker. Static teardown then
+// joins the worker before destroying either cache, including on an in-flight exit.
+void prepareParcelWorkerModels() {
+    (void)denseModel();
+    (void)maskModel();
+}
 
 ParcelFrame segmentParcels(const uint8_t* pixels, size_t byteCount, int channels) {
     if (!pixels || (channels != 3 && channels != 4) || byteCount != size_t(channels)*area)

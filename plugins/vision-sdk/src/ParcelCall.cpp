@@ -2,8 +2,18 @@
 #include "ParcelSegmentation.h"
 #include "engine/platform/PluginJson.h"
 #include <array>
+#include <condition_variable>
+#include <mutex>
+#include <optional>
+#include <thread>
+#include <utility>
 
 namespace aiverse::vision {
+void prepareParcelWorkerModels();
+#ifdef AIVERSE_VISION_WORKER_TEST
+void awaitParcelTestGate();
+#endif
+
 namespace {
 using plugins::json::Value;
 bool decode(const std::string& text, size_t byteCount, std::vector<uint8_t>& out) {
@@ -32,21 +42,18 @@ bool decode(const std::string& text, size_t byteCount, std::vector<uint8_t>& out
     }
     return out.size() == byteCount && !bits && text.compare(text.size()-padded,padded,std::string(padded,'=')) == 0;
 }
-} // namespace
 
-void parcelCall(const std::string& argsJson, plugins::Reply reply) {
+plugins::Result inferMessage(const std::string& argsJson) {
     Value args;
     if (!plugins::json::parse(argsJson,args) || !args.isObject() ||
         args["pixelsBase64"].type != Value::Type::String || args["channels"].type != Value::Type::Number ||
         (args["channels"].s != "3" && args["channels"].s != "4")) {
-        reply.fail("Expected pixelsBase64 and integer channels (3 or 4)");
-        return;
+        return {false, {}, "Expected pixelsBase64 and integer channels (3 or 4)"};
     }
     const int channels = args["channels"].s == "3" ? 3 : 4;
     std::vector<uint8_t> pixels;
     if (!decode(args["pixelsBase64"].s, parcelSide*parcelSide*channels,pixels)) {
-        reply.fail("Expected padded base64 for one 304 by 304 raster");
-        return;
+        return {false, {}, "Expected padded base64 for one 304 by 304 raster"};
     }
     const auto frame = segmentParcels(pixels.data(),pixels.size(),channels);
     auto objects = Value::array(), runs = Value::array();
@@ -68,6 +75,100 @@ void parcelCall(const std::string& argsJson, plugins::Reply reply) {
     auto result = Value::object();
     result.set("width",Value::number(parcelSide)).set("height",Value::number(parcelSide))
           .set("objects",std::move(objects)).set("maskRuns",std::move(runs));
-    reply.ok(plugins::json::dump(result));
+    return {true, plugins::json::dump(result), {}};
+}
+
+#if !defined(__EMSCRIPTEN__) || defined(__EMSCRIPTEN_PTHREADS__)
+class ParcelWorker {
+    struct Frame {
+        std::string args;
+        plugins::Reply reply;
+    };
+
+    std::mutex mutex_;
+    std::condition_variable wake_;
+    std::optional<Frame> next_;
+    bool running_ = false;
+    bool stopping_ = false;
+    std::thread thread_;
+
+    void run() {
+        for (;;) {
+            Frame frame;
+            {
+                std::unique_lock<std::mutex> lock(mutex_);
+                wake_.wait(lock, [&]{ return stopping_ || next_.has_value(); });
+                if (!next_) return;
+                frame = std::move(*next_);
+                next_.reset();
+            }
+            plugins::Result result;
+            try {
+#ifdef AIVERSE_VISION_WORKER_TEST
+                awaitParcelTestGate();
+#endif
+                result = inferMessage(frame.args);
+            } catch (const std::exception& e) {
+                result.error = e.what();
+            } catch (...) {
+                result.error = "Parcel inference failed";
+            }
+            {
+                std::lock_guard<std::mutex> lock(mutex_);
+                running_ = false;
+            }
+            // Reply only enqueues data. Lua and user callbacks run later in plugins::pump().
+            if (result.ok) frame.reply.ok(result.data);
+            else frame.reply.fail(result.error);
+        }
+    }
+
+public:
+    ParcelWorker() : thread_([this]{ run(); }) {}
+
+    ~ParcelWorker() {
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            stopping_ = true;
+        }
+        wake_.notify_one();
+        thread_.join();
+    }
+
+    bool submit(const std::string& args, plugins::Reply reply) {
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            if (running_) return false;
+            next_.emplace(Frame{args, reply});
+            running_ = true;
+        }
+        wake_.notify_one();
+        return true;
+    }
+};
+#endif
+} // namespace
+
+void parcelCall(const std::string& argsJson, plugins::Reply reply) {
+#if defined(__EMSCRIPTEN__) && !defined(__EMSCRIPTEN_PTHREADS__)
+    reply.fail("parcels.segment requires a WebAssembly build with thread support");
+#else
+    // A standard RGBA request is < 494 KiB. Bound copied request memory including
+    // JSON whitespace before starting work or retaining the caller's payload.
+    if (argsJson.size() > 1024 * 1024) {
+        reply.fail("Parcel request exceeds 1 MiB");
+        return;
+    }
+    try {
+        prepareParcelWorkerModels();
+        // Engine unregisterPlugin erases the plugin while holding the bridge lock.
+        // An accepted frame only owns its arguments and reply. Worker teardown is
+        // process-owned: it can never join a thread from that locked plugin destructor.
+        static ParcelWorker worker;
+        if (!worker.submit(argsJson, reply)) reply.fail("Parcel inference busy");
+    } catch (const std::exception& e) {
+        reply.fail(e.what());
+    }
+#endif
 }
 }
