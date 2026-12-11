@@ -235,10 +235,21 @@ def load(runtime, *, include_tiles=False, verify_moderate=False, coreml=False, b
             out.append(q)
         return out
 
-    def infer(frame, *, include_selected=False, compare_agreement=False):
-        raw = [q for q in estimate(frame) if q[0] >= .30]
+    def infer(frame, *, include_selected=False, compare_agreement=False, batch_mirror=False):
+        if batch_mirror:
+            if coreml:
+                raise ValueError('Mirror batching requires the dynamic CPU session')
+            inputs = np.empty((2, 3, 640, 640), dtype=np.float32)
+            prepare(frame, out=inputs[:1])
+            prepare(frame, mirror=True, out=inputs[1:])
+            boxes, joints = sess.run(None, {'input': inputs})
+            raw, flipped = [decode(frame, mirror, b, j)
+                            for mirror, b, j in zip((False, True), boxes, joints, strict=True)]
+        else:
+            raw, flipped = estimate(frame), estimate(frame, True)
+        raw = [q for q in raw if q[0] >= .30]
+        flipped = [q for q in flipped if q[0] >= .30]
         initial = [q[1] for q in raw if q[0] >= 0.4]
-        flipped = [q for q in estimate(frame, True) if q[0] >= .30]
         selected = select(raw, flipped)
         checked = [q[1] for q in selected if supported(frame, q)]
         if compare_agreement:
