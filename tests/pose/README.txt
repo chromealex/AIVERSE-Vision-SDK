@@ -547,3 +547,12 @@ python tests/pose/pose_mirror_batch.py CAVIAR_DIR RUNTIME --threads 12 --concurr
 Эксперимент с сокращением ONNX-графа функцией compact() на том же CPU дал
 7,10 кадра/с и те же файлы. Автоматический выбор параллельного режима для
 экспорта этими замерами не обоснован.
+
+Automatic proposal duplicate audit (offline only)
+Run python tests/pose/dock_proposals.py ASSET_ROOT yolo11s.pt yolo11m-pose.pt
+with the two original Docks 1080p recordings and Runtime/empty.mp4. The four
+wide-review stills have 16 annotated appearances. Before and after filtering,
+6 matched. Duplicate outputs fell from 2 to 0, with 1 uncertain output in
+both runs. Neither mode produced a skeleton on the 18 empty frames. Matching
+uses figure location; these counts do not measure joint accuracy. The audit
+uses the CPU and does not change the default exporter.
