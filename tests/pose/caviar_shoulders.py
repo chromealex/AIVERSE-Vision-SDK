@@ -1,6 +1,6 @@
 """Score anatomical left and right shoulders against the published CAVIAR annotations."""
 import argparse
-from collections import defaultdict
+from collections import Counter, defaultdict
 import hashlib
 import json
 from math import dist
@@ -14,6 +14,13 @@ from PIL import Image
 
 from backend import load
 from mall_review import assign, CLIPS, ENTRANCE, SHA, ENTRANCE_SHA
+
+
+ADDITIONAL_CLIP = ('OneShopOneWait2front', 'fosow2gt', 1462)
+ADDITIONAL_SHA = {
+    'OneShopOneWait2front.mpg': 'f3857f8d0b39b7677de26def9d7ef4669a3bd99836b3805b6d872907942cbe75',
+    'fosow2gt.xml': '3fe770546f34d1f0aa836eb77951e3e1877fb5eab23d12c2be5e8873dbb32173',
+}
 
 
 def summarize(observations):
@@ -44,6 +51,7 @@ def evaluate(folder, metadata, infer, estimate):
                '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-']
     observed = {'left': [], 'right': []}
     groups = defaultdict(list)
+    coverage = defaultdict(lambda: defaultdict(Counter))
     people = matched = predictions = 0
     with subprocess.Popen(command, stdout=subprocess.PIPE) as stream:
         try:
@@ -54,7 +62,7 @@ def evaluate(folder, metadata, infer, estimate):
                 if len(raw) != 640*480*3:
                     raise ValueError('Incomplete frame')
                 image = Image.frombytes('RGB', (640, 480), raw)
-                results = infer(image)[-1]
+                initial, selected, results, recovered = infer(image, compare_agreement=True)
                 # Diagnose the orientation used by the exporter without changing it.
                 original = [row[1] for row in estimate(image)]
                 reflected = [row[1] for row in estimate(image, mirror=True)]
@@ -68,14 +76,24 @@ def evaluate(folder, metadata, infer, estimate):
                     raise ValueError('Pose did not originate in either inference pass')
                 origins = [orientation(pose) for pose in results]
                 # Pixel-centre mapping from 640x480 to the native 384x288 labels.
-                poses = [{joint: tuple((v+.5)*.6-.5 for v in point) for joint, point in pose.items()}
-                         for pose in results]
+                def to_source(items):
+                    return [{joint: tuple((v+.5)*.6-.5 for v in point) for joint, point in pose.items()}
+                            for pose in items]
+                poses = to_source(results)
                 rows = []
                 for obj in frame.findall('objectlist/object'):
                     box = obj.find('box')
                     x,y,w,h = (int(box.get(attr)) for attr in ('xc','yc','w','h'))
                     rows.append({'box': [x-w/2,y-h/2,x+w/2,y+h/2], 'person': obj, 'height': h})
                 pairs = assign(rows, poses)
+                occupancy = 'multiple' if len(rows) >= 2 else 'single' if rows else 'empty'
+                for stage, items in [('initial', initial), ('selected', selected),
+                                     ('default', results), ('agreement', recovered)]:
+                    matched_count = len(pairs) if stage == 'default' else len(assign(rows, to_source(items)))
+                    coverage[occupancy][stage].update(
+                        frames=1, references=len(rows), matched=matched_count,
+                        missed=len(rows)-matched_count, unmatched=len(items)-matched_count,
+                        complete=int(matched_count == len(rows) == len(items)))
                 people += len(rows)
                 matched += len(pairs)
                 predictions += len(poses)
@@ -104,7 +122,7 @@ def evaluate(folder, metadata, infer, estimate):
             'reported_PCK10_hits': sum(a is not None and dist(a, e) <= .10*h for a,b,e,h in items),
             'swapped_PCK10_hits': sum(b is not None and dist(b, e) <= .10*h for a,b,e,h in items),
         }
-    return {'diagnostic': diagnostics, 'frames': len(samples), 'annotated_people': people, 'predicted_people': predictions,
+    return {'diagnostic': diagnostics, 'coverage': coverage, 'frames': len(samples), 'annotated_people': people, 'predicted_people': predictions,
             'matched_people': matched}, observed
 
 
@@ -118,11 +136,8 @@ def main():
     clips = [CLIPS[1], CLIPS[2], ENTRANCE[0]]
     checksums = {**SHA, **ENTRANCE_SHA}
     if args.held_out:
-        clips = [('OneShopOneWait2front', 'fosow2gt', 1462)]
-        checksums = {
-            'OneShopOneWait2front.mpg': 'f3857f8d0b39b7677de26def9d7ef4669a3bd99836b3805b6d872907942cbe75',
-            'fosow2gt.xml': '3fe770546f34d1f0aa836eb77951e3e1877fb5eab23d12c2be5e8873dbb32173',
-        }
+        clips = [ADDITIONAL_CLIP]
+        checksums = ADDITIONAL_SHA
     runtime = json.loads(Path(__file__).with_name('assets.json').read_text())
     inputs = {args.runtime/name: runtime['Runtime/'+name] for name in ('rtmo.zip','rtm.zip')}
     for name, annotation, _ in clips:

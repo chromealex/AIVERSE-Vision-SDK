@@ -74,3 +74,23 @@ python -B "$before/caviar_shoulders.py" --held-out "$OUT/caviar" "$RUNTIME" > "$
 ```
 
 On this additional sequence, 58 frames contained 120 annotated person appearances; 63 were matched, with zero unmatched predictions in both versions. Both returned 112 of 160 visible shoulders. PCK10 improved from 79/160 (49.38%) to 100/160 (62.50%) and PCK5 from 61/160 (38.13%) to 83/160 (51.88%). Median returned-point error improved from 3.08 to 2.13 pixels. The original pass remained at 62/64 PCK10, and the reflected pass improved from 17/48 to 38/48. The other 48 visible shoulders were on missed people. [Before and after, same sequence](caviar-shoulders-heldout.json).
+
+## Frames with multiple annotated people
+
+The coverage field groups frames by zero, one or multiple XML person boxes. Each person appearance is eligible once per frame. A complete frame requires one distinct matched pose per reference and no unmatched pose. Assignment uses the same full-frame matcher for every configuration. The alternative YOLO11m-pose checkpoint can be compared with the same four source recordings using:
+
+```sh
+python -B tests/pose/caviar_single_pass.py "$OUT/caviar" /path/to/yolo11m-pose.pt
+```
+
+The measured checkpoint SHA-256 was 29b17eaf3a3117cbea906090dbedf9159f7c6a49db58ec8b99ed2dfde1cf6eb2. Its single pass used a 640-pixel inference size, box confidence 0.30 and joint confidence 0.55. A pose required four visible body joints and three connected edges. Results below report matched appearances, unmatched skeletons and complete frames, in that order.
+
+| Configuration | Three development clips (217 appearances, 81 group frames) | Additional sequence (114 appearances, 42 group frames) |
+| --- | ---: | ---: |
+| Original pass, initial confidence gate | 103 / 9 / 14 | 64 / 0 / 10 |
+| Original and reflected passes, before crop verification | 117 / 19 / 12 | 69 / 0 / 13 |
+| Default exporter | 86 / 16 / 8 | 58 / 0 / 9 |
+| Experimental mirror agreement | 107 / 18 / 11 | 66 / 0 / 11 |
+| Single-pass YOLO11m-pose | 60 / 0 / 15 | 15 / 0 / 0 |
+
+Among the 81 development frames with no annotated person, the default exporter produced ten skeletons, mirror agreement eleven and YOLO none. All three produced zero skeletons on the ten such frames of the additional sequence. Agreement recovers group members on both splits, but also raises the number of unpaired poses on development. YOLO at this operating point misses 99 of 114 group appearances on the additional sequence. This comparison evaluates frame-local person coverage; only the separate anatomical benchmark evaluates shoulder accuracy.

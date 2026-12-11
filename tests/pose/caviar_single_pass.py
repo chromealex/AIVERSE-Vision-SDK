@@ -1,0 +1,58 @@
+"""Offline aggregate check of a single-pass COCO pose checkpoint on CAVIAR."""
+import argparse
+from collections import Counter, defaultdict
+import hashlib
+import json
+from pathlib import Path
+import time
+
+import numpy as np
+from ultralytics import YOLO
+
+from caviar_shoulders import ADDITIONAL_CLIP, ADDITIONAL_SHA
+from mall_review import CLIPS, ENTRANCE, ENTRANCE_SHA, SHA, assign, references, samples
+from overlay import links
+
+
+def score_clip(model, directory, clip):
+    name, annotation, length = clip
+    refs = references(directory / (annotation+'.xml'), name, length)
+    counts = defaultdict(Counter)
+    started = time.monotonic()
+    for i, image in samples(directory / (name+'.mpg'), length, refs):
+        if i not in refs:
+            continue
+        rgb = np.asarray(image)
+        result, = model.predict(rgb[:, :, ::-1].copy(), imgsz=640, conf=.30, device='cpu', verbose=False)
+        poses = []
+        for joints in result.keypoints.data.cpu().numpy():
+            pose = {j: (float(x), float(y)) for j, (x, y, confidence) in enumerate(joints)
+                    if j >= 5 and confidence >= .55 and 0 <= x < image.width and 0 <= y < image.height}
+            if len(pose) >= 4 and sum(a in pose and b in pose for a, b in links) >= 3:
+                poses.append(pose)
+        matched = len(assign(refs[i], poses))
+        group = 'multiple' if len(refs[i]) >= 2 else 'single' if refs[i] else 'empty'
+        counts[group].update(frames=1, references=len(refs[i]), matched=matched,
+                             missed=len(refs[i])-matched, unmatched=len(poses)-matched,
+                             complete=int(matched == len(refs[i]) == len(poses)))
+    assert sum(c['frames'] for c in counts.values()) == len(refs)
+    return dict(coverage=counts, elapsed_seconds=round(time.monotonic()-started, 3))
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('data', type=Path)
+    parser.add_argument('weights', type=Path)
+    args = parser.parse_args()
+    checksums = {**SHA, **ENTRANCE_SHA, **ADDITIONAL_SHA}
+    clips = [CLIPS[1], CLIPS[2], ENTRANCE[0], ADDITIONAL_CLIP]
+    for name, annotation, _ in clips:
+        for filename in (name+'.mpg', annotation+'.xml'):
+            if hashlib.sha256((args.data / filename).read_bytes()).hexdigest() != checksums[filename]:
+                raise ValueError('Unexpected input '+filename)
+    digest = hashlib.sha256(args.weights.read_bytes()).hexdigest()
+    model = YOLO(str(args.weights))
+    if model.task != 'pose':
+        raise ValueError('Expected COCO pose weights')
+    print(json.dumps({'weights_sha256':digest, 'sequences':{
+        clip[0]:score_clip(model, args.data, clip) for clip in clips}}, indent=2))
