@@ -168,12 +168,34 @@ function reconcileParcelScales(direct,mirrored,small,large,verify){
     (b.score>=1.19||verify?.(b))));
 }
 
+// Compiled from parcel-dot.wat with WABT 1.0.37. The scalar path also supports
+// restricted Studio webviews where WebAssembly compilation is disabled.
+let parcelVector;
+function parcelVectorKernel(){
+  if(parcelVector!==undefined)return parcelVector;
+  try{
+    const code=Uint8Array.from(atob('AGFzbQEAAAABBgFgAn9/AAMCAQAFAwEAAgcQAgZtZW1vcnkCAANkb3QAAArmAQHjAQIEfwV7IABBBnQhAyADIAAgAWxBA3RqIQQgBCABQQN0aiEFA0AgBP0KAwAhByAHIQggByEJIAchCkEAIQIDQCAD/QoDACEGIAcgAv0ABAAgBv3yAf3wASEHIAggAv0ABBAgBv3yAf3wASEIIAkgAv0ABCAgBv3yAf3wASEJIAogAv0ABDAgBv3yAf3wASEKIANBCGohAyACQcAAaiECIAIgAEEGdEkNAAsgBSAH/QsEACAFIAj9CwQQIAUgCf0LBCAgBSAK/QsEMCAEQQhqIQQgBUHAAGohBSABQQFrIgENAAsL'),c=>c.charCodeAt(0));
+    const {memory,dot}=new WebAssembly.Instance(new WebAssembly.Module(code)).exports;
+    parcelVector={buffer:new Float64Array(memory.buffer),dot};
+  }catch{
+    parcelVector=null;
+  }
+  return parcelVector;
+}
+
 function parcelConvolve(x,size,channels,layers){
   for(const {stride,k,n,weights,bias,dilation=1} of layers){
     const side=size/stride,plane=side*side,out=new Float32Array(plane*n);
     // Adjacent positions share the same kernel. Preserve the
     // order of accumulation at each output, including padding and dilation.
-    const width=channels*k*k,patch=new Float32Array(8*width);
+    const width=channels*k*k,vector=parcelVectorKernel();
+    const result=width*(8+n)+n;
+    const fast=vector&&n>0&&width>0&&result+8*n<=vector.buffer.length;
+    const patch=fast?vector.buffer:new Float32Array(8*width);
+    if(fast){
+      patch.set(weights,8*width);
+      patch.set(bias,result-n);
+    }
     const offsets=parcelKernelOffsets(size,stride,k,dilation);
     const step=k*k*8;
     for(let j=0;j<plane;j+=8){
@@ -185,6 +207,15 @@ function parcelConvolve(x,size,channels,layers){
           const index=offsets[l];
           patch[p++]=index<0?0:x[base+index];
         }
+      }
+      if(fast){
+        vector.dot(width,n);
+        const count=Math.min(8,plane-j);
+        for(let i=0;i<n;i++)for(let lane=0;lane<count;lane++){
+          const v=patch[result+8*i+lane];
+          out[i*plane+j+lane]=k===1?v:Math.max(0,v);
+        }
+        continue;
       }
       let offset=0;
       for(let i=0;i<n;i++){
@@ -210,6 +241,11 @@ function parcelConvolve(x,size,channels,layers){
         if(j+6<plane)out[idx+6]=k===1?s6:Math.max(0,s6);
         if(j+7<plane)out[idx+7]=k===1?s7:Math.max(0,s7);
       }
+    }
+    // Retain the workspace, never the last image patch or output activations.
+    if(fast){
+      patch.fill(0,0,8*width);
+      patch.fill(0,result,result+8*n);
     }
     x=out;size=side;channels=n;
   }

@@ -68,3 +68,23 @@ test('Spatial tables isolate stride and dilation and retain no frame data',()=>{
   }
   assert.equal(cache.size,24);
 });
+
+test('Vector and restricted runtimes agree and clear frame scratch space',()=>{
+  let attempts=0;
+  const blocked={Module:class {constructor(){attempts++;throw new Error('restricted')}}};
+  const load=wasm=>new Function('WebAssembly',src+';return {run:parcelConvolve,kernel:parcelVectorKernel}')(wasm);
+  const fast=load(WebAssembly),slow=load(blocked);
+  assert.ok(fast.kernel());
+  const values=n=>Float32Array.from({length:n},(_,i)=>Math.sin(i*.735+1));
+  for(const [channels,n,k] of [[3,8,3],[8,5,1],[32,32,3],[64,48,3]]){
+    const x=values(19*19*channels),width=channels*k*k;
+    const layers=[{stride:1,k,n,weights:values(width*n),bias:values(n)}];
+    assert.deepEqual(fast.run(x,19,channels,layers),slow.run(x,19,channels,layers));
+    const {buffer}=fast.kernel(),start=(8+n)*width+n;
+    if(start+8*n<=buffer.length){
+      assert.ok(buffer.subarray(0,width*8).every(v=>v===0));
+      assert.ok(buffer.subarray(start,start+8*n).every(v=>v===0));
+    }
+  }
+  assert.equal(attempts,1);
+});

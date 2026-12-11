@@ -3,7 +3,7 @@ const {chromium}=require('playwright');
 const {execFileSync}=require('node:child_process');
 const path=require('node:path');
 const assert=require('node:assert/strict');
-const zip=path.resolve(process.argv[2]||'packages/Vision-SDK-0.7.30.zip');
+const zip=path.resolve(process.argv[2]||'packages/Vision-SDK-0.7.31.zip');
 const html=execFileSync('python3',['-c',[
   'import sys,zipfile',
   'z=zipfile.ZipFile(sys.argv[1])',
@@ -16,6 +16,20 @@ const html=execFileSync('python3',['-c',[
  try{
   const page=await browser.newPage({viewport:{width:1250,height:820}});
   const errors=[];
+  const backend=process.env.PARCEL_BACKEND;
+  if(backend)await page.addInitScript(mode=>{
+    window.parcelRuntime=[];
+    WebAssembly.Instance=new Proxy(WebAssembly.Instance,{
+      construct(target,args){
+        const instance=Reflect.construct(target,args);
+        if(instance.exports.dot)window.parcelRuntime.push('simd');
+        return instance;
+      }
+    });
+    if(mode==='blocked')WebAssembly.Module=class {
+      constructor(){window.parcelRuntime.push('blocked');throw new Error('restricted')}
+    };
+  },backend);
   page.setDefaultTimeout(180000);
   page.on('pageerror',err=>errors.push(err.message));
   await page.route('http://localhost/',route=>route.fulfill({contentType:'text/html',body:'<!doctype html>'}));
@@ -79,6 +93,11 @@ const html=execFileSync('python3',['-c',[
     assert.equal(await wh.locator('#beltActual').inputValue(),'4');
     await wh.locator('#beltCluster').check();
     assert.equal(await multi.isChecked(),false);
+    if(backend){
+      const seen=await wh.locator('#beltEstimate').evaluate(()=>window.parcelRuntime);
+      assert.ok(seen.includes(backend),JSON.stringify(seen));
+      console.log('parcel runtime verified',backend);
+    }
     console.log('multi-size detector and separate reviews verified');
     assert.equal(await quality.isVisible(),false);
     assert.equal(await wh.locator('#beltSingle').isChecked(),false);
