@@ -127,3 +127,27 @@ At 480 the model returned false parcels on 113 of 174 negative frames, compared 
 | Heathrow.ogv | 57 | 56 | 186 |
 | Krispy_Kreme.ogv | 93 | 49 | 149 |
 | Ramgoolam.webm | 16 | 8 | 15 |
+
+### Continuing training on dense Package-Seg scenes
+
+Starting from the 3-epoch LSCD transfer checkpoint, train for three more epochs with 96 Package-Seg images, 32 previously used stack images and the same 30 reviewed background crops. Select Package-Seg training images by descending instance count, breaking ties by the SHA-256 digest of the filename. Keep one augmentation per original and exclude the previous transfer mix plus validation and test original names. The 96 additions contain 723 labelled parcels (6–24 per image). Their JPEG digests were distinct from all 267 validation and 292 test JPEGs in the package archive. This is a new selection relative to the preceding transfer mix. Earlier weights were already trained on Package-Seg.
+
+```sh
+python3 tests/belts/dense-transfer-sample.py PACKAGE_YOLO PREVIOUS/training.txt PACKAGE_TEST/names.json NEW_RUN
+yolo segment train data=NEW_RUN/data.yaml model=PREVIOUS/training/weights/last.pt imgsz=480 epochs=3 batch=8 workers=0 device=cpu amp=False optimizer=AdamW lr0=0.0004 warmup_epochs=0 seed=42 plots=False mosaic=0 val=False project=NEW_RUN name=training
+```
+
+Evaluate the final checkpoint at 480, confidence 0.25, single pass, using the same fixed input and one-to-one mask matching as its parent.
+
+| Sample | Parent matched / false | Continued matched / false | Parent complete pairs | Continued complete pairs |
+| --- | ---: | ---: | ---: | ---: |
+| Package-Seg | 651 / 811 | 1068 / 802 | 68 / 1039 | 192 / 1039 |
+| Parcel2D Real | 310 / 78 | 346 / 278 | 8 / 19 | 18 / 19 |
+| Sorting | 8 / 22 | 15 / 22 | 0 / 5 | 0 / 5 |
+| Negative controls | 0 / 350 | 0 / 562 | N/A | N/A |
+| First LSCD sample | 283 / 72 | 357 / 152 | 253 / 682 | 353 / 682 |
+| Second LSCD sample | 274 / 110 | 286 / 145 | 294 / 514 | 299 / 514 |
+
+Final local checkpoint SHA-256: `63c3dce9ec2aed914bf2ecea292e49d80649623f04f99d56a63511b533caa00d`.
+
+The continued model recovered 417 more matched Package-Seg parcels and 124 more complete touching pairs there. On Parcel2D Real its unmatched masks increased by 200. On the negative recordings the number of frames with false detections increased from 113 to 142 of 174. Keep these weights experimental.
