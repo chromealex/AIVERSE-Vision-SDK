@@ -32,6 +32,17 @@ class SortingPolygons(unittest.TestCase):
         with self.assertRaises(ValueError):
             inputs(HERE, replay)
 
+    def test_group_sample_is_disjoint_and_uses_verified_clips(self):
+        new = json.loads((HERE/'sorting-groups.json').read_text())
+        replay = json.loads((HERE/'sorting-replay.json').read_text())
+        clips, polygons = inputs(HERE, new, groups=True)
+        self.assertEqual((len(polygons), sum(map(len, polygons))), (6, 22))
+        for (_, c), a, b in zip(clips, manifest['clips'], replay['clips'], strict=True):
+            self.assertEqual(c['sha256'], a['sha256'])
+            self.assertTrue(set(c['frames']).isdisjoint(set(a['frames']) | set(b['frames'])))
+        with self.assertRaises(ValueError):
+            inputs(HERE, new, replay=True)
+
     def test_invalid_outline(self):
         for points in ([], [0, 0, 1, 1, 2, 2], [1, 2, 3, 4, 5, 6, 7],
                        [0, 0, 1, 1, 305, 0], [1, 3, 2, 4, float('nan'), 2]):

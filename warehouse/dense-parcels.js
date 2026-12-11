@@ -97,7 +97,7 @@ function consistentCartonPatch(b,predict){
     predict(false,true)>=2&&predict(true,true)>=2;
 }
 
-function stableCartonMask(b,render){
+function stableCartonMask(b,render,minimum=.8){
   const original=render(b);
   for(const s of [.8,1.25]){
     const other=render({x:b.x+(1-s)*b.w/2,y:b.y+(1-s)*b.h/2,w:b.w*s,h:b.h*s});
@@ -106,7 +106,7 @@ function stableCartonMask(b,render){
       if(original[i]||other[i])union++;
       if(original[i]&&other[i])shared++;
     }
-    if(!union||shared<.8*union)return false;
+    if(!union||shared<minimum*union)return false;
   }
   return true;
 }
@@ -304,6 +304,42 @@ function restoreMirroredParcels(data,w,h,c,boxes,rejected,medium){
 // Optional second look for cartons that cover a large part of the frame.
 // The standard detector keeps priority and the two smaller views must agree.
 // Supplemental detector for light cartons with blue print. Never replace an accepted box.
+function repeatedPrint(data,c,b){
+  const {x,y,w,h}=b;
+  let ink=0,light=0,joint=0;
+  for(let j=y;j<y+h;j++)for(let i=x;i<x+w;i++){
+    const k=(304*j+i)*c,r=data[k],g=data[k+1],z=data[k+2];
+    const blue=printedInk(r,g,z),bright=Math.min(r,g,z)>185;
+    if(blue)ink++;
+    if(bright)light++;
+    if(blue&&bright)joint++;
+  }
+  return ink>=w*h*.22&&light>=w*h*.36&&joint>=w*h*.08;
+}
+function recoverPrintGroup(data,c,boxes,direct,mirror,finer){
+  const fresh=[];
+  for(const b of denseParcelSelect(direct,-1.2)){
+    const {x,y,w,h}=b;
+    if(Math.min(w,h)<14||Math.max(w,h)>64||Math.min(x,y,304-x-w,304-y-h)<3)continue;
+    if(!repeatedPrint(data,c,b))continue;
+    if(!mirror().some(a=>a.score>=-1.2&&parcelOverlap(a,b)>=.55))continue;
+    let core=0;
+    for(const v of parcelMaskCrop(data,304,304,b,c).logits)if(v>2)core++;
+    if(core<40)continue;
+    fresh.push(b);
+  }
+  if(fresh.length<2)return boxes;
+  for(const b of fresh){
+    if(boxes.some(a=>parcelOverlap(a,b)>=.25))continue;
+    if(!fresh.some(a=>a!==b&&parcelOverlap(a,b)<.2&&Math.min(a.w*a.h,b.w*b.h)>.4*Math.max(a.w*a.h,b.w*b.h)))continue;
+    if(![0,1,2,3].every(q=>cartonPatchScore(data,c,b,q&1,q&2,true)>=0))continue;
+    const fine=finer().filter(a=>a.score>=-1.2&&parcelOverlap(a,b)>=.25);
+    if(!fine.some(a=>parcelOverlap(a,b)>=.6))continue;
+    if(fine.some(a=>fine.some(v=>a!==v&&parcelOverlap(a,v)<.20)))continue;
+    if(stableCartonMask(b,a=>parcelMasks(data,304,304,[a],c),.60))boxes.push(b);
+  }
+  return boxes;
+}
 let printedCartonModel;
 function printedInk(r,g,b){
   return g-r>12&&b-r>20&&g>140&&b>165;
@@ -369,7 +405,9 @@ function restorePrintedCartons(data,c,boxes,reference){
     for(const v of parcelMaskCrop(data,304,304,b,c).logits)if(v>2)core++;
     return core>=90;
   }
-  return recoverPrintedPatches(denseParcelSelect(direct,-1),boxes,agree,verify);
+  recoverPrintedPatches(denseParcelSelect(direct,-1),boxes,agree,verify);
+  let fine;
+  return recoverPrintGroup(data,c,boxes,direct,()=>mirror??=view(true),()=>fine??=denseParcelSelect(clusterView(data,c,256,false,printedCartonModel,2.5),-1.2));
 }
 function multiSizeParcelBoxes(data,w,h,c=4){
   const first=denseParcelCandidates(data,w,h,c);

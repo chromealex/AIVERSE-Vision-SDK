@@ -2,7 +2,7 @@
 const fs=require('node:fs'),assert=require('node:assert/strict');
 const {beltParcels,parcelMasks,cartonFaces}=require('./cluster-model.cjs');
 const [dir,before,out,...flags]=process.argv.slice(2);
-assert.ok(flags.every(f=>['--sorting','--replay','--multi-size','--single','--cached','--development','--parcel2d-validation','--parcel2d-test'].includes(f)), 'Unknown mask audit option');
+assert.ok(flags.every(f=>['--groups','--sorting','--replay','--multi-size','--single','--cached','--development','--parcel2d-validation','--parcel2d-test'].includes(f)), 'Unknown mask audit option');
 const cached=flags.includes('--cached');
 const single=flags.includes('--single');
 assert.ok(!(single&&cached),'Single-pass evaluation verifies boxes by running the model');
@@ -11,8 +11,9 @@ assert.ok(!multi||(!single&&!cached),'Multi-size evaluation runs a separate dete
 const detect=multi?require('./dense-model.cjs').multiSizeParcelBoxes:single?require('./dense-model.cjs').beltParcels:beltParcels;
 const read=file=>JSON.parse(fs.readFileSync(file));
 const replay=flags.includes('--replay');
-assert.ok(!(replay&&flags.includes('--sorting')),'Choose a single sorting sample');
-const sorting=replay||flags.includes('--sorting');
+const groups=flags.includes('--groups');
+assert.ok([replay,groups,flags.includes('--sorting')].filter(Boolean).length<=1,'Choose a single sorting sample');
+const sorting=groups||replay||flags.includes('--sorting');
 const live=sorting && before==='-' && (single||multi);
 const polygons=read(dir+'/polygons.json'),names=read(dir+'/names.json');
 const old=live?names.map((image,i)=>({image,expected:polygons[i].length})):read(before).frames;
@@ -21,12 +22,12 @@ const development=flags.includes('--development');
 const real=flags.filter(f=>f.startsWith('--parcel2d-'));
 assert.ok(real.length+Number(development)+Number(sorting)<=1,'Use one split');
 const split=real[0]?.slice('--parcel2d-'.length);
-assert.equal(old.length,replay?8:sorting?16:split?(split==='test'?294:96):development?147:292);
+assert.equal(old.length,groups?6:replay?8:sorting?16:split?(split==='test'?294:96):development?147:292);
 assert.equal(names.length,old.length);
 assert.equal(polygons.length,old.length);
 assert.equal(new Set(names).size,names.length);
 if(sorting){
-  const clips=(replay?require('./sorting-replay.json'):require('./sorting-polygons.json')).clips;
+  const clips=(groups?require('./sorting-groups.json'):replay?require('./sorting-replay.json'):require('./sorting-polygons.json')).clips;
   assert.deepEqual(names,clips.flatMap(c=>Object.keys(c.frames).map(i=>c.file+'#'+i)));
   assert.deepEqual(polygons,clips.flatMap(c=>Object.values(c.frames)));
 }else if(split){

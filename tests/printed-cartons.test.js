@@ -35,3 +35,22 @@ test('a single poor view vetoes an otherwise strong printed patch',()=>{
   assert.equal(agree(()=>5),true);
   assert.equal(agree(()=>NaN),false);
 });
+test('printed groups need two distinct cartons, a finer view and stable masks',()=>{
+  const b={x:22,y:22,w:24,h:24,score:1},peer={...b,x:49};
+  const im=new Uint8Array(304*304*3).fill(230);
+  for(const a of [b,peer])for(let y=a.y;y<a.y+a.h;y++)for(let x=a.x;x<a.x+10;x++){
+    const i=3*(304*y+x);im[i]=190;im[i+1]=218;im[i+2]=240;
+  }
+  function check(list=[b,peer],fine=list,score=1,stable=true,existing=[]){
+    const group=new Function('parcelOverlap','parcelMaskCrop','score','stable','parcelMasks',
+      source+'\ncartonPatchScore=()=>score;stableCartonMask=()=>stable;return recoverPrintGroup')(
+        (a,b)=>a.x===b.x&&a.y===b.y?1:0,()=>({logits:Array(55).fill(3)}),score,stable,()=>[]);
+    return group(im,3,existing,list,()=>list,()=>fine);
+  }
+  assert.deepEqual(check(),[b,peer]);
+  assert.deepEqual(check([b]),[]);
+  assert.deepEqual(check([b,peer],[]),[]);
+  assert.deepEqual(check([b,peer],[b,peer],-1),[]);
+  assert.deepEqual(check([b,peer],[b,peer],1,false),[]);
+  assert.deepEqual(check([b,peer],[b,peer],1,true,[b]),[b,peer]);
+});

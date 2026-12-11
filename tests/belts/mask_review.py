@@ -36,7 +36,7 @@ def main():
         raise ValueError('Incorrect split order')
     sorting = names[0].startswith('file-004.mp4#')
     if sorting:
-        clips = json.loads(Path(__file__).with_name('sorting-replay.json' if len(names)==8 else 'sorting-polygons.json').read_text())['clips']
+        clips = json.loads(Path(__file__).with_name('sorting-groups.json' if len(names)==6 else 'sorting-replay.json' if len(names)==8 else 'sorting-polygons.json').read_text())['clips']
         if (names != [f"{c['file']}#{i}" for c in clips for i in c['frames']]
                 or polygons != [row for c in clips for row in c['frames'].values()]):
             raise ValueError('Different sorting frames or outlines')
