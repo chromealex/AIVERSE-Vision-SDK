@@ -12,20 +12,28 @@ from PIL import Image
 
 from backend import load
 from caviar_shoulders import ADDITIONAL_CLIP, ADDITIONAL_SHA
-from mall_review import CLIPS, SHA, assign, references
+from mall_review import CLIPS, SHA, SHOP_EXIT, SHOP_EXIT_SHA, assign, references
 from tile_review import same
 from process_video import decode_command
 
 
-def with_side_views(frame, infer, agreement):
+def with_side_views(frame, infer, agreement, *, reject_edge=False, verify=None):
     poses = list(infer(frame, compare_agreement=agreement)[-1])
     width, height = frame.size
     crop_width = (2 * width + 2) // 3
     for left in (0, width - crop_width):
         view = frame.crop((left, 0, left + crop_width, height))
         for local in infer(view, compare_agreement=agreement)[-1]:
+            if reject_edge:
+                # Reject joints within 2% of the artificial vertical crop boundary.
+                # Preserve poses near the original image boundary.
+                edge = 0 if left else crop_width - 1
+                if any(abs(x - edge) <= crop_width * .02 for x, _ in local.values()):
+                    continue
             pose = {joint: (x + left, y) for joint, (x, y) in local.items()}
-            if not any(same(pose, existing) for existing in poses):
+            if any(same(pose, existing) for existing in poses):
+                continue
+            if verify is None or verify(frame, (0., pose), force=True):
                 poses.append(pose)
     return poses
 
@@ -66,8 +74,11 @@ def export_windows(source, windows, length):
 
 
 def group_samples(data, runtime, clip):
-    name, annotation, length = GROUP_CLIPS[clip]
-    hashes = ADDITIONAL_SHA if clip == ADDITIONAL_CLIP[0] else SHA
+    if clip == SHOP_EXIT[0]:
+        (name, annotation, length), hashes = SHOP_EXIT, SHOP_EXIT_SHA
+    else:
+        name, annotation, length = GROUP_CLIPS[clip]
+        hashes = ADDITIONAL_SHA if clip == ADDITIONAL_CLIP[0] else SHA
     for filename in (name+'.mpg', annotation+'.xml'):
         digest = hashes[filename]
         if hashlib.sha256((data/filename).read_bytes()).hexdigest() != digest:
@@ -86,7 +97,9 @@ def group_samples(data, runtime, clip):
     return name, length, refs, windows
 
 
-def review(data, runtime, mirror_agreement=False, side_views=False, clip=ADDITIONAL_CLIP[0], export_cadence=False, weights=None, image_size=640, coreml=False, empty_control=False):
+def review(data, runtime, mirror_agreement=False, side_views=False, clip=ADDITIONAL_CLIP[0], export_cadence=False, weights=None, image_size=640, coreml=False, empty_control=False, crop_check=None):
+    if crop_check is not None and not side_views:
+        raise ValueError("Crop checks require side views")
     if coreml and weights is not None:
         raise ValueError("Core ML requires the archive-backed pose model")
     if image_size <= 0 or (weights is None and image_size != 640):
@@ -118,10 +131,14 @@ def review(data, runtime, mirror_agreement=False, side_views=False, clip=ADDITIO
         def predict(image):
             return predict_poses(model, image, image_size)
     else:
-        infer = load(runtime, coreml=coreml)
+        verify = None
+        if crop_check == 'joints':
+            infer, _, verify = load(runtime, coreml=coreml, include_tiles=True)
+        else:
+            infer = load(runtime, coreml=coreml)
         def predict(image):
             if side_views:
-                return with_side_views(image, infer, mirror_agreement)
+                return with_side_views(image, infer, mirror_agreement, reject_edge=crop_check == 'edge', verify=verify)
             return infer(image, compare_agreement=mirror_agreement)[-1]
     if empty_control:
         total = affected = 0
@@ -137,7 +154,7 @@ def review(data, runtime, mirror_agreement=False, side_views=False, clip=ADDITIO
                 raise ValueError('Unexpected decoded control frames')
         return dict(clip=clip, frames=len(indices), frames_with_extras=affected,
                     unpaired=total, coreml=coreml, mirror_agreement=mirror_agreement,
-                    side_views=side_views, weights_sha256=model_digest, image_size=image_size)
+                    crop_check=crop_check, side_views=side_views, weights_sha256=model_digest, image_size=image_size)
     timings, results = [], []
     with subprocess.Popen(cmd, stdout=subprocess.PIPE) as reader:
         for window in windows:
@@ -169,7 +186,7 @@ def review(data, runtime, mirror_agreement=False, side_views=False, clip=ADDITIO
                                 longest_miss_streak=longest_missing_streak, **counts))
         if reader.stdout.read(1) or reader.wait():
             raise ValueError('Unexpected decoded frame count or decoder failure')
-    return dict(clip=clip, provider='coreml' if coreml else 'cpu', weights_sha256=model_digest, image_size=image_size, export_cadence=export_cadence, side_views=side_views, mirror_agreement=mirror_agreement,
+    return dict(clip=clip, provider='coreml' if coreml else 'cpu', weights_sha256=model_digest, image_size=image_size, export_cadence=export_cadence, crop_check=crop_check, side_views=side_views, mirror_agreement=mirror_agreement,
                 windows=results, median_inference_ms=round(median(timings),2),
                 frames_per_inference_second=round(1000*len(timings)/sum(timings),2))
 
@@ -178,13 +195,14 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ('data','runtime'):
         parser.add_argument(key, type=Path)
-    parser.add_argument('--clip', choices=GROUP_CLIPS, default=ADDITIONAL_CLIP[0])
+    parser.add_argument('--clip', choices=(*GROUP_CLIPS, SHOP_EXIT[0]), default=ADDITIONAL_CLIP[0])
     parser.add_argument('--empty-control', action='store_true', help='Score sampled empty frames from the clip annotations')
     parser.add_argument('--export-cadence', action='store_true', help='Score the actual 12 fps export samples')
     parser.add_argument('--weights', type=Path, help='Evaluate a local single-pass COCO pose model')
     parser.add_argument('--image-size', type=int, default=640, help='Single-pass network input size')
     parser.add_argument('--coreml', action='store_true', help='Use Core ML for supported archive model layers')
     parser.add_argument('--mirror-agreement', action='store_true')
+    parser.add_argument('--crop-check', choices=('edge', 'joints'), help='Check supplemental poses at the crop boundary or verify joints on the full frame')
     parser.add_argument('--side-views', action='store_true',
                         help='Benchmark full frame plus two overlapping magnified views')
     print(json.dumps(review(**vars(parser.parse_args())), indent=2))

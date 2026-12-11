@@ -462,3 +462,22 @@ Both raw and reflected estimates already run in base mode. Agreement can
 recover poses from those results. Two further overlapping crops in sides
 mode cost additional inference. The FPS figures exclude decode, rendering,
 packaging and model initialization. These are familiar benchmark clips.
+
+With --coreml --mirror-agreement --side-views, compare --crop-check edge
+and --crop-check joints. Edge rejects supplemental poses with a joint
+within 2% of the crop width of an artificial vertical boundary. Joints
+forces the existing joint verifier on the full frame for each distinct
+supplemental pose. On the preceding two clips the edge check reproduced
+89/168 appearances, 13/72 complete frames, one unpaired group pose and
+six empty-frame detections. Forced joint verification gave 74/168, 10/72,
+zero unpaired group poses and zero detections on the 50 empty frames.
+The extra views with this verifier matched the aggregate scores of the
+less expensive full-frame mirror mode on these two clips.
+
+Running the same checks on TwoLeaveShop2front without changing the settings:
+
+| Crop check | Matched appearances | Complete frames | Unpaired group poses | Extra poses / empty frames |
+|---|---:|---:|---:|---:|
+| original | 19/72 | 4/36 | 0 | 0/6 |
+| edge | 19/72 | 4/36 | 0 | 0/6 |
+| joints | 10/72 | 1/36 | 0 | 0/6 |
