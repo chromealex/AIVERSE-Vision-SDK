@@ -262,6 +262,17 @@ def audit(rows):
     if any('matched_boxes' in r or 'prior_boxes' in r for r in rows):
         changes = box_details(rows, boxes)
         details['figureDetails'] = changes
+        # Height is measured on the decoded frame at its reference resolution.
+        by_height = {}
+        for frame in changes:
+            clip, index = frame['clip'], str(frame['frame'])
+            for j, (_, top, _, bottom) in enumerate(boxes[clip][index]):
+                height = bottom - top
+                band = 'under32' if height < 32 else '32to63' if height < 64 else '64plus'
+                group = by_height.setdefault(clip, {}).setdefault(band, dict(reference=0, matched=0))
+                group['reference'] += 1
+                group['matched'] += int(j not in frame['missed'])
+        details['figureHeightPx'] = by_height
         if True in grid_modes:
             checks['gridPreservesMatches'] = not any(c['lost'] for c in changes)
     return dict(**details, reuse_empty_tiles=reuse_modes.pop(), retry_small=retry_modes.pop(), compact_grid=compact_modes.pop(), prefetch_grid=prefetch.pop(), parallel_grid=grid_workers.pop(), retail_grid=grid_modes.pop(), confirm_nearby=confirmation_modes.pop(), fast_batches=fast_modes.pop(), small_poses=small_modes.pop(), batch_tiles=batch_modes.pop(), parallel_tiles=parallel_modes.pop(), mirror_check=mirror_modes.pop(), groupSizes=group_sizes, provider=providers.pop(), fraction=scales.pop(), verify_moderate=verification.pop(), clips=per_clip, total=total, checks=checks,

@@ -25,6 +25,13 @@ class FigureDetails(TestCase):
         frame = next(f for f in report['figureDetails'] if f['clip']=='shop' and f['frame']==6)
         self.assertEqual((frame['lost'],frame['gained'],frame['missed']), ([1],[2],[1]))
 
+    def test_figure_height_uses_reference_box_even_when_pose_is_missing(self):
+        rows = detailed()
+        rows['dock-1',3].update(tile_matches=2, matched_boxes=[0,2])
+        heights = audit(rows.values())['figureHeightPx']['dock-1']
+        self.assertEqual(heights['32to63'], {'reference':6, 'matched':6})
+        self.assertEqual(heights['64plus'], {'reference':3, 'matched':2})
+
     def test_complete_mode_and_indices(self):
         for bad in ([0,0,1], [1,2,3], [0,True,2], [0,1], None):
             rows = detailed()
