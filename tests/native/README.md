@@ -1625,3 +1625,11 @@ composite variants all found two of the 14 reference appearances; extras
 were 74, 102 and 98 respectively. The gain on stacked images was also seen
 with empty backgrounds alone and cannot be attributed to pasted parcels.
 None of these candidates meets the parcel release gates.
+
+For the full-frame mask scorer, pass `--contact-profile` as the fourth argument
+to split instance recall by reference area and number of touching references.
+The area cutoff is 1,024 pixels on the 304 × 304 scoring raster. Each label is
+counted once. With the mixed source-96 checkpoint, small isolated masks matched
+100/590 on validation and 174/614 on test; small masks with one neighbor matched
+18/342 and 135/589, respectively. Small masks with multiple neighbors varied
+from 3/149 to 145/275. Report the two splits separately.

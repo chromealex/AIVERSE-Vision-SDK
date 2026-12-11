@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const {raster, evaluate} = require('./mask-metrics.cjs');
 const {decode} = require('./mask-coverage.cjs');
 const {assess, checks} = require('./parcel-release.cjs');
-const {countTouchingPairs} = require('../native/touching_pairs.cjs');
+const {countTouchingPairs, touchingPairs} = require('../native/touching_pairs.cjs');
 const [dataset, predictions, output, mode] = process.argv.slice(2);
 const read = file => JSON.parse(fs.readFileSync(file, 'utf8'));
 const names = read(path.join(dataset, 'names.json'));
@@ -15,6 +15,22 @@ assert.equal(rows.length, names.length);
 assert.equal(rows.length, polygons.length);
 
 const pairs = {neither: 0, one: 0, both: 0};
+const contactProfile = {};
+function profileInstances(refs, detected) {
+  const neighbors = refs.map(() => 0);
+  for (const [a, b] of touchingPairs(refs)) {
+    neighbors[a]++;
+    neighbors[b]++;
+  }
+  for (const [i, pixels] of refs.entries()) {
+    const area = pixels.length < 1024 ? 'under1024' : 'atLeast1024';
+    const contact = ['isolated', 'oneNeighbor', 'multipleNeighbors'][Math.min(2, neighbors[i])];
+    const group = (contactProfile[area] ??= {});
+    const row = (group[contact] ??= {labels: 0, matched: 0});
+    row.labels++;
+    if (detected[i]) row.matched++;
+  }
+}
 const frames = rows.map(({image, runs}, i) => {
   assert.equal(image, names[i]);
   const {masks} = decode(runs);
@@ -22,10 +38,11 @@ const frames = rows.map(({image, runs}, i) => {
   const detected = refs.map(() => false);
   const mask = evaluate(refs, masks, detected);
   if (mode === '--pairs') countTouchingPairs(refs, detected, pairs);
+  if (mode === '--contact-profile') profileInstances(refs, detected);
   return {image, expected:refs.length, mask};
 });
 const metrics = assess(frames);
 const hits = frames.flatMap(row => row.mask.filter(iou => iou >= .5));
 const meanMatchedIoU = hits.length ? hits.reduce((a,b) => a+b, 0) / hits.length : null;
-fs.writeFileSync(output, JSON.stringify({metrics, checks:checks(metrics), meanMatchedIoU, touchingPairs: mode === '--pairs' ? pairs : undefined, frames})+'\n');
+fs.writeFileSync(output, JSON.stringify({metrics, checks:checks(metrics), meanMatchedIoU, touchingPairs: mode === '--pairs' ? pairs : undefined, contactProfile: mode === '--contact-profile' ? contactProfile : undefined, frames})+'\n');
 console.log(metrics);
