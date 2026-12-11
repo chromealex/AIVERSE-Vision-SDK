@@ -2977,3 +2977,12 @@ the same mask head yielded six one-to-one mask matches (IoU 0.771–0.869).
 These are diagnostic results on a partially annotated scene. They prioritize
 improving proposal localization on small cartons. The annotated-box scores
 do not represent automatic detection performance.
+
+A causal motion-proposal control can be reproduced with
+`node tests/belts/slam2-motion-proposals.cjs clip.webm`. On the same four frames
+it compares each sampled RGB pixel with three earlier frames, groups connected
+changes, and sends each proposed box through the existing parcel mask head.
+It yielded 1/26/11/6 proposals and zero mask matches at IoU 0.5 for the six
+labelled appearances. These 44 proposals cannot all be scored as false
+positives because only part of the scene was labelled. No motion-only fallback
+was enabled in the plugin.
