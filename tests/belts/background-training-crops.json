@@ -1,0 +1,302 @@
+[
+  {
+    "source": "frame_54997_jpg.rf.4ee9de6215d22b75094d75306a85dccf.jpg",
+    "crop": [
+      149,
+      0,
+      416
+    ],
+    "image": "frame_54997_jpg.rf.4ee9de6215d22b75094d75306a85dccf.png",
+    "score": 0.8915521502494812
+  },
+  {
+    "source": "frame_194_jpg.rf.33562eac2865d4bc39f9ee734b2d5cff.jpg",
+    "crop": [
+      416,
+      416,
+      224
+    ],
+    "image": "frame_194_jpg.rf.33562eac2865d4bc39f9ee734b2d5cff.png",
+    "score": 0.5014972686767578
+  },
+  {
+    "source": "668_raw_png_jpg.rf.05260cee8ec7fa0e1f5831a1237bd16f.jpg",
+    "crop": [
+      0,
+      416,
+      224
+    ],
+    "image": "668_raw_png_jpg.rf.05260cee8ec7fa0e1f5831a1237bd16f.png",
+    "score": 0.38942310214042664
+  },
+  {
+    "source": "frame_6_jpg.rf.1a6f7ddb8c0ccfbcbbcfd43a17d725d8.jpg",
+    "crop": [
+      416,
+      416,
+      224
+    ],
+    "image": "frame_6_jpg.rf.1a6f7ddb8c0ccfbcbbcfd43a17d725d8.png",
+    "score": 0.4629863500595093
+  },
+  {
+    "source": "frame_46_jpg.rf.4fd0183ece252e048ab4258fdb35f1bc.jpg",
+    "crop": [
+      0,
+      320,
+      320
+    ],
+    "image": "frame_46_jpg.rf.4fd0183ece252e048ab4258fdb35f1bc.png",
+    "score": 0.5345000624656677
+  },
+  {
+    "source": "frame_25796_jpg.rf.14b6bdd39d9103bdc26a75f664b86fc5.jpg",
+    "crop": [
+      416,
+      416,
+      224
+    ],
+    "image": "frame_25796_jpg.rf.14b6bdd39d9103bdc26a75f664b86fc5.png",
+    "score": 0.7049501538276672
+  },
+  {
+    "source": "frame_49544_jpg.rf.79fd3b48e0e4df40b3e84ad86d75a50b.jpg",
+    "crop": [
+      0,
+      320,
+      320
+    ],
+    "image": "frame_49544_jpg.rf.79fd3b48e0e4df40b3e84ad86d75a50b.png",
+    "score": 0.40470895171165466
+  },
+  {
+    "source": "frame_52346_jpg.rf.0b1d16f114af48c3c4b2afff72cc2acb.jpg",
+    "crop": [
+      277,
+      416,
+      224
+    ],
+    "image": "frame_52346_jpg.rf.0b1d16f114af48c3c4b2afff72cc2acb.png",
+    "score": 0.8366411924362183
+  },
+  {
+    "source": "frame_4_jpg.rf.323cbf172b7f04154709331b2e337ef4.jpg",
+    "crop": [
+      416,
+      416,
+      224
+    ],
+    "image": "frame_4_jpg.rf.323cbf172b7f04154709331b2e337ef4.png",
+    "score": 0.6746264100074768
+  },
+  {
+    "source": "frame_20116_jpg.rf.27c9b652f60538519df4fc2204da98b9.jpg",
+    "crop": [
+      416,
+      416,
+      224
+    ],
+    "image": "frame_20116_jpg.rf.27c9b652f60538519df4fc2204da98b9.png",
+    "score": 0.28011396527290344
+  },
+  {
+    "source": "frame_504_jpg.rf.ae421f5254044aca3b5f2ea8abce6815.jpg",
+    "crop": [
+      106,
+      320,
+      320
+    ],
+    "image": "frame_504_jpg.rf.ae421f5254044aca3b5f2ea8abce6815.png",
+    "score": 0.3359421193599701
+  },
+  {
+    "source": "frame_57528_jpg.rf.71b34350d792c010bc53d745bcd825b3.jpg",
+    "crop": [
+      138,
+      0,
+      224
+    ],
+    "image": "frame_57528_jpg.rf.71b34350d792c010bc53d745bcd825b3.png",
+    "score": 0.35241207480430603
+  },
+  {
+    "source": "frame_256_jpg.rf.0ea7354e2e64eab5c332ec66204eb658.jpg",
+    "crop": [
+      416,
+      277,
+      224
+    ],
+    "image": "frame_256_jpg.rf.0ea7354e2e64eab5c332ec66204eb658.png",
+    "score": 0.5928295850753784
+  },
+  {
+    "source": "frame_40836_jpg.rf.1581b81055bba5e275b3213ed60112ec.jpg",
+    "crop": [
+      0,
+      320,
+      320
+    ],
+    "image": "frame_40836_jpg.rf.1581b81055bba5e275b3213ed60112ec.png",
+    "score": 0.4812520444393158
+  },
+  {
+    "source": "frame_58_jpg.rf.097331cf89ba1f97d73ded5ec15a9f29.jpg",
+    "crop": [
+      320,
+      320,
+      320
+    ],
+    "image": "frame_58_jpg.rf.097331cf89ba1f97d73ded5ec15a9f29.png",
+    "score": 0.7907853722572327
+  },
+  {
+    "source": "frame_206_jpg.rf.8caaffa1fb9cddf5bac987d4dab1336a.jpg",
+    "crop": [
+      213,
+      320,
+      320
+    ],
+    "image": "frame_206_jpg.rf.8caaffa1fb9cddf5bac987d4dab1336a.png",
+    "score": 0.2775217890739441
+  },
+  {
+    "source": "frame_199_jpg.rf.4070f76439ab0b6c48f18ee8a5ead5be.jpg",
+    "crop": [
+      213,
+      320,
+      320
+    ],
+    "image": "frame_199_jpg.rf.4070f76439ab0b6c48f18ee8a5ead5be.png",
+    "score": 0.7490194439888
+  },
+  {
+    "source": "frame_39754_jpg.rf.db3337487cb7141daec28424b4ceb6cd.jpg",
+    "crop": [
+      213,
+      320,
+      320
+    ],
+    "image": "frame_39754_jpg.rf.db3337487cb7141daec28424b4ceb6cd.png",
+    "score": 0.4487835466861725
+  },
+  {
+    "source": "frame_35563_jpg.rf.29f7075c603fa457f0e84975c64fc349.jpg",
+    "crop": [
+      416,
+      416,
+      224
+    ],
+    "image": "frame_35563_jpg.rf.29f7075c603fa457f0e84975c64fc349.png",
+    "score": 0.27781373262405396
+  },
+  {
+    "source": "frame_56_jpg.rf.5ae3a8b39648e3c9ba5d9d2a7426ef7e.jpg",
+    "crop": [
+      0,
+      320,
+      320
+    ],
+    "image": "frame_56_jpg.rf.5ae3a8b39648e3c9ba5d9d2a7426ef7e.png",
+    "score": 0.7511586546897888
+  },
+  {
+    "source": "frame_273_jpg.rf.f30b25b29cfc708e64de4babe3d37ee3.jpg",
+    "crop": [
+      320,
+      320,
+      320
+    ],
+    "image": "frame_273_jpg.rf.f30b25b29cfc708e64de4babe3d37ee3.png",
+    "score": 0.2900235950946808
+  },
+  {
+    "source": "frame_35834_jpg.rf.a37123af378e8bb7083d0bb3fa7feb87.jpg",
+    "crop": [
+      416,
+      416,
+      224
+    ],
+    "image": "frame_35834_jpg.rf.a37123af378e8bb7083d0bb3fa7feb87.png",
+    "score": 0.6075732111930847
+  },
+  {
+    "source": "frame_105_jpg.rf.68f75aff4f7131fc6595ab9c650f8fa7.jpg",
+    "crop": [
+      213,
+      320,
+      320
+    ],
+    "image": "frame_105_jpg.rf.68f75aff4f7131fc6595ab9c650f8fa7.png",
+    "score": 0.7433783411979675
+  },
+  {
+    "source": "7768_raw_png_jpg.rf.59510a21e6fdc45dde8c83d069966d7c.jpg",
+    "crop": [
+      416,
+      416,
+      224
+    ],
+    "image": "7768_raw_png_jpg.rf.59510a21e6fdc45dde8c83d069966d7c.png",
+    "score": 0.8024458289146423
+  },
+  {
+    "source": "frame_30747_jpg.rf.a0be8ea11145e944d95dfd383b2240a3.jpg",
+    "crop": [
+      0,
+      416,
+      224
+    ],
+    "image": "frame_30747_jpg.rf.a0be8ea11145e944d95dfd383b2240a3.png",
+    "score": 0.38673847913742065
+  },
+  {
+    "source": "frame_153_jpg.rf.384a2211e3395a88a11b384bd5081f8a.jpg",
+    "crop": [
+      0,
+      320,
+      320
+    ],
+    "image": "frame_153_jpg.rf.384a2211e3395a88a11b384bd5081f8a.png",
+    "score": 0.4526207149028778
+  },
+  {
+    "source": "frame_17_jpg.rf.191a1f47f716bf48391601aac9e01d84.jpg",
+    "crop": [
+      213,
+      320,
+      320
+    ],
+    "image": "frame_17_jpg.rf.191a1f47f716bf48391601aac9e01d84.png",
+    "score": 0.3517796993255615
+  },
+  {
+    "source": "frame_33498_jpg.rf.042dc2484d531a9b0e4e6d814a69ca66.jpg",
+    "crop": [
+      74,
+      0,
+      416
+    ],
+    "image": "frame_33498_jpg.rf.042dc2484d531a9b0e4e6d814a69ca66.png",
+    "score": 0.5476290583610535
+  },
+  {
+    "source": "frame_1950_jpg.rf.1fc32406db4d1cf3d3e958f6971fd380.jpg",
+    "crop": [
+      416,
+      416,
+      224
+    ],
+    "image": "frame_1950_jpg.rf.1fc32406db4d1cf3d3e958f6971fd380.png",
+    "score": 0.5702390074729919
+  },
+  {
+    "source": "frame_36911_jpg.rf.534614b2c5cdd884515ad2cf9fa5e742.jpg",
+    "crop": [
+      0,
+      320,
+      320
+    ],
+    "image": "frame_36911_jpg.rf.534614b2c5cdd884515ad2cf9fa5e742.png",
+    "score": 0.41984042525291443
+  }
+]
