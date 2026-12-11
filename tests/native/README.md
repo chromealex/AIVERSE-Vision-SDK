@@ -861,3 +861,29 @@ all 338 Package-Seg test matches and all 85 unmatched predictions. At .5 it kept
 322 matches and 66 unmatched. The thresholds retained 20 and 12 of 21 Parcel2D
 matches respectively. Neither removed any of the 22 baggage equipment errors.
 These results do not support applying this veto in the native runtime.
+
+### Transfer after training the verifier on native proposals
+
+Repeat the previous fit with native mask runs and their one-to-one scores
+from the same 678 training images. The 972 training proposals comprised 909
+matches and 63 unmatched masks. Add the same 508 negative proposals from the
+four parcel-free recordings. Run filter-native at both previous thresholds
+using this new head. The equipment recording is excluded from fitting.
+
+| Dataset | Native matches / unmatched | Threshold 0.1 | Threshold 0.5 |
+| --- | ---: | ---: | ---: |
+| Package-Seg development | 168 / 35 | 165 / 31 | 138 / 24 |
+| Package-Seg test | 338 / 85 | 338 / 84 | 312 / 64 |
+| Parcel2D | 21 / 17 | 9 / 16 | 4 / 14 |
+| Sorting groups | 2 / 0 | 2 / 0 | 0 / 0 |
+| Baggage handling equipment | 0 / 22 | 0 / 22 | 0 / 22 |
+| Wrist camera | 0 / 0 | 0 / 0 | 0 / 0 |
+
+A visual check of equipment samples at 0.5, 10.5 and 21.5 seconds shows the
+native box around the same fixed machine component. Across the 22 source
+frames, 20 of the 22 predictions have left edge x=148 on the 304-square
+raster, widths 13–15 px and top edges y=161–168. Two other boxes occur
+elsewhere. This recording tests repeated errors in a single scene, rather
+than 22 independent equipment types. Training on native proposals still
+failed to suppress these errors and discarded 12 of 21 real Parcel2D
+matches even at the lower threshold. The filter remains experimental.
