@@ -20,6 +20,18 @@ class SortingPolygons(unittest.TestCase):
         self.assertEqual(len({c['sha256'] for _, c in clips}), 2)
         self.assertEqual(split['visible_bounds']([0, 5, 12, 4, 10, 13]), [0, 4, 12, 9])
 
+    def test_replay_is_disjoint_and_uses_same_checked_sources(self):
+        replay = json.loads((HERE/'sorting-replay.json').read_text())
+        clips, polygons = inputs(HERE, replay, replay=True)
+        self.assertEqual((len(polygons), sum(map(len, polygons))), (8, 31))
+        for (_, clip), old in zip(clips, manifest['clips'], strict=True):
+            self.assertEqual(clip['sha256'], old['sha256'])
+            self.assertTrue(set(clip['frames']).isdisjoint(old['frames']))
+        with self.assertRaises(ValueError):
+            inputs(HERE, manifest, replay=True)
+        with self.assertRaises(ValueError):
+            inputs(HERE, replay)
+
     def test_invalid_outline(self):
         for points in ([], [0, 0, 1, 1, 2, 2], [1, 2, 3, 4, 5, 6, 7],
                        [0, 0, 1, 1, 305, 0], [1, 3, 2, 4, float('nan'), 2]):

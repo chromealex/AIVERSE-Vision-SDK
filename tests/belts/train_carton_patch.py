@@ -14,9 +14,10 @@ from torch.nn import functional as F
 from train_dense_parcels import training_names
 
 
-def detector():
+def detector(*, printed=False):
     text = (Path(__file__).resolve().parents[2]/'warehouse/dense-parcel-weights.js').read_text()
-    layers = json.JSONDecoder().raw_decode(text.split('const denseParcelLayers=')[1])[0]
+    name = 'sortingLayers' if printed else 'denseParcelLayers'
+    layers = json.JSONDecoder().raw_decode(text.split('const '+name+'=')[1])[0]
     net = []
     for stride, size, channels, block in layers:
         data = base64.b64decode(block)

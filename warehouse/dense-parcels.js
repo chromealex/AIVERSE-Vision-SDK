@@ -56,9 +56,8 @@ function confirmSmallParcel(check){
   }
   return false;
 }
-let cartonPatchModel;
-function cartonPatchScore(data,c,b,flipX=false,flipY=false){
-  cartonPatchModel??=cartonPatchLayers.map(unpackCluster);
+let cartonPatchModel,printedPatchModel;
+function cartonPatchScore(data,c,b,flipX=false,flipY=false,printed=false){
   const x=new Float32Array(3*1024);
   for(let j=0;j<32;j++){
     const py=Math.max(0,Math.min(303,Math.floor(b.y+((j+.5)/20-.3)*b.h)));
@@ -69,14 +68,18 @@ function cartonPatchScore(data,c,b,flipX=false,flipY=false){
       for(let z=0;z<3;z++)x[z*1024+index]=data[p+z];
     }
   }
-  for(let z=0;z<3;z++){
+  if(printed){
+    printedPatchModel??=printedPatchLayers.map(unpackCluster);
+    for(let i=0;i<x.length;i++)x[i]=(x[i]-128)/96;
+  }else for(let z=0;z<3;z++){
     const start=z*1024;
     let sum=0,sq=0;
     for(let i=start;i<start+1024;i++){sum+=x[i];sq+=x[i]*x[i]}
     const mean=sum/1024,scale=Math.sqrt(Math.max(576,sq/1024-mean*mean));
     for(let i=start;i<start+1024;i++)x[i]=(x[i]-mean)/scale;
   }
-  const scores=parcelConvolve(x,32,3,cartonPatchModel);
+  if(!printed)cartonPatchModel??=cartonPatchLayers.map(unpackCluster);
+  const scores=parcelConvolve(x,32,3,printed?printedPatchModel:cartonPatchModel);
   let total=0;
   for(const s of scores)total+=s;
   return total/scores.length;
@@ -305,6 +308,25 @@ let printedCartonModel;
 function printedInk(r,g,b){
   return g-r>12&&b-r>20&&g>140&&b>165;
 }
+// Confirm uncertain boxes only after the existing detections have priority.
+function printedPatchAgreement(score){
+  let sum=0;
+  for(const [x,y] of [[false,false],[true,false],[false,true],[true,true]]){
+    const value=score(x,y);
+    if(!(value>=3))return false;
+    sum+=value;
+  }
+  return sum>=20;
+}
+function recoverPrintedPatches(candidates,boxes,peer,verify){
+  for(const b of candidates){
+    const {x,y,w,h}=b;
+    if(Math.min(w,h)<14||Math.max(w,h)>64||Math.min(x,y,304-x-w,304-y-h)<3)continue;
+    if(boxes.some(a=>parcelOverlap(a,b)>=.25))continue;
+    if(verify(b)&&peer(b))boxes.push(b);
+  }
+  return boxes;
+}
 function restorePrintedCartons(data,c,boxes,reference){
   // A qualifying 14 x 14 crop must contain at least 20 blue pixels.
   let ink=0;
@@ -314,7 +336,8 @@ function restorePrintedCartons(data,c,boxes,reference){
   printedCartonModel??=sortingLayers.map(unpackCluster);
   const view=flip=>clusterView(data,c,224,flip,printedCartonModel,2.5);
   let mirror,full;
-  for(const candidate of denseParcelSelect(view(false),0)){
+  const direct=view(false);
+  for(const candidate of denseParcelSelect(direct,0)){
     const {x,y,w,h}=candidate;
     if(Math.min(w,h)<14||Math.max(w,h)>64||Math.min(x,y,304-x-w,304-y-h)<3)continue;
     if(boxes.some(a=>parcelOverlap(a,candidate)>=.25))continue;
@@ -333,7 +356,20 @@ function restorePrintedCartons(data,c,boxes,reference){
     for(const v of parcelMaskCrop(data,304,304,candidate,c).logits)if(v>2)core++;
     if(core>=90)boxes.push(candidate);
   }
-  return boxes;
+  const agree=b=>(mirror??=view(true)).some(a=>a.score>=-1&&parcelOverlap(a,b)>=.60);
+  function verify(b){
+    let ink=0;
+    for(let j=b.y;j<b.y+b.h;j++)for(let i=b.x;i<b.x+b.w;i++){
+      const k=(304*j+i)*c;
+      if(printedInk(data[k],data[k+1],data[k+2]))ink++;
+    }
+    if(ink<=b.w*b.h*.1)return false;
+    if(!printedPatchAgreement((x,y)=>cartonPatchScore(data,c,b,x,y,true)))return false;
+    let core=0;
+    for(const v of parcelMaskCrop(data,304,304,b,c).logits)if(v>2)core++;
+    return core>=90;
+  }
+  return recoverPrintedPatches(denseParcelSelect(direct,-1),boxes,agree,verify);
 }
 function multiSizeParcelBoxes(data,w,h,c=4){
   const first=denseParcelCandidates(data,w,h,c);

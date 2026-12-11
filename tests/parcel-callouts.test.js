@@ -99,3 +99,19 @@ test('A nearby label follows slow motion without drifting toward the screen edge
     assert.ok(y+46<300+i&&300+i-y<100);
   }
 });
+
+test('A neighbouring carton approaching the label makes it slide on the same side',()=>{
+  const item={x:700,y:300,w:100,h:80,cx:750,width:200,
+    display:{continuous:true,slot:{x:650,y:224,cx:750,cy:340,below:false}}};
+  const neighbour={x:500,y:200,w:100,h:80,cx:550,width:200};
+  let y=224;
+  for(let i=0;i<10;i++){
+    const [label,other]=placeParcelLabels([neighbour,item],960,720);
+    assert.equal(label.item,item);
+    assert.equal(label.below,false);
+    assert.ok(label.y<=y&&y-label.y<=14);
+    assert.ok(label.x>=other.x+other.width||Math.abs(label.y-other.y)>=46);
+    y=label.y;
+  }
+  assert.ok(y+46<neighbour.y);
+});

@@ -146,7 +146,19 @@ function placeParcelLabels(items,W,H){
     if(old){
       const dx=cx-old.cx,dy=cy-old.cy;
       if(Math.hypot(dx,dy)<120){
-        offer(old.x+(Math.abs(dx)<5?0:dx),old.y+(Math.abs(dy)<5?0:dy),old.below,-45);
+        const left=old.x+(Math.abs(dx)<5?0:dx),top=old.y+(Math.abs(dy)<5?0:dy);
+        offer(left,top,old.below,-45);
+        // Approach a free row gradually when another parcel enters the side margin.
+        const near=y=>items.some(b=>b!==item&&left<b.x+b.w+width/2&&left+1.5*width>b.x&&
+          y<b.y+b.h+12&&y+height+12>b.y);
+        if(near(top)){
+          const step=old.below?14:-14;
+          for(let offset=step;Math.abs(offset)<=2*(height+gap);offset+=step){
+            if(near(top+offset))continue;
+            offer(left,top+step,old.below,-82);
+            break;
+          }
+        }
       }
     }
     for(const below of [false,true]){

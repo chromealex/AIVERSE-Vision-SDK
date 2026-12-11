@@ -44,12 +44,12 @@ def visible_bounds(polygon):
     return [min(x), min(y), max(x)-min(x), max(y)-min(y)]
 
 
-def polygon_inputs(directory, manifest):
+def polygon_inputs(directory, manifest, replay=False):
     if manifest['raster'] != [304, 304]:
         raise ValueError('Expected 304-pixel reference coordinates')
     inputs, polygons = [], []
     for name, clip in zip(('file-004.mp4', 'file-005.mp4'), manifest['clips'], strict=True):
-        ids = [(2*i+1)*clip['frameCount']//16 for i in range(8)]
+        ids = [(8*i+1)*clip['frameCount']//32 for i in range(4)] if replay else [(2*i+1)*clip['frameCount']//16 for i in range(8)]
         if clip['file'] != name or list(clip['frames']) != list(map(str, ids)):
             raise ValueError('Unexpected sorting recording or sample positions')
         boxes = {key: [visible_bounds(p) for p in row] for key, row in clip['frames'].items()}
@@ -58,11 +58,11 @@ def polygon_inputs(directory, manifest):
     return inputs, polygons
 
 
-def decode(video, output, second=None, holdout=False, extra=False, outlines=False):
+def decode(video, output, second=None, holdout=False, extra=False, outlines=False, replay=False):
     polygons = None
-    if outlines:
-        manifest = json.loads(Path(__file__).with_name('sorting-polygons.json').read_text())
-        inputs, polygons = polygon_inputs(video, manifest)
+    if outlines or replay:
+        manifest = json.loads(Path(__file__).with_name('sorting-replay.json' if replay else 'sorting-polygons.json').read_text())
+        inputs, polygons = polygon_inputs(video, manifest, replay)
     elif second is None:
         manifest = 'sorting-extra.json' if extra else 'sorting-holdout.json' if holdout else 'sorting-reference.json'
         ref = json.loads(Path(__file__).with_name(manifest).read_text())
@@ -97,9 +97,10 @@ if __name__ == '__main__':
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--outlines', action='store_true',
                       help='Use a folder containing file-004.mp4 and file-005.mp4')
+    mode.add_argument('--replay', action='store_true', help='Eight additional sorting frames with visible outlines')
     mode.add_argument('--extra', action='store_true', help='Six additional file-002 timestamps')
     mode.add_argument('--holdout', action='store_true', help='Use file-002.mp4')
     mode.add_argument('--grasp-second', type=Path,
                         help='Use the grasp regression with top.mp4 as video and file-001.mp4 here')
     args = parser.parse_args()
-    decode(args.video, args.output, args.grasp_second, args.holdout, args.extra, args.outlines)
+    decode(args.video, args.output, args.grasp_second, args.holdout, args.extra, args.outlines, args.replay)
