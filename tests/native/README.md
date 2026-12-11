@@ -2583,3 +2583,29 @@ frames gained five false detections. Requiring the standard four-view
 printedPatchAgrees check removed all five, but left only 12 and 15 matches
 with three and zero unmatched. Neither rule was promoted. The early frames,
 group frames and empty controls are previously inspected regression data.
+
+#### Supplemental proposals near a detected printed carton
+
+Build the offline replay from the SDK root:
+
+```sh
+c++ -O3 -std=c++17 -DVISION_PRINTED_PEER_REVIEW tests/native/parcel_rasters.cpp tests/native/printed_peer_replay.cpp -o printed-peer-replay
+./printed-peer-replay --printed-cartons < "$DATASET/test.rgb" > peers.jsonl
+node tests/native/score_parcels.cjs "$DATASET" peers.jsonl
+```
+
+Only printed-mode detections already accepted by the baseline can anchor
+additional proposals. Each candidate must have similar width and height to
+an anchor (smaller/larger ≥ 0.65 on each axis) and a center within three
+box widths and heights. The color, view agreement and pixel ownership rules
+are the same as the direct/mirror/fine recovery experiment above. Newly
+added masks cannot act as anchors.
+
+On 34 distinct labeled frames from the two sorting recordings, 74 of 148
+parcels matched before and 89 after. All previous matches were retained.
+Unmatched predictions increased from two to four: the added masks on
+file-004 frames 390 and 837 had best single-label IoUs 0.293 and 0.312.
+The 174 empty frames remained clear. On Package-Seg development, test and
+Parcel2D Real, matched / unmatched counts were unchanged (168 / 35,
+338 / 85 and 21 / 17). These familiar sources are regression evidence;
+the extra false masks keep the candidate outside the runtime plugin.

@@ -15,6 +15,11 @@ namespace aiverse::vision {
 ParcelFrame segmentWeakParcels(const uint8_t*, size_t, int, bool);
 }
 constexpr auto replayFrame = segmentWeakParcels;
+#elif defined(VISION_PRINTED_PEER_REVIEW)
+namespace aiverse::vision {
+ParcelFrame printedPeerFrame(const uint8_t*, size_t, int, bool);
+}
+constexpr auto replayFrame = printedPeerFrame;
 #else
 constexpr auto replayFrame = static_cast<ParcelFrame(*)(const uint8_t*, size_t, int, bool)>(segmentParcels);
 #endif
