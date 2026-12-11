@@ -1271,3 +1271,26 @@ recordings used the same parameters and whole-frame segmentation. FastSAM-s
 found candidate regions for nearly all cartons, but the motion fraction
 and existing appearance verifier each discarded every matching proposal.
 FFmpeg reported a demux warning on the OGV; all required frames were read.
+
+### Training an appearance filter on FastSAM proposals
+
+Run the following using the pinned FastSAM-s weights above:
+
+```sh
+python tests/native/train_sam_cartons.py FastSAM-s.pt package-seg.zip BAGGAGE_DATASET sam-carton.pt
+python tests/native/moving_carton_masks.py FastSAM-s.pt cartons.mp4 motion-control.ogv --classifier sam-carton.pt
+```
+
+The training set uses 96 deterministically sampled Package-Seg training
+photos and 22 annotated parcel-free frames from the baggage equipment
+recording. Each FastSAM proposal contributes shape and interior/exterior
+RGB features. Box IoU ≥ 0.50 supplies positive labels, IoU ≤ 0.25 supplies
+negative labels, and intermediate proposals are excluded. The resulting
+312 positive and 2702 negative proposals train the existing 32-unit
+classifier architecture. Neither evaluation video is used for fitting.
+
+At probability ≥ 0.50 the filter retained two of 14 annotated appearances
+and six unmatched masks on the eight cartons.mp4 samples. FastSAM alone
+had 13 matches and 180 unmatched masks. All 221 proposals on the eight
+empty conveyor samples were rejected. The filter loses eleven real matches
+and remains an offline experiment.
