@@ -2966,3 +2966,14 @@ in both modes; WebKit drew one with canvas sampling and zero with explicit
 conversion. The partial references support recall only. This clip shows
 that matching color handling across engines is insufficient for detection
 on a wider conveyor view.
+
+Run `node tests/belts/slam2-proposal-stages.cjs four-frames.rgb` on the RGB
+sample pinned in slam2-visible-reference.json to isolate box localization
+from mask generation. In frame order 5/35/65/95, the single-scale candidate
+stage produced 58/64/70/51 boxes. Best candidate box IoU per labelled instance
+was 0.499, 0.021, 0, 0.467, 0.305 and 0. Final multi-scale inference returned
+zero boxes on every frame. Supplying the annotated bounding rectangles to
+the same mask head yielded six one-to-one mask matches (IoU 0.771–0.869).
+These are diagnostic results on a partially annotated scene. They prioritize
+improving proposal localization on small cartons. The annotated-box scores
+do not represent automatic detection performance.
