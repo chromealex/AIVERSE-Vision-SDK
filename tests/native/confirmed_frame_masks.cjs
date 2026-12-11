@@ -89,4 +89,4 @@ async function replay(nativeFile, maskFile, dataset, ...options) {
   }
 }
 if (require.main === module) replay(...process.argv.slice(2)).catch(err => {console.error(err); process.exitCode = 1;});
-module.exports = {combine};
+module.exports = {combine, nativeRuns};

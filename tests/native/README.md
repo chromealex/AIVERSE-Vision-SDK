@@ -478,3 +478,32 @@ increased unmatched predictions from 35 to 37 with no change in matched
 references or complete pairs. All counts held on the 294 Parcel2D frames,
 six sorting frames and 174 parcel-free controls. The split rule remains an
 offline experiment because it failed the false-positive and retention checks.
+
+### Confirm supplementary model masks on enlarged native crops
+
+Start with the same ordered detail256 predictions as in the split experiment.
+Compare each candidate against the native two-crop-size replay described above.
+Keep it if it occupies no original mask pixels and has mask IoU of at least
+0.65 with one individual witness. The optional final step checks the candidate's
+RGB crop and mask stability at three sizes. Inference uses no annotations.
+
+```sh
+node tests/native/confirmed_model_masks.cjs baseline.jsonl detail256.jsonl confirmed.jsonl > agreed.jsonl
+node tests/native/confirmed_frame_masks.cjs native.jsonl agreed.jsonl "$D" --stable > stable.jsonl
+node tests/belts/full-frame-mask-score.cjs "$D" stable.jsonl summary.json --pairs
+```
+
+| Set | Baseline matches / false positives | Model agreement | Agreement plus crop stability |
+| --- | ---: | ---: | ---: |
+| Package-Seg test | 338 / 85 | 374 / 95 | 345 / 85 |
+| Package-Seg development | 168 / 35 | 175 / 41 | 170 / 35 |
+| Parcel2D | 21 / 17 | 25 / 17 | 21 / 17 |
+| Sorting groups | 2 / 0 | 2 / 0 | 2 / 0 |
+| Parcel-free controls | 0 / 0 | 0 / 0 | 0 / 0 |
+
+All baseline masks were retained pixel-for-pixel and all previously matched
+reference indices remained matched on both Package-Seg splits. Crop stability
+recovered seven additional test appearances and two development appearances
+with no additional unmatched predictions in these replays. Complete test pairs
+were 27, 28 and 27 respectively, and development stayed at six. End-to-end
+inference speed and transfer to new conveyor recordings remain unverified.
