@@ -382,16 +382,44 @@ function beltParcels(data,w,h,channels=4){
 if(typeof module!=='undefined')module.exports={flatMailers,beltParcels,beltRaster,packagingSamples,conveyorPaint};
 </script><script>// Short-lived conveyor labels. Keep only the most recent rectangle and the
 // side where each parcel first cleared the counting stripe.
+function parcelAppearance(pixels,width,height,box){
+  const left=Math.max(0,Math.floor(box.x+box.w*.2));
+  const top=Math.max(0,Math.floor(box.y+box.h*.2));
+  const right=Math.min(width,Math.ceil(box.x+box.w*.8));
+  const bottom=Math.min(height,Math.ceil(box.y+box.h*.8));
+  if(right-left<3||bottom-top<3)return null;
+  const cut=(length,cell)=>Math.floor(length/3)*cell+Math.min(length%3,cell);
+  const signature=[];
+  for(let row=0;row<3;row++)for(let col=0;col<3;col++){
+    const channels=[[],[],[]];
+    for(let y=top+cut(bottom-top,row);y<top+cut(bottom-top,row+1);y++){
+      for(let x=left+cut(right-left,col);x<left+cut(right-left,col+1);x++){
+        const offset=(y*width+x)*4;
+        for(let c=0;c<3;c++)channels[c].push(pixels[offset+c]);
+      }
+    }
+    for(const values of channels){
+      values.sort((a,b)=>a-b);
+      signature.push((values[Math.floor(values.length/2)]+values[Math.floor((values.length-1)/2)])/2);
+    }
+  }
+  return signature;
+}
+function sameParcelAppearance(previous,current){
+  if(!previous||!current)return false;
+  const differences=previous.map((v,i)=>Math.abs(v-current[i])).sort((a,b)=>a-b);
+  return differences[Math.floor(differences.length/2)]<=24;
+}
 function parcelNumbers(){
   let next=1,active=[],total=0,last=null,recent=[];
   function reset(){
     next=1;active=[];total=0;last=null;recent=[];
   }
-  function frame(boxes,ms,vertical,line){
+  function frame(boxes,ms,vertical,line,sample){
     if(ms===last)return recent;
     if(last!==null&&ms<last)reset();
     last=ms;
-    active=active.filter(p=>ms-p.ms<=450||ms<=p.until);
+    active=active.filter(p=>ms-p.ms<=450||ms<=p.until||(sample&&p.steady>=3&&ms-p.ms<=750));
     // Retire a stale merged proposal as soon as separate flat faces
     // replace it. Otherwise a single bad frame can count the parent again.
     active=active.filter(({box:a})=>{
@@ -411,6 +439,9 @@ function parcelNumbers(){
       const dy=Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y);
       if(dx<=0||dy<=0)continue;
       const overlap=dx*dy/(a.w*a.h+b.w*b.h-dx*dy);
+      if(ms-p.ms>450 && !(ms<=p.until)){
+        if(overlap<.65||!sameParcelAppearance(p.appearance,sample(a)))continue;
+      }
       if(overlap>=.18)pairs.push({p,b,score:overlap/(1+(ms-p.ms)/450)});
     }
     const used=new Set(),matched=new Map();
@@ -439,6 +470,11 @@ function parcelNumbers(){
         p.until=hidden.until=Math.min(ms+450,Math.min(p.ms,hidden.ms)+900);
         return {...box,id:p.id,done:p.done};
       }
+      const stable=sample && p.box && ms-p.ms<=450 &&
+        Math.abs(p.box.x+p.box.w/2-box.x-box.w/2)<=4 &&
+        Math.abs(p.box.y+p.box.h/2-box.y-box.h/2)<=4;
+      p.steady=stable?(p.steady||0)+1:0;
+      p.appearance=p.steady>=3?sample(box):null;
       p.ms=ms;p.box=box;p.until=undefined;
       const length=vertical?box.w:box.h;
       const offset=(vertical?box.x:box.y)+length/2-line;
@@ -454,7 +490,7 @@ function parcelNumbers(){
   }
   return {frame,reset,get total(){return total}};
 }
-if(typeof module!=='undefined')module.exports={parcelNumbers};
+if(typeof module!=='undefined')module.exports={parcelNumbers,parcelAppearance};
 </script><script>// Map a marked floor quadrilateral to the common unit square. Corners are
 // corresponding physical points in perimeter order, including mirrored views.
 function floorMap(corners){
