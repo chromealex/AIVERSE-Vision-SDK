@@ -38,9 +38,14 @@ def studio_instances(frame):
     return boxes, masks
 
 
-def export(source, binary, output):
+def export(source, binary, output, workers=1):
     if output.resolve() in {source.resolve(), binary.resolve()}:
         raise ValueError('Choose a separate output file')
+    if workers not in range(1, 9):
+        raise ValueError('Expected 1 to 8 workers')
+    analyzer_cmd = [str(binary.resolve())]
+    if workers > 1:
+        analyzer_cmd.extend(['--workers', str(workers)])
     times = timeline(source)
     with source.open('rb') as file:
         digest = hashlib.file_digest(file, 'sha256').hexdigest()
@@ -54,7 +59,7 @@ def export(source, binary, output):
             count = 0
             with subprocess.Popen(cmd,stdout=subprocess.PIPE) as decoder:
                 try:
-                    with subprocess.Popen([str(binary.resolve())],stdin=decoder.stdout,stdout=subprocess.PIPE) as analyzer:
+                    with subprocess.Popen(analyzer_cmd,stdin=decoder.stdout,stdout=subprocess.PIPE) as analyzer:
                         decoder.stdout.close()
                         try:
                             for raw in analyzer.stdout:
@@ -90,4 +95,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('source','binary','output'):
         parser.add_argument(name, type=Path)
+    parser.add_argument('--workers', type=int, choices=range(1, 9), default=1,
+                        help='Maximum simultaneous native frames during offline export')
     export(**vars(parser.parse_args()))

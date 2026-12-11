@@ -17,6 +17,18 @@ To open exact native masks in Studio, export the analysis next to a local video.
 python3 tests/native/export_parcel_video.py sorting.mp4 build/parcel_rasters sorting.mp4.parcels.json
 ```
 
+Pass `--workers 4` to the Python exporter to process up to four frames concurrently. The default is one. The native replay executable accepts one through eight workers and serializes results in input order. This option applies to offline exports. The live engine bridge retains its existing scheduling.
+
+Two 10-second, 300-frame excerpts starting five seconds into sorting recordings file-004 and file-005 were exported on macOS arm64. Median wall time for the complete Python command (three alternating runs per setting) fell from 1.884 s to 0.955 s and from 1.385 s to 0.730 s respectively with four workers. Each clip produced byte-identical JSON across all six runs. These times include probing, hashing, decoding, native analysis and writing JSON.
+
+For an independent check, decode the same source with FFmpeg to a 304-square RGB24 stream using `-fps_mode passthrough`, and pipe it into a reference parcel_rasters executable with default settings. Save the JSONL on stdout. Run:
+
+```sh
+node tests/native/verify_parcel_export.cjs sorting.mp4 sorting.mp4.parcels.json reference.jsonl
+```
+
+The check uses Studio's analysis reader, the source SHA-256, frame timestamps in stream time-base units and pixel owners from the independent replay. Both excerpts passed (156 and 68 instance masks). An additional 33-frame variable-rate MP4 started at 400 ms and passed with eight workers, including the final partial batch.
+
 Open the source video and its JSON in the parcel section of Vision SDK and enable the mask overlay. To render a shareable review of a constant-rate 4:3 recording, use the existing Playwright exporter. The following example assumes a 30 FPS clip.
 
 ```sh

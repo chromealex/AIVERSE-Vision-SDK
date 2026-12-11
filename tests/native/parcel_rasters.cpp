@@ -2,30 +2,63 @@
 // The masks use the same zero-based offsets and one-based owners as the plugin reply.
 #include "../../plugins/vision-sdk/src/ParcelSegmentation.h"
 #include <cstdio>
+#include <deque>
+#include <future>
+#include <string_view>
+#include <utility>
 
-int main() {
-    using namespace aiverse::vision;
-    std::vector<uint8_t> pixels(parcelSide*parcelSide*3);
-    while (size_t n = std::fread(pixels.data(),1,pixels.size(),stdin)) {
-        if (n != pixels.size()) return 1;
-        auto frame = segmentParcels(pixels.data(),n,3);
-        std::printf("{\"objects\":[");
-        bool comma = false;
-        for (const auto& box : frame.boxes) {
-            std::printf("%s[%d,%d,%d,%d]",comma?",":"",box.x,box.y,box.w,box.h);
+using namespace aiverse::vision;
+
+static void emit(const ParcelFrame& frame) {
+    std::printf("{\"objects\":[");
+    bool comma = false;
+    for (const auto& box : frame.boxes) {
+        std::printf("%s[%d,%d,%d,%d]",comma?",":"",box.x,box.y,box.w,box.h);
+        comma = true;
+    }
+    std::printf("],\"maskRuns\":[");
+    comma = false;
+    for (size_t i = 0; i < frame.owners.size();) {
+        const size_t start = i;
+        const auto id = frame.owners[i++];
+        while (i < frame.owners.size() && frame.owners[i] == id) ++i;
+        if (id) {
+            std::printf("%s[%zu,%zu,%u]",comma?",":"",start,i-start,id);
             comma = true;
         }
-        std::printf("],\"maskRuns\":[");
-        comma = false;
-        for (size_t i = 0; i < frame.owners.size();) {
-            const size_t start = i;
-            const auto id = frame.owners[i++];
-            while (i < frame.owners.size() && frame.owners[i] == id) ++i;
-            if (id) {
-                std::printf("%s[%zu,%zu,%u]",comma?",":"",start,i-start,id);
-                comma = true;
-            }
-        }
-        std::puts("]}");
     }
+    std::puts("]}");
+}
+
+int main(int argc, char** argv) {
+    unsigned workers = 1;
+    if (argc != 1) {
+        if (argc != 3 || std::string_view(argv[1]) != "--workers" ||
+            std::string_view(argv[2]).size() != 1 || argv[2][0] < '1' || argv[2][0] > '8') {
+            std::fputs("Usage: parcel_rasters [--workers 1..8]\n", stderr);
+            return 2;
+        }
+        workers = static_cast<unsigned>(argv[2][0] - '0');
+    }
+    constexpr size_t bytes = parcelSide * parcelSide * 3;
+    std::vector<uint8_t> pixels(bytes);
+    std::deque<std::future<ParcelFrame>> pending;
+    auto emitOldest = [&] {
+        emit(pending.front().get());
+        pending.pop_front();
+    };
+    while (const size_t n = std::fread(pixels.data(), 1, bytes, stdin)) {
+        if (n != bytes) return 1;
+        if (workers == 1) {
+            emit(segmentParcels(pixels.data(), bytes, 3));
+        } else {
+            pending.push_back(std::async(std::launch::async, [frame = std::move(pixels)] {
+                return segmentParcels(frame.data(), frame.size(), 3);
+            }));
+            if (pending.size() == workers) emitOldest();
+            pixels.resize(bytes);
+        }
+    }
+    while (!pending.empty()) emitOldest();
+    return std::ferror(stdin) || std::fflush(stdout) != 0;
 }
