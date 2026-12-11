@@ -2220,3 +2220,21 @@ to slam2_video_benchmark.py with these weights and a fresh output MP4 for
 each run. Across the first 120 frames, offline export reached 38.80 FPS at
 320 but produced zero masks. At 640 it reached 16.38 FPS with 119 predicted
 masks, two of six partial labels matched. Timing reflects one run per size.
+
+#### Open an experimental trained parcel model replay in Studio
+
+With the parcel training environment active, export a clip and its exact
+per-frame instance masks using the substituted-background weights:
+
+```sh
+python tests/native/export_parcel_video.py sorting.mp4 "$SWAP/fit/weights/last.pt" sorting.mp4.parcels.json --trained-model
+```
+
+The offline adapter reads RGB24 frames at 304 square and runs single-frame
+CPU segmentation at size 640 and confidence 0.45. In the parcel panel load
+the MP4, import its JSON, and enable the mask overlay. The source digest
+binds the JSON to that exact video. The panel only needs the exported files.
+On a re-encoded 120-frame SLAM-2 excerpt the Studio reader verified all
+timestamps, boxes and 128 masks against a second inference replay. The
+packaged 0.7.39 panel passed its browser import, seek, CSV and reset tests.
+The 128 masks are model predictions and include repeat observations.

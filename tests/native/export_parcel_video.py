@@ -38,12 +38,16 @@ def studio_instances(frame):
     return boxes, masks
 
 
-def export(source, binary, output, workers=1, printed_cartons=False):
+def export(source, binary, output, workers=1, printed_cartons=False, trained_model=False):
     if output.resolve() in {source.resolve(), binary.resolve()}:
         raise ValueError('Choose a separate output file')
     if workers not in range(1, 9):
         raise ValueError('Expected 1 to 8 workers')
     analyzer_cmd = [str(binary.resolve())]
+    if trained_model:
+        if workers != 1 or printed_cartons:
+            raise ValueError('Native replay options are incompatible with trained weights')
+        analyzer_cmd = [sys.executable, Path(__file__).with_name('trained_parcel_rasters.py'), binary.resolve()]
     if workers > 1:
         analyzer_cmd.extend(['--workers', str(workers)])
     if printed_cartons:
@@ -100,4 +104,6 @@ if __name__ == '__main__':
     parser.add_argument('--workers', type=int, choices=range(1, 9), default=1,
                         help='Maximum simultaneous native frames during offline export')
     parser.add_argument('--printed-cartons', action='store_true', help='Include verified printed cartons')
+    parser.add_argument('--trained-model', action='store_true',
+                        help='Use single-category parcel segmentation weights in place of the native executable')
     export(**vars(parser.parse_args()))
