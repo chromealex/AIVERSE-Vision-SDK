@@ -602,3 +602,24 @@ proposals (806 total). The classifier rejected all 31 proposals on seven
 evenly spaced control frames. FFmpeg reported a demux warning on the original
 OGV and returned the expected 193 frames at 25 fps. This experiment provides
 no basis for promoting frame-wide motion to the shipping parcel detector.
+
+### Source resolution and carton localization
+
+Run `python tests/native/conveyor_resolution.py VIDEO DETAIL256_BEST_PT` on
+the pinned SLAM and empty-conveyor videos above. The same seven frames per
+video and the same weights and confidence cutoff (0.25) are used throughout.
+The marked box covers one crossing carton per SLAM frame. Other boxes on that
+recording are unscored. All detections on the empty conveyor are false positives.
+
+| Decoded input | Model image size | Marked cartons at box IoU ≥ 0.50 / 7 | All predicted boxes on SLAM | False boxes on empty conveyor |
+| --- | ---: | ---: | ---: | ---: |
+| 304 square | 640 | 2 | 24 | 1 |
+| Width 304, aspect preserved | 640 | 0 | 1 | 0 |
+| 640 square | 640 | 2 | 14 | 2 |
+| Original aspect and resolution | 640 | 0 | 0 | 0 |
+| Original aspect and resolution | 1280 | 0 | 10 | 3 |
+
+The square 304 input recovered frames 190 and 221, while square 640 recovered
+49 and 156. The combined four distinct hits indicate scale sensitivity, but
+pooling these observations alone does not demonstrate accurate counting.
+The larger original-aspect input supplied no aligned box on this small sample.
