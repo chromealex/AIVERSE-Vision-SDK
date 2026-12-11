@@ -936,3 +936,23 @@ same five-sample background retained 507 of the 508 raw detail256 false
 masks. On the equipment recording sampled at the same cadence it retained
 12 of 42. A longer history interval helps some slow cartons but does not
 satisfy the retention or false-positive gates.
+
+### Convex completion of visible carton masks
+
+Run `python tests/native/convex_carton_replay.py baseline.jsonl convex.jsonl`
+on named native replays, then run `node tests/native/parcel_pair_coverage.cjs
+DATASET baseline.jsonl convex.jsonl`. Each instance keeps every original
+pixel. An unowned pixel is added only when exactly one convex hull covers it.
+The experiment uses no annotations or camera calibration during refinement.
+
+| Set | Frames | Baseline matches | Refined matches | Newly matched / lost labels | Complete touching pairs before → after |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Package-Seg development | 147 | 168 | 169 | 1 / 0 | 6 → 6 of 396 |
+| Package-Seg test | 292 | 338 | 339 | 3 / 2 | 27 → 28 of 1039 |
+| Parcel2D | 294 | 21 | 23 | 2 / 0 | 0 → 0 of 19 |
+| Sorting groups | 6 | 2 | 2 | 0 / 0 | 0 → 0 of 5 |
+
+Two previously matched Package-Seg test parcels fell below the matching
+criterion. The proposal count stays constant, so a missing second instance
+cannot be recovered by this operation alone. The native runtime retains its
+original contours.
