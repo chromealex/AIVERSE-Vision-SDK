@@ -146,7 +146,7 @@ double overlap(const ParcelBox& a, const ParcelBox& b) {
     return double(intersection)/(a.w*a.h + b.w*b.h - intersection);
 }
 
-std::vector<ParcelBox> detect(const uint8_t* data, int channels) {
+std::vector<ParcelBox> denseCandidates(const uint8_t* data, int channels) {
     constexpr int size = 224, grid = size/8, plane = grid*grid;
     std::vector<float> input(3*size*size);
     for (int y = 0; y < size; ++y) for (int x = 0; x < size; ++x) {
@@ -161,7 +161,7 @@ std::vector<ParcelBox> detect(const uint8_t* data, int channels) {
         }
     }
     const auto logits = convolve(std::move(input), size, denseModel());
-    std::vector<ParcelBox> candidates, selected;
+    std::vector<ParcelBox> candidates;
     constexpr double unit = double(side)/grid;
     for (int i = 0; i < plane; ++i) {
         if (logits[i] < -.25) continue;
@@ -173,8 +173,13 @@ std::vector<ParcelBox> detect(const uint8_t* data, int channels) {
         if (b.w >= 5 && b.h >= 5) candidates.push_back(b);
     }
     std::stable_sort(candidates.begin(), candidates.end(), [](const auto& a, const auto& b){ return a.score > b.score; });
+    return candidates;
+}
+
+std::vector<ParcelBox> suppressOverlaps(const std::vector<ParcelBox>& candidates, double threshold) {
+    std::vector<ParcelBox> selected;
     for (const auto& b : candidates)
-        if (std::none_of(selected.begin(),selected.end(),[&](const auto& a){return overlap(a,b)>.4;})) selected.push_back(b);
+        if (std::none_of(selected.begin(),selected.end(),[&](const auto& a){return overlap(a,b)>threshold;})) selected.push_back(b);
     return selected;
 }
 
@@ -228,7 +233,7 @@ ParcelFrame segmentParcels(const uint8_t* pixels, size_t byteCount, int channels
     ParcelFrame result{{},std::vector<uint16_t>(area)};
     if (!passesTextureGate(pixels,channels)) return result;
     std::vector<float> strength(area);
-    for (const auto& b : detect(pixels,channels)) {
+    for (const auto& b : suppressOverlaps(denseCandidates(pixels,channels), .4)) {
         const auto crop = maskCrop(pixels,channels,b);
         const auto core = std::count_if(crop.logits.begin(),crop.logits.end(),[](float v){return v>2;});
         if (core + 45*b.score < 140) continue;

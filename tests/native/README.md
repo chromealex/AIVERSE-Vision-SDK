@@ -46,16 +46,29 @@ build/parcel_rasters < "$D/test.rgb" > output.jsonl
 node tests/native/proposal_losses.cjs "$D" stages.jsonl output.jsonl
 ```
 
-The audit first records the actual one-to-one mask matches at IoU ≥ 0.50. For each remaining reference it compares the bounding box of its rasterized polygon to every candidate after suppression, using box IoU ≥ 0.50. A box can cover more than one reference in this diagnostic. The groups locate likely bottlenecks; they do not estimate how many correct masks a relaxed filter would recover.
+The audit first records the actual one-to-one mask matches at IoU ≥ 0.50. For each remaining reference it compares the bounding box of its rasterized polygon to the scored candidates both before and after suppression, using box IoU ≥ 0.50. A box can cover more than one reference in this diagnostic. The groups locate likely bottlenecks; they do not estimate how many correct masks a relaxed filter would recover.
 
 | Reference outcome | Package-Seg test | Development sample |
 | --- | ---: | ---: |
 | Labelled instances | 2,389 | 1,538 |
 | Mask matched | 338 | 168 |
 | No reference pixels at 304 square | 1 | 0 |
-| No aligned proposal after suppression | 1,776 | 1,206 |
+| No aligned scored candidate before suppression | 1,767 | 1,204 |
+| Last aligned candidate lost during suppression | 9 | 2 |
 | Aligned proposal on a rejected frame | 16 | 0 |
 | Aligned proposal but no aligned box survived foreground filtering | 241 | 160 |
 | Aligned final box but no mask match | 17 | 4 |
 
 In a separate experiment the dense input size was changed from 224 to 288, keeping the 304-square source, weights and all thresholds fixed. Test matches increased from 338 to 414, while unmatched predictions increased from 85 to 241. Development matches fell from 168 to 162 and unmatched predictions increased from 35 to 82. The 174 empty controls remained clear at both sizes. The plugin continues to use the 224-pixel input.
+
+Relaxing overlap suppression from 0.40 to 0.65 recovered one additional test match and added four unmatched predictions. The development result was unchanged. Lowering the dense score cutoff from −0.25 to −1.5 with default suppression produced the following results. Each cell gives matched / unmatched predictions at mask IoU ≥ 0.50.
+
+| Evaluation set | Default | Lower score cutoff |
+| --- | ---: | ---: |
+| Package-Seg test (292 frames) | 338 / 85 | 401 / 96 |
+| Package-Seg development (147 frames) | 168 / 35 | 183 / 40 |
+| Parcel2D (294 frames) | 21 / 17 | 21 / 19 |
+| Sorting sample (6 frames) | 2 / 0 | 2 / 0 |
+| Empty controls (174 frames) | 0 / 0 | 0 / 0 |
+
+Neither threshold change was adopted. The lower cutoff recovered additional Package-Seg instances but increased unmatched predictions on Parcel2D without recovering a parcel there. The pre-suppression alignment counts point to the scored box candidates as the first stage to improve.

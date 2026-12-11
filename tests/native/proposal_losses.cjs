@@ -24,7 +24,7 @@ function aligned([x,y,w,h], [a,b,c,d]) {
         Math.max(0, Math.min(y+h,b+d)-Math.max(y,b));
     return intersection/(w*h+c*d-intersection) >= .5;
 }
-const totals = {frames:polygons.length, labels:0, emptyReferenceRaster:0, maskMatched:0, noAlignedProposal:0,
+const totals = {frames:polygons.length, labels:0, emptyReferenceRaster:0, maskMatched:0, noAlignedDenseCandidate:0, lostAlignmentDuringSuppression:0,
     frameRejectedWithProposal:0, noAlignedRetainedBox:0, retainedBoxWithoutMaskMatch:0};
 for (const [i, frame] of outputs.entries()) {
     const trace = traced[i];
@@ -44,7 +44,8 @@ for (const [i, frame] of outputs.entries()) {
         if (found[j]) { totals.maskMatched++; continue; }
         if (!ref.length) { totals.emptyReferenceRaster++; continue; }
         const target=bounds(ref);
-        if (!trace.proposals.some(box=>aligned(target,box))) totals.noAlignedProposal++;
+        if (!trace.beforeSuppression.some(box=>aligned(target,box))) totals.noAlignedDenseCandidate++;
+        else if (!trace.proposals.some(box=>aligned(target,box))) totals.lostAlignmentDuringSuppression++;
         else if (!trace.acceptedFrame) totals.frameRejectedWithProposal++;
         else if (!frame.objects.some(box=>aligned(target,box))) totals.noAlignedRetainedBox++;
         else totals.retainedBoxWithoutMaskMatch++;
