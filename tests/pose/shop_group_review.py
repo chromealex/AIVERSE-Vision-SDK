@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
+from time import perf_counter
 
 from PIL import Image
 from backend import load
@@ -15,7 +16,7 @@ from overlay import render
 from studio_review import package_review
 
 
-def export(source_dir, runtime, output, *, continuation=False):
+def export(source_dir, runtime, output, *, continuation=False, mirror_agreement=False):
     name = 'ShopAssistant1cor'
     source = source_dir / (name + '.mpg')
     annotations = source_dir / 'csa1gt.xml'
@@ -31,6 +32,8 @@ def export(source_dir, runtime, output, *, continuation=False):
     indices = range(start, start + 100, 2)
     rows, layout = [], []
     totals = Counter()
+    inference_seconds = 0.0
+    stage_counts = {stage: Counter() for stage in ('selected', 'checked')}
     shoulder_points = []
     misses = []
     # One distant figure is visible throughout the continuation but absent from the XML.
@@ -47,9 +50,20 @@ def export(source_dir, runtime, output, *, continuation=False):
             for index, frame in samples(source, 1675, indices):
                 if index not in indices:
                     continue
-                poses = infer(frame.resize((640, 480), Image.Resampling.BILINEAR))[-1]
-                native = [{j: (x * frame.width / 640, y * frame.height / 480)
-                           for j, (x, y) in pose.items()} for pose in poses]
+                resized = frame.resize((640, 480), Image.Resampling.BILINEAR)
+                started = perf_counter()
+                stages = infer(resized, compare_agreement=mirror_agreement)
+                poses = stages[-1]
+                inference_seconds += perf_counter() - started
+                def source_poses(items):
+                    return [{j: (x * frame.width / 640, y * frame.height / 480)
+                             for j, (x, y) in pose.items()} for pose in items]
+
+                native = source_poses(poses)
+                if mirror_agreement:
+                    for key, items in zip(stage_counts, stages[1:3], strict=True):
+                        hits = len(assign(refs[index], source_poses(items)))
+                        stage_counts[key].update(matched=hits, unmatched=len(items)-hits)
                 pairs = assign(refs[index], native)
                 matched = len(pairs)
                 if continuation:
@@ -79,7 +93,10 @@ def export(source_dir, runtime, output, *, continuation=False):
         for path in (video, video.with_suffix('.pose.json')):
             path.replace(output / path.name)
     report = dict(frames=len(rows), **totals, shoulders=summarize(shoulder_points),
-                  missedAnnotations=misses)
+                  missedAnnotations=misses, mirrorAgreement=mirror_agreement,
+                  inferenceSeconds=inference_seconds)
+    if mirror_agreement:
+        report['officialMatchesBeforeRecovery'] = stage_counts
     if continuation:
         report['additionalVisualCheck'] = dict(supplemental, sourceBox=background[0]['box'])
     (output / (video.stem + '-metrics.json')).write_text(json.dumps(report, indent=2) + '\n')
@@ -91,4 +108,5 @@ if __name__ == '__main__':
     for key in ('source_dir', 'runtime', 'output'):
         parser.add_argument(key, type=Path)
     parser.add_argument('--continuation', action='store_true', help='Score the next four seconds as the third person enters')
+    parser.add_argument('--mirror-agreement', action='store_true', help='Recover rejected poses supported by both views')
     print(json.dumps(export(**vars(parser.parse_args()))))

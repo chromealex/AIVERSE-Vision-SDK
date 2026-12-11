@@ -677,3 +677,21 @@ misses and ten fully matched frames. This retrospective local check does
 not independently establish precision or joint accuracy for the distant
 figure. The Studio review keeps its published-annotation counts; the
 separate metrics JSON records the additionalVisualCheck.
+
+Use --mirror-agreement on either shop_group_review.py excerpt to allow
+a selected pose rejected by crop verification back into the offline review
+when enough anatomical joints agree between direct and mirrored views.
+Both modes already evaluate both views. The metrics include model-call
+time only, excluding resizing, XML scoring, rendering, encoding and setup.
+
+On source frames 200–298, both modes matched 100/113 official appearances
+and 200/202 visible shoulders within 10% of annotated height. Recovery
+added two poses, on frames 224 and 230. Visual inspection of both source
+frames shows that each recovered pose corresponds to a real distant person
+outside the XML boxes. Before crop verification the selected set already
+missed thirteen official appearances. On 300–398, selected, verified and
+recovered outputs each matched 87/127 with 45 unmatched in the XML,
+including 45 verified background appearances. Recovery left shoulder hits
+at 174/212. For 50 frames on four CPU threads the two default model-call
+times were 8.49 and 8.84 seconds, versus 8.49 and 8.86 seconds with recovery
+(one pass per mode and excerpt). No throughput improvement is established.
