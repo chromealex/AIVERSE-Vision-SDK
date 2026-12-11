@@ -742,3 +742,37 @@ node tests/belts/full-frame-mask-score.cjs "$D" extra-confirmed.jsonl summary.js
 All three additions occurred on the Package-Seg test set. Requiring all
 three sources of evidence recovered fewer true instances than the existing
 crop-stability experiment and still introduced one unmatched prediction.
+
+### Where adjacent parcel detections are lost
+
+Compare physical reference instances and touching pairs before and after the
+crop confirmation step. All rows use detail256 at model size 640 with a
+304-square source. The raw row evaluates detail256 alone. Disjoint additions
+retain all native instances and add every candidate with no native pixels.
+Confirmed additions also require a matching native crop mask. A complete
+pair requires two distinct predictions matched to the two annotations in
+the same frame at mask IoU ≥ 0.50.
+
+| Stage | Development: matched / unmatched / complete pairs | Test: matched / unmatched / complete pairs |
+| --- | ---: | ---: |
+| Native | 168 / 35 / 6 | 338 / 85 / 27 |
+| Raw detail256 | 421 / 291 / 34 | 877 / 686 / 189 |
+| Disjoint additions | 432 / 295 / 31 | 864 / 666 / 155 |
+| Confirmed additions | 175 / 41 / 6 | 374 / 95 / 28 |
+
+Relative to the native output, disjoint additions recovered 128 complete
+test pairs and kept all 27 original pairs. Crop confirmation retained just
+one of those 128 gains. It also removed 571 unmatched predictions. The
+disjoint rule alone introduced 508 predictions on 174 parcel-free frames.
+On Parcel2D it added 224 matches and 46 unmatched predictions. On six sorting
+frames it added seven matches and 22 unmatched predictions.
+
+Use the same evaluation for a 640-square source by supplying the corresponding
+detail256 replay. Disjoint additions then yielded 116 complete test pairs
+with 428 unmatched predictions and 21 development pairs with 232 unmatched.
+Neither source resolution meets the release requirements.
+
+```sh
+node tests/native/parcel_pair_coverage.cjs "$D" baseline.jsonl detail256.jsonl agreed.jsonl
+node tests/native/parcel_pair_coverage.cjs --disjoint "$D" baseline.jsonl detail256.jsonl
+```
