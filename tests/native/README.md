@@ -887,3 +887,29 @@ elsewhere. This recording tests repeated errors in a single scene, rather
 than 22 independent equipment types. Training on native proposals still
 failed to suppress these errors and discarded 12 of 21 real Parcel2D
 matches even at the lower threshold. The filter remains experimental.
+
+### Fixed-camera background veto on equipment and real cartons
+
+Run `python tests/native/parcel_background_replay.py "$D" baseline.jsonl kept.jsonl`
+on ordered samples. The offline experiment compares each pixel with the
+median of the previous five RGB samples from that recording. It retains a mask
+when at least 20% of its pixels differ by 16 or more on any RGB channel.
+The first five samples pass through. The filter has no annotated regions or
+camera-specific thresholds.
+
+On 22 one-second samples of the baggage handling equipment, 6 of 22 native
+false masks remained (5 during warmup). On the four other parcel-free clips
+at the same cadence, all 81 false masks from the original shape-verifier
+replay remained. The underlying proposal generators differ across these
+two sets, so the reductions should be reported separately.
+
+For the annotated 30 Hz sorting videos, supply
+`--sorting-video-root "$VIDEO_DIR"` to decode the actual five frames before
+each annotation. The decoded current RGB must equal the benchmark raster
+byte-for-byte. Compare both outputs with parcel_pair_coverage.cjs. On the
+six group samples both native matches were suppressed. On 16 additional
+outline samples from the same two recordings both native matches were
+also suppressed. Using sparse annotation samples as the history instead
+retained all four; that result misrepresents full-rate processing.
+The background veto remains offline because it suppresses real cartons
+whose appearance persists across consecutive frames.
