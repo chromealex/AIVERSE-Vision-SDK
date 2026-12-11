@@ -2085,3 +2085,13 @@ preview rendering and encoding submission. All 120 frames exceeded 40 ms,
 with 95th percentile 64.36 ms. Of six partially labelled parcels in four
 frames, one matched at IoU 0.5. The 120 masks across the clip include repeat
 observations. The timing measures offline export outside Studio.
+
+Pass `--prefetch` to decode at most one frame ahead during offline export.
+In four runs (serial, prefetch, prefetch, serial), serial throughput was
+16.82 and 16.39 FPS and prefetch throughput was 21.51 and 21.80 FPS.
+FFmpeg framemd5 matched across all 120 decoded output frames in every run.
+The report's frame time measures the consumer loop. With prefetch the
+average interval from a frame's decode start to its encoder submission
+increased to 90.5–91.8 ms from 59.4–61.0 ms. This includes time queued
+behind the preceding frame. Parcel recall on the partial reference remained
+one of six. Studio playback and camera-to-display latency are unmeasured.
