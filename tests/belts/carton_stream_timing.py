@@ -18,7 +18,11 @@ def main():
     for name in ('video', 'sam', 'backbone', 'shared', 'baseline', 'candidate'):
         parser.add_argument(name, type=Path)
     parser.add_argument('--frames', type=int, default=90)
+    parser.add_argument('--batch-context', action='store_true', help='Batch masked and surrounding crops for the candidate')
+    parser.add_argument('--batch-size', type=int, default=32, help='Maximum candidate crop batch size')
     args = parser.parse_args()
+    if args.batch_size < 1:
+        parser.error('--batch-size must be positive')
     if args.frames < 1:
         parser.error('--frames must be positive')
     cap = cv2.VideoCapture(str(args.video))
@@ -38,7 +42,9 @@ def main():
     selectors = {}
     for mode in ('baseline', 'candidate'):
         detail = torch.load(getattr(args, mode), map_location='cpu', weights_only=True)
-        selectors[mode] = size_selector(backbone, shared, detail, neighbors=True)
+        selectors[mode] = size_selector(backbone, shared, detail, neighbors=True,
+                                        batch_context=args.batch_context and mode == 'candidate',
+                                        batch_size=args.batch_size if mode == 'candidate' else 32)
 
     def proposals(frame):
         result, = model.predict(frame, imgsz=640, conf=.4, iou=.9, retina_masks=True, device='cpu', verbose=False)
@@ -51,7 +57,9 @@ def main():
         select(frames[0], masks)
     timings = {name: [] for name in selectors}
     mask_counts = dict.fromkeys(selectors, 0)
+    identical_frames = 0
     for i, frame in enumerate(frames):
+        outputs = {}
         order = reversed(selectors) if i % 2 else selectors
         for name in order:
             start = perf_counter()
@@ -61,9 +69,14 @@ def main():
             classified = perf_counter()
             filtered = [mask for mask in selected if not surrounding_surface(mask, selected)]
             end = perf_counter()
+            outputs[name] = filtered
             mask_counts[name] += len(filtered)
             timings[name].append((segmented-start, classified-segmented, end-classified))
-    report = dict(frames=len(frames), video_sha256=hashlib.sha256(args.video.read_bytes()).hexdigest())
+        left, right = outputs.values()
+        if len(left) == len(right) and all(np.array_equal(a,b) for a,b in zip(left,right)):
+            identical_frames += 1
+    report = dict(identical_frames=identical_frames, batch_context=args.batch_context, candidate_batch_size=args.batch_size,
+                  frames=len(frames), video_sha256=hashlib.sha256(args.video.read_bytes()).hexdigest())
     for name, durations in timings.items():
         durations = np.array(durations)
         totals = durations.sum(axis=1)

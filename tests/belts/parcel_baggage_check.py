@@ -68,10 +68,10 @@ def training_crops(packages, bags, images):
 
 
 @torch.inference_mode()
-def features(model, patches):
+def features(model, patches, *, batch_size=32):
     rows = []
-    for i in range(0, len(patches), 32):
-        rgb = torch.from_numpy(np.stack(patches[i:i+32])).permute(0, 3, 1, 2).float() / 255
+    for i in range(0, len(patches), batch_size):
+        rgb = torch.from_numpy(np.stack(patches[i:i+batch_size])).permute(0, 3, 1, 2).float() / 255
         rows.extend(model(rgb.contiguous(), embed=[4, 6, 10]))
     return F.normalize(torch.stack(rows))
 

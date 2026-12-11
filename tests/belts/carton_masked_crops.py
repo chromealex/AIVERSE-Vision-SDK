@@ -21,7 +21,7 @@ from carton_visible_mask_audit import audit, compare
 from parcel_baggage_check import features
 
 
-def crop_vectors(backbone, image, masks, *, context=False):
+def crop_vectors(backbone, image, masks, *, context=False, batch_context=False, batch_size=32):
     patches, surroundings = [], []
     src_h, src_w = masks[0].shape
     dst_h, dst_w = image.shape[:2]
@@ -51,10 +51,14 @@ def crop_vectors(backbone, image, masks, *, context=False):
             dx, dy = max(1, round(w * .25)), max(1, round(h * .25))
             surrounding = image[max(0, y-dy):y+h+dy, max(0, x-dx):x+w+dx]
             surroundings.append(cv2.resize(surrounding, (96, 96))[:, :, ::-1].copy())
-    masked_features = features(backbone, patches)
     if not context:
-        return masked_features
-    combined = torch.cat((masked_features, features(backbone, surroundings)), dim=1)
+        return features(backbone, patches, batch_size=batch_size)
+    if batch_context:
+        masked_features, context_features = features(backbone, patches + surroundings, batch_size=batch_size).chunk(2)
+    else:
+        masked_features = features(backbone, patches, batch_size=batch_size)
+        context_features = features(backbone, surroundings, batch_size=batch_size)
+    combined = torch.cat((masked_features, context_features), dim=1)
     return torch.nn.functional.normalize(combined)
 
 
@@ -330,13 +334,14 @@ def projected_features(vectors, head):
     return torch.cat((vectors, fourier * (2 / fourier.shape[1])**.5), dim=1)
 
 
-def crop_selector(backbone, head):
+def crop_selector(backbone, head, *, batch_context=False, batch_size=32):
     encode = frame_vectors if head.get('shared', False) else crop_vectors
+    options = dict(batch_context=batch_context, batch_size=batch_size) if encode is crop_vectors else {}
     def select(image, proposals):
         masks = [p for p in proposals if p.any()]
         if not masks:
             return []
-        vectors = encode(backbone, image, masks, context=head.get('context', False))
+        vectors = encode(backbone, image, masks, context=head.get('context', False), **options)
         logits = projected_features(vectors, head) @ head['w'] + head['b']
         return [mask for mask, logit in zip(masks, logits, strict=True) if logit >= 0]
     return select
@@ -375,13 +380,14 @@ def surrounding_surface(mask, detections):
     return any(not np.any(first & second) for i, first in enumerate(enclosed) for second in enclosed[i+1:])
 
 
-def size_selector(backbone, shared_head, detail_head, *, neighbors=False):
+def size_selector(backbone, shared_head, detail_head, *, neighbors=False, batch_context=False, batch_size=32):
     """Use the crop encoder for proposals smaller than 32 squared on the 304 scoring raster."""
     if not shared_head.get('shared') or detail_head.get('shared'):
         raise ValueError('Expected a shared classifier and a separate crop classifier')
     if shared_head.get('negative_source') != detail_head.get('negative_source'):
         raise ValueError('Both heads must have the same negative-recording exclusion')
-    detail, shared = crop_selector(backbone, detail_head), crop_selector(backbone, shared_head)
+    detail = crop_selector(backbone, detail_head, batch_context=batch_context, batch_size=batch_size)
+    shared = crop_selector(backbone, shared_head)
     def select(image, proposals):
         masks = list(proposals)
         small, large = [], []
@@ -431,6 +437,8 @@ def main():
     sorting.add_argument('--review-video', type=Path, help='Render every annotated sample with its matched contours')
     for check_mode in (check, packages, sorting):
         check_mode.add_argument('--reject-surfaces', action='store_true', help='Reject broad masks surrounding multiple separate detections')
+        check_mode.add_argument('--batch-size', type=int, default=32, help='Maximum crop batch size')
+        check_mode.add_argument('--batch-context', action='store_true', help='Encode masked and surrounding crops in the same batch')
         check_mode.add_argument('--neighbors', action='store_true', help='Recheck touching medium masks with crop features')
         check_mode.add_argument('--small-head', type=Path, help='Use separate crop features for small mask proposals')
     args = parser.parse_args()
@@ -440,13 +448,16 @@ def main():
         fit(args, backbone)
         return
     head = torch.load(args.head, map_location='cpu', weights_only=True)
+    if args.batch_size < 1:
+        parser.error('--batch-size must be positive')
     if args.neighbors and not args.small_head:
         parser.error('--neighbors requires --small-head')
     if args.small_head:
         detail = torch.load(args.small_head, map_location='cpu', weights_only=True)
-        select = size_selector(backbone, head, detail, neighbors=args.neighbors)
+        select = size_selector(backbone, head, detail, neighbors=args.neighbors,
+                               batch_context=args.batch_context, batch_size=args.batch_size)
     else:
-        select = crop_selector(backbone, head)
+        select = crop_selector(backbone, head, batch_context=args.batch_context, batch_size=args.batch_size)
     if args.reject_surfaces:
         classify = select
         def select(image, proposals):

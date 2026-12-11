@@ -1,0 +1,74 @@
+{
+  "scope": "Offline CPU, 3 PyTorch threads, predecoded 304-square frames. Same linear weights and alternating mode order. Identical frames compare all ordered masks pixel for pixel.",
+  "runs": {
+    "sorting_32": {
+      "identical_frames": 90,
+      "batch_context": true,
+      "frames": 90,
+      "video_sha256": "9862b05d4f654ef670267e2e12983df4b88ad70867f2f8ec3d3c560ec066ed44",
+      "baseline": {
+        "masks": 268,
+        "fps": 4.03,
+        "proposal_ms": 103.666,
+        "classifier_ms": 144.273,
+        "surface_ms": 0.023,
+        "p95_ms": 348.75
+      },
+      "candidate": {
+        "masks": 268,
+        "fps": 3.55,
+        "proposal_ms": 110.378,
+        "classifier_ms": 171.2,
+        "surface_ms": 0.019,
+        "p95_ms": 300.18
+      },
+      "candidate_batch_size": 32
+    },
+    "inventory_32": {
+      "identical_frames": 45,
+      "batch_context": true,
+      "frames": 45,
+      "video_sha256": "853814864a0244cb326f9add1816c9117c629272f1dd4bd28a1ab98118da989c",
+      "baseline": {
+        "masks": 103,
+        "fps": 5.79,
+        "proposal_ms": 114.095,
+        "classifier_ms": 58.748,
+        "surface_ms": 0.016,
+        "p95_ms": 337.34
+      },
+      "candidate": {
+        "masks": 103,
+        "fps": 3.57,
+        "proposal_ms": 112.613,
+        "classifier_ms": 167.205,
+        "surface_ms": 0.015,
+        "p95_ms": 482.27
+      },
+      "candidate_batch_size": 32
+    },
+    "sorting_8": {
+      "identical_frames": 90,
+      "batch_context": true,
+      "candidate_batch_size": 8,
+      "frames": 90,
+      "video_sha256": "9862b05d4f654ef670267e2e12983df4b88ad70867f2f8ec3d3c560ec066ed44",
+      "baseline": {
+        "masks": 268,
+        "fps": 3.36,
+        "proposal_ms": 125.509,
+        "classifier_ms": 171.98,
+        "surface_ms": 0.023,
+        "p95_ms": 477.64
+      },
+      "candidate": {
+        "masks": 268,
+        "fps": 4.75,
+        "proposal_ms": 127.359,
+        "classifier_ms": 83.216,
+        "surface_ms": 0.024,
+        "p95_ms": 395.88
+      }
+    }
+  }
+}
