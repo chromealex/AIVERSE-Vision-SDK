@@ -364,3 +364,23 @@ Requantize and build each experimental C++ executable as described above. For th
 | Negative controls | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
 
 Frame-local reference assignment on Package-Seg test reveals regressions hidden by the net counts. The output-only refit gained 30 references and lost 20 previously matched references. The spatial-feature refit gained 54 and lost 43. The agreed additions preserved all 338 original matches but introduced five unmatched masks. Before suppression the spatial-feature refit supplied aligned boxes for 346 of the 1,457 references under 32 pixels versus 302 for the shipped model. It still missed 1,111 small references at the proposal stage. Neither refit nor their combination is enabled in the distributed plugin.
+
+### Early sorting sequence with gripper occlusions
+
+The early sample uses source frames 180 and 390 from each of file-004 and file-005 (6 and 13 seconds). Visible carton polygons were traced before scoring these frames, then overlaid on the source pixels for a visual check. The four frames contain 9, 7, 5 and 4 visible carton instances respectively. Counts include repeat appearances across frames. Grippers are excluded from the approximate polygons. The timestamps are disjoint from the other polygon samples, but the recordings and camera views are shared.
+
+```sh
+python3 tests/belts/sorting-split.py "$RECORDINGS" "$D" --early
+build/parcel_rasters < "$D/test.rgb" > native.jsonl
+node tests/native/score_parcels.cjs "$D" native.jsonl --pairs
+node tests/belts/mask-audit.cjs "$D" - single.json --early --single
+node tests/belts/mask-audit.cjs "$D" - multi.json --early --multi-size
+```
+
+| Path | Matched / 25 | Missed | Unmatched masks | Both members of a touching pair / 21 |
+| --- | ---: | ---: | ---: | ---: |
+| Native C++ | 1 | 24 | 1 | 0 |
+| Studio single pass | 2 | 23 | 0 | 0 |
+| Studio multi-size | 13 | 12 | 1 | 3 |
+
+At IoU 0.50, the first recording yielded 4 of 9 and 1 of 7 matched masks in the multi-size path. On the second recording it yielded 5 of 5 and 3 of 4. In the native trace, 17 missed instances lacked an aligned dense candidate before suppression, five had a candidate on a rejected frame, and two lost aligned candidates during final selection. The four-frame sample is a regression case for cluttered printed cartons; it cannot establish general video accuracy.

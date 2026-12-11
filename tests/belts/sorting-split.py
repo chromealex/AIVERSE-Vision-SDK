@@ -44,7 +44,7 @@ def visible_bounds(polygon):
     return [min(x), min(y), max(x)-min(x), max(y)-min(y)]
 
 
-def polygon_inputs(directory, manifest, replay=False, groups=False):
+def polygon_inputs(directory, manifest, replay=False, groups=False, early=False):
     if manifest['raster'] != [304, 304]:
         raise ValueError('Expected 304-pixel reference coordinates')
     inputs, polygons = [], []
@@ -52,6 +52,8 @@ def polygon_inputs(directory, manifest, replay=False, groups=False):
         ids = [(8*i+1)*clip['frameCount']//32 for i in range(4)] if replay else [(2*i+1)*clip['frameCount']//16 for i in range(8)]
         if groups:
             ids = [k*clip['frameCount']//48 for k in (11,28,43)]
+        if early:
+            ids = [180, 390]
         if clip['file'] != name or list(clip['frames']) != list(map(str, ids)):
             raise ValueError('Unexpected sorting recording or sample positions')
         boxes = {key: [visible_bounds(p) for p in row] for key, row in clip['frames'].items()}
@@ -60,11 +62,12 @@ def polygon_inputs(directory, manifest, replay=False, groups=False):
     return inputs, polygons
 
 
-def decode(video, output, second=None, holdout=False, extra=False, outlines=False, replay=False, groups=False):
+def decode(video, output, second=None, holdout=False, extra=False, outlines=False, replay=False, groups=False, early=False):
     polygons = None
-    if outlines or replay or groups:
-        manifest = json.loads(Path(__file__).with_name('sorting-groups.json' if groups else 'sorting-replay.json' if replay else 'sorting-polygons.json').read_text())
-        inputs, polygons = polygon_inputs(video, manifest, replay, groups)
+    if outlines or replay or groups or early:
+        suffix = 'early' if early else 'groups' if groups else 'replay' if replay else 'polygons'
+        manifest = json.loads(Path(__file__).with_name(f'sorting-{suffix}.json').read_text())
+        inputs, polygons = polygon_inputs(video, manifest, replay, groups, early)
     elif second is None:
         manifest = 'sorting-extra.json' if extra else 'sorting-holdout.json' if holdout else 'sorting-reference.json'
         ref = json.loads(Path(__file__).with_name(manifest).read_text())
@@ -101,9 +104,10 @@ if __name__ == '__main__':
                       help='Use a folder containing file-004.mp4 and file-005.mp4')
     mode.add_argument('--replay', action='store_true', help='Eight additional sorting frames with visible outlines')
     mode.add_argument('--groups', action='store_true', help='Six new frames from the printed-carton recordings')
+    mode.add_argument('--early', action='store_true', help='Use fixed six- and thirteen-second sorting outlines')
     mode.add_argument('--extra', action='store_true', help='Six additional file-002 timestamps')
     mode.add_argument('--holdout', action='store_true', help='Use file-002.mp4')
     mode.add_argument('--grasp-second', type=Path,
                         help='Use the grasp regression with top.mp4 as video and file-001.mp4 here')
     args = parser.parse_args()
-    decode(args.video, args.output, args.grasp_second, args.holdout, args.extra, args.outlines, args.replay, args.groups)
+    decode(args.video, args.output, args.grasp_second, args.holdout, args.extra, args.outlines, args.replay, args.groups, args.early)

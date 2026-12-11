@@ -43,6 +43,16 @@ class SortingPolygons(unittest.TestCase):
         with self.assertRaises(ValueError):
             inputs(HERE, new, replay=True)
 
+    def test_early_sample_is_disjoint_and_uses_same_source_pixels(self):
+        new = json.loads((HERE/'sorting-early.json').read_text())
+        clips, polygons = inputs(HERE, new, early=True)
+        self.assertEqual(list(map(len, polygons)), [9, 7, 5, 4])
+        for filename in ('sorting-polygons.json', 'sorting-replay.json', 'sorting-groups.json'):
+            old = json.loads((HERE/filename).read_text())
+            for (_, clip), prior in zip(clips, old['clips'], strict=True):
+                self.assertEqual(clip['sha256'], prior['sha256'])
+                self.assertTrue(set(clip['frames']).isdisjoint(prior['frames']))
+
     def test_invalid_outline(self):
         for points in ([], [0, 0, 1, 1, 2, 2], [1, 2, 3, 4, 5, 6, 7],
                        [0, 0, 1, 1, 305, 0], [1, 3, 2, 4, float('nan'), 2]):
