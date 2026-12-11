@@ -3023,3 +3023,13 @@ members of 121/79 touching pairs out of 1,039. All 25 refit images with
 a correct count still had mask errors. On the separate 57 empty Heathrow
 frames detections fell from 177 to 88, but square-input SLAM-2 recall
 remained 1/6. The development precision floor did not transfer to test.
+
+Use `full-frame-mask-score.cjs DATASET PREDICTIONS OUTPUT --contact-misses`
+to classify each touching label once. Matched labels are counted first,
+then missed labels with shared-mask evidence, then remaining labels by
+their best IoU with any output. On 292 Package-Seg test photos with 1,379
+touching labels, the parent at 0.50 matched 391. Of 988 missed labels,
+712 had no overlapping output and 39 had shared-mask evidence. The refit
+at the frozen 0.60 cutoff matched 321, with 744 misses having no overlap
+and 40 having shared-mask evidence. These figures describe output masks
+and cannot by themselves locate the internal stage that lost a proposal.
