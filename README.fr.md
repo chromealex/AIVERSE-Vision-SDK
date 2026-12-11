@@ -5,7 +5,7 @@
 
 [en](README.md) · [ru](README.ru.md) · [de](README.de.md) · [fr](README.fr.md) · [es](README.es.md) · [pt-BR](README.pt-BR.md) · [ja](README.ja.md) · [ko](README.ko.md) · [zh-CN](README.zh-CN.md)
 
-# Vision SDK 0.7.22 · Preview
+# Vision SDK 0.7.23 · Preview
 
 **Inclus · détection, masques et comptage de colis**
 
@@ -17,7 +17,7 @@ Vision SDK permet d’analyser des vidéos, de relier deux vues et d’annoter d
 
 Importez des détections horodatées de toute catégorie en JSON. Tracez les contours et exportez les annotations par classe. Le détecteur intégré reconnaît les colis. La démo routière utilise un modèle externe.
 
-[Vision-SDK-0.7.22.zip](https://github.com/chromealex/AIVERSE-Vision-SDK/releases/download/v0.7.22/Vision-SDK-0.7.22.zip)
+[Vision-SDK-0.7.23.zip](https://github.com/chromealex/AIVERSE-Vision-SDK/releases/download/v0.7.23/Vision-SDK-0.7.23.zip)
 
 Décompressez le ZIP dans le dossier utilisateur StudioPlugins. Dans Plugin Manager, cliquez sur Reload installed puis Open Vision SDK. Nécessite aiverse-panel-1. L’entraînement est séparé. La démo 3D est indépendante de la vidéo.
 

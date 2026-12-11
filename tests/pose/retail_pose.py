@@ -50,25 +50,45 @@ def crop(image, box):
     return rgb.transpose(2,0,1), (x,y,step)
 
 
-def joints(xx, yy, transform, size):
+def joints(xx, yy, transform, size, *, partial=False):
     x,y,step = transform
     width,height = size
     result = {}
     for j in range(5,17):
-        if min(xx[j].max(),yy[j].max()) < .25:
+        if min(xx[j].max(),yy[j].max()) < (.20 if partial else .25):
             continue
         a = round(x+int(xx[j].argmax())*.5*step)
         b = round(y+int(yy[j].argmax())*.5*step)
         if 0 <= a < width and 0 <= b < height:
             result[j] = a,b
+    if partial:
+        return result
     if len(result) >= 6 and {5,6,11,12}.issubset(result) and sum(i in result and j in result for i,j in links) >= 5:
         return result
     return {}
 
 
+def upright_retry(points, anchors, span):
+    """Require standing geometry and independent lower-body evidence."""
+    if not {5,6,11,12,13,14,15,16}.issubset(points):
+        return False
+    for side in (0,1):
+        ys = [points[j+side][1] for j in (5,11,13,15)]
+        if any(b-a < .06*span for a,b in zip(ys,ys[1:])):
+            return False
+    from math import dist
+    # Compare pairs without assuming that mirrored legs have the same ordering.
+    for joint in (11,13,15):
+        if not any(j in anchors and dist(anchors[j],points[i]) <= .12*span
+                   for j in (joint,joint+1) for i in (joint,joint+1)):
+            return False
+    return True
+
+
 class RetailPose:
-    def __init__(self, assets, detector, coreml=False, *, compact_grid=False):
+    def __init__(self, assets, detector, coreml=False, *, compact_grid=False, retry_small=False):
         self.compact_grid = compact_grid
+        self.retry_small = retry_small
         self.grid_pool = None
         self.detector = session(detector, DETECTOR, coreml)
         self.pose = session(assets/'Runtime/rtm.zip', JOINTS)
@@ -86,6 +106,7 @@ class RetailPose:
             tensor, transform = crop(image,bounds)
             crops.append((tensor, transform, float(box[4])))
         output = []
+        retries = []
         for start in range(0,len(crops),8):
             group = crops[start:start+8]
             xx, yy = self.pose.run(None, {'input':np.stack([r[0] for r in group])})
@@ -93,6 +114,23 @@ class RetailPose:
                 points = joints(a,b,rect,image.size)
                 if points:
                     output.append((confidence,points))
+                # Only retry tiny figures upsampled at least fourfold for the pose model.
+                elif getattr(self, 'retry_small', False) and rect[2] <= .25:
+                    anchors = joints(a,b,rect,image.size,partial=True)
+                    if all(j in anchors or j+1 in anchors for j in (11,13,15)):
+                        x,y,step = rect
+                        cx,cy = x+96*step,y+128*step
+                        half = step*128*1.15/1.25
+                        tensor,region = crop(image,(cx-half*.75,cy-half,cx+half*.75,cy+half))
+                        retries.append((tensor,region,anchors,step*256,confidence))
+        for start in range(0,len(retries),8):
+            group = retries[start:start+8]
+            xx, yy = self.pose.run(None, {'input':np.stack([r[0] for r in group])})
+            for a,b,(_,rect,anchors,span,confidence) in zip(xx,yy,group,strict=True):
+                points = joints(a,b,rect,image.size)
+                if upright_retry(points,anchors,span):
+                    # Retry candidates sort after all first-pass poses across tiles.
+                    output.append((confidence-1,points))
         return output
 
     def grid_candidates(self, image):

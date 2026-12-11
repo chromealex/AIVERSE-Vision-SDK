@@ -228,6 +228,8 @@ def confirmed_frames(stream, supplement=None, coordinator=None):
                     report['parallel_grid'] = True
                 if getattr(supplement,'compact_grid',False):
                     report['compact_grid'] = True
+                if getattr(supplement,'retry_small',False):
+                    report['retry_small'] = True
                 before = result
                 grid_start = time.perf_counter()
                 if task is None:
@@ -398,6 +400,7 @@ if __name__=='__main__':
     parser.add_argument('--confirm-nearby',action='store_true',
                         help='Confirm weak current poses using adjacent frames of this clip')
     parser.add_argument('--retail-detector',type=Path,help='Optional overlapping full-image tiles on the five fixed evaluation clips')
+    parser.add_argument('--retry-small',action='store_true',help='Recheck small rejected poses in a wider crop')
     parser.add_argument('--compact-grid',action='store_true',
                         help='Use wider overlapping tiles for the secondary scan only')
     parser.add_argument('--parallel-grid',action='store_true',
@@ -405,6 +408,8 @@ if __name__=='__main__':
     parser.add_argument('--prefetch-grid',action='store_true',
                         help='Scan the pending image while processing the next full frame')
     args=parser.parse_args()
+    if args.retry_small and not args.retail_detector:
+        parser.error('--retry-small requires --retail-detector')
     if args.compact_grid and not args.retail_detector:
         parser.error('--compact-grid requires --retail-detector')
     if args.prefetch_grid and not args.parallel_grid:
@@ -429,7 +434,7 @@ if __name__=='__main__':
     supplement=None
     if args.retail_detector:
         from retail_pose import RetailPose
-        supplement=RetailPose(root,args.retail_detector,args.coreml,compact_grid=args.compact_grid)
+        supplement=RetailPose(root,args.retail_detector,args.coreml,compact_grid=args.compact_grid,retry_small=args.retry_small)
     ready=time.perf_counter()
     elapsed={}
     overlays={}
