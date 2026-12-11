@@ -565,3 +565,21 @@ an out-of-window event corresponds to a late detection or another object.
 The experimental two-model export processed the full 482 frames in 63.27 s
 (7.62 frames/s), adding one mask across the video. Its ten-second crossing
 events and per-window coverage matched the default native export exactly.
+
+### Localizing the crossing cartons
+
+Run `python3 tests/native/slam_localization.py clip.webm parcel_proposal_trace parcel_rasters`.
+The seven approximate visible boxes were marked on the source pixels, using
+one fixed 25-fps frame in each annotated interval (18, 49, 80, 125, 156,
+190 and 221). They are scoring references only. The diagnostic sends identical
+RGB frames to the native proposal trace and the default segmenter.
+
+All seven frames passed the texture gate. On six frames, no dense proposal
+even intersected the marked carton. On frame 190 the strongest proposal had
+box IoU 0.694 and survived overlap suppression, then failed the mask-core
+selection step. No final output box overlapped a marked carton.
+Repeating with `--letterbox` retains the 16:9 aspect ratio with black padding.
+Only frames 80 and 190 had intersecting raw proposals (best IoU 0.364 and
+0.045 respectively), and no final box intersected the target in that run
+either. These sparse boxes diagnose this conveyor viewpoint and do not
+measure accuracy on the rest of the recording.
