@@ -56,8 +56,8 @@ This native implementation uses the dense detector's single 224-pixel pass, its 
 
 | Regression sample | Frames | Reference parcels | Predicted | Masks matched at IoU ≥ 0.50 |
 | --- | ---: | ---: | ---: | ---: |
-| Package-Seg test | 292 | 2,389 | 423 | 337 |
+| Package-Seg test | 292 | 2,389 | 423 | 338 |
 | Two overhead sorting clips (file-004 and file-005) | 6 | 22 | 2 | 2 |
 | Empty control frames | 174 | 0 | 0 | 0 |
 
-On the Package-Seg replay, mask precision was 79.7% and recall was 14.1%. Crowded scenes remain undercounted.
+On the Package-Seg replay, mask precision was 79.9% and recall was 14.1%. Crowded scenes remain undercounted.

@@ -22,3 +22,5 @@ Open the source video and its JSON in the parcel section of Vision SDK and enabl
 ```sh
 node tests/belts/sorting-video.cjs sorting.mp4 sorting-review.mp4 30
 ```
+
+For the checked-in model, the 292 Package-Seg test frames produce 423 masks, of which 338 match at IoU ≥ 0.50. The SHA-256 of the LF-terminated `parcel_rasters` JSONL is `49acdb897e929efd4d2dddd2220c5da3f471f0a648c9f084547ce4b35919873d`. Use the same prepared RGB file when comparing compilers. A divergence on the 24 × 24 crop boundary can change the mask without changing its box.

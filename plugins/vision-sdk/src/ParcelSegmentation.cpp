@@ -165,14 +165,23 @@ struct MaskCrop {
     double left, top, dx, dy;
     std::vector<float> logits;
 };
+// A 24x24 mask samples a crop from origin - span/5 to origin + 6*span/5.
+// Keep integer pixel boundaries exact when an architecture fuses multiply-add.
+constexpr int maskSourcePixel(int origin, int span, int cell) {
+    constexpr int grid = 24;
+    const int numerator = 10*grid*origin + span*(7*(2*cell+1)-2*grid);
+    return std::clamp(numerator/(10*grid), 0, side-1);
+}
+static_assert(maskSourcePixel(98, 32, 19) == 128);
+static_assert(maskSourcePixel(0, 100, 0) == 0);
 MaskCrop maskCrop(const uint8_t* data, int channels, const ParcelBox& b) {
     constexpr int size = 24, plane = size*size;
     MaskCrop crop{b.x-.2*b.w,b.y-.2*b.h,1.4*b.w/size,1.4*b.h/size,{}};
     std::vector<float> input(5*plane);
     for (int i = 0; i < plane; ++i) {
         const double u = i%size+.5, v = i/size+.5;
-        const int x = std::clamp(int(std::floor(crop.left+u*crop.dx)),0,side-1);
-        const int y = std::clamp(int(std::floor(crop.top+v*crop.dy)),0,side-1);
+        const int x = maskSourcePixel(b.x,b.w,i%size);
+        const int y = maskSourcePixel(b.y,b.h,i/size);
         for (int z = 0; z < 3; ++z) input[z*plane+i] = data[(y*side+x)*channels+z];
         input[3*plane+i] = std::abs(u/12-1);
         input[4*plane+i] = std::abs(v/12-1);
