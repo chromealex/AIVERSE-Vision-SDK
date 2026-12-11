@@ -2006,3 +2006,25 @@ all 57 Heathrow frames. At cutoff 0.25 the new two-epoch refit regained two
 SLAM-2 matches and produced 236 detections across all 57 Heathrow frames.
 This experiment does not isolate the effect of negatives from other refit
 effects. Neither change meets the positive and negative checks together.
+
+#### Selecting a threshold on Package-Seg development photos
+
+Use the original pilot's development recall (369 of 1,538 labels) as a floor.
+Among cutoffs meeting the floor, select the one with the highest precision.
+An unattainable floor yields a null selection. The refit selected 0.35 on
+147 development photos (58.79% precision and 26.53% recall).
+
+```sh
+python tests/belts/calibrate-parcel-masks.py "$MIX/fit/weights/last.pt" "$DEV" --size 640 --min-recall 0.2399219765929779 --single-pass
+python tests/belts/parcel_instance_masks.py "$MIX/fit/weights/last.pt" "$TEST" calibrated.jsonl --image-size 640 --confidence .35
+node tests/belts/full-frame-mask-score.cjs "$TEST" calibrated.jsonl calibrated.json --pairs
+python tests/native/slam2_resolution.py "$EMPTY" "$MIX/fit/weights/last.pt" --empty-replay --confidence .35
+python tests/native/slam2_resolution.py SLAM-2.webm "$MIX/fit/weights/last.pt" --confidence .35
+```
+
+With the selected cutoff fixed, the refit found 812 of 2,389 test parcels
+with 491 unmatched masks (62.32% precision and 33.99% recall). It found
+both parcels in 97 of 1,039 touching pairs. Counts agreed on 30 of 292
+photos, each with a missed parcel offset by a false detection. On Heathrow
+it produced 167 detections over all 57 empty frames. It matched zero of the
+six partial SLAM-2 labels. Keep this threshold experimental.

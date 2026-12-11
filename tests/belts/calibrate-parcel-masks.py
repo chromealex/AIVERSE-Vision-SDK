@@ -12,7 +12,12 @@ TOOLS = Path(__file__).resolve().parent
 THRESHOLDS = (.25, .35, .45, .55, .65, .75)
 
 
-def select(trials):
+def select(trials, min_recall=None):
+    if min_recall is not None:
+        if not 0 <= min_recall <= 1:
+            raise ValueError('Expected minimum recall between zero and one')
+        eligible = [row for row in trials if row['recall'] >= min_recall]
+        return max(eligible, key=lambda row: (row['precision'], row['recall']), default=None)
     qualified = [row for row in trials if row['precision'] >= .95]
     if qualified:
         return max(qualified, key=lambda row: row['recall'])
@@ -36,19 +41,20 @@ def export_thresholds(weights, dataset, names, size, paths):
                     stream.write(json.dumps(dict(image=name, runs=runs[:count])) + '\n')
 
 
-def calibrate(weights, dataset, size, single_pass=False):
+def calibrate(weights, dataset, size, single_pass=False, min_recall=None):
     if size <= 0:
         raise ValueError('Expected positive inference size')
     names = json.loads((dataset/'names.json').read_text())
     if len(names) != 147 or len(set(names)) != 147 or not all(n.startswith('images/val/') and '_wugu20230215_' in n for n in names):
         raise ValueError('Expected the Package-Seg development split')
+    thresholds = THRESHOLDS if min_recall is None else (.05, .15, *THRESHOLDS)
     trials = []
     with tempfile.TemporaryDirectory() as tmp:
-        paths = {cut: Path(tmp)/f'{cut}.jsonl' for cut in THRESHOLDS}
+        paths = {cut: Path(tmp)/f'{cut}.jsonl' for cut in thresholds}
         if single_pass:
             export_thresholds(weights, dataset, names, size, paths)
         result = Path(tmp)/'score.json'
-        for threshold in THRESHOLDS:
+        for threshold in thresholds:
             predictions = paths[threshold]
             if not single_pass:
                 subprocess.run([sys.executable, TOOLS/'parcel_instance_masks.py', weights, dataset,
@@ -60,7 +66,8 @@ def calibrate(weights, dataset, size, single_pass=False):
             p, r = metrics['precision'], metrics['recall']
             trials.append({'threshold': threshold, 'precision': p, 'recall': r,
                            'f0.5': 1.25*p*r/(.25*p+r) if r else 0})
-    return {'selected': select(trials)['threshold'], 'trials': trials}
+    best = select(trials, min_recall)
+    return {'selected': best['threshold'] if best is not None else None, 'trials': trials}
 
 
 if __name__ == '__main__':
@@ -69,5 +76,8 @@ if __name__ == '__main__':
     parser.add_argument('dataset', type=Path)
     parser.add_argument('--size', type=int, default=480)
     parser.add_argument('--single-pass', action='store_true', help='Reuse masks from the lowest threshold')
+    parser.add_argument('--min-recall', type=float, help='Choose the most precise cutoff meeting this development recall; null if none qualify')
     args = parser.parse_args()
-    print(json.dumps(calibrate(args.weights, args.dataset, args.size, args.single_pass), indent=2))
+    if args.min_recall is not None and not 0 <= args.min_recall <= 1:
+        parser.error('--min-recall must be in [0, 1]')
+    print(json.dumps(calibrate(args.weights, args.dataset, args.size, args.single_pass, args.min_recall), indent=2))
