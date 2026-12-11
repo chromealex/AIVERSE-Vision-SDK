@@ -1921,3 +1921,23 @@ same-stem training pairs, 0 of 231 validation pairs, and 0 of 252 test pairs.
 The screen has insufficient sensitivity to rule out transformed copies. Only
 the exact decoded duplicate check is exhaustive; this does not establish
 independent camera sites, acquisition sessions, or unseen deployment footage.
+
+### Near-belt parcels on SLAM-2
+
+Run `python3 tests/native/slam2_visible_masks.py SLAM-2.webm parcel_rasters` with
+the original 1920×1080 Wikimedia video listed in tests/belts/SOURCES.txt.
+The script verifies the decoded pixels of frames 5, 35, 65 and 95 before
+processing each full 304-square RGB frame. Six visible near-belt instances
+were traced on the original frames before viewing native predictions. This
+is a new partial mask annotation on a recording previously used for counting.
+
+The current printed-carton replay, two-view weak-proposal experiment and
+three-view experiment each produced one mask across the four frames. None
+of the six traced instances had a single pixel covered. Since other belts
+and partially visible parcels were left unlabelled, whole-scene precision
+cannot be measured. With parcel_proposal_trace --weak all four frames passed
+the texture gate. Before overlap suppression the main detector returned
+54, 59, 59 and 42 candidate boxes respectively; none aligned with a traced
+parcel at box IoU 0.5. Lowering the threshold to -1.5 did not localize these
+cartons. The frame numbers are zero-based and repeated appearances across
+frames are counted separately.

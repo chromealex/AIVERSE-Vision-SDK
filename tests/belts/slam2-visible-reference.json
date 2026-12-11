@@ -1,0 +1,22 @@
+{
+  "source": "SLAM_machine_in_BRS2_Amazon_fulfilment_centre_in_Swindon_02.webm",
+  "rgbSha256": "4894f967a935ca78341a21128d6cb83aa8e2641b12b39026f9d95681a4bcf417",
+  "raster": [304, 304],
+  "scope": "Partial visible-area polygons for clearly distinguishable cartons and a flat packet on the near conveyor. Other objects and parcels in this multi-belt scene are unlabelled. Whole-frame inference; use these annotations for recall only.",
+  "frames": [
+    {"index": 5, "polygons": [
+      [103,197,108,192,132,192,135,194,134,211,129,218,103,216],
+      [155,204,159,198,181,198,185,201,184,220,181,225,156,223]
+    ]},
+    {"index": 35, "polygons": [
+      [119,201,123,195,145,195,147,198,146,216,143,219,119,217]
+    ]},
+    {"index": 65, "polygons": [
+      [169,203,174,197,196,197,199,200,198,221,195,225,171,223]
+    ]},
+    {"index": 95, "polygons": [
+      [132,199,137,192,159,192,163,195,162,210,157,216,132,214],
+      [212,222,217,215,238,209,242,212,243,219,240,225,215,225]
+    ]}
+  ]
+}
