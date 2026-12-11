@@ -26,11 +26,14 @@ def compare(video, xml, infer):
                 pixels = reader.stdout.read(640 * 480 * 3)
                 frame = Image.frombytes('RGB', (640, 480), pixels)
                 boxes = [dict(box=[v * 640 / 384 for v in row['box']]) for row in rows]
-                initial, selected, verified = infer(frame, include_selected=True)
+                initial, selected, verified, candidate = infer(frame, compare_agreement=True)
                 before = set(assign(boxes, initial))
                 middle = set(assign(boxes, selected))
                 after = set(assign(boxes, verified))
-                counts = dict(annotated=len(rows), initialMatched=len(before),
+                proposed = set(assign(boxes, candidate))
+                counts = dict(annotated=len(rows), candidateMatched=len(proposed),
+                              candidateUnmatched=len(candidate)-len(proposed),
+                              candidateLost=len(after-proposed), candidateGained=len(proposed-after), initialMatched=len(before),
                               verifiedMatched=len(after), initialUnmatched=len(initial)-len(before),
                               verifiedUnmatched=len(verified)-len(after), gained=len(after-before),
                               lost=len(before-after), selectedMatched=len(middle),

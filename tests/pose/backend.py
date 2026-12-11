@@ -1,8 +1,21 @@
 """Fixed benchmark backend, loaded after verifying external model files."""
 import zipfile
+from math import dist
 import numpy as np
 from PIL import Image
 import onnxruntime as rt
+
+def mirror_agreement(pose, opposite):
+    """Compare corresponding anatomical joints after reflecting the other view."""
+    ys = [y for _, y in pose.values()]
+    tolerance = 0.08 * (max(ys) - min(ys))
+    matches = set()
+    for joint, point in pose.items():
+        partner = joint + (1 if joint % 2 else -1)
+        if partner in opposite and dist(point, opposite[partner]) <= tolerance:
+            matches.add(joint)
+    return len(matches) >= 6 and min(matches) <= 8 and max(matches) >= 13
+
 
 def prepare(image, mirror=False, *, out=None):
     """Resize into the model's planar BGR layout without a second float copy."""
@@ -210,11 +223,19 @@ def load(runtime, *, include_tiles=False, verify_moderate=False, coreml=False, b
             out.append(q)
         return out
 
-    def infer(frame, *, include_selected=False):
+    def infer(frame, *, include_selected=False, compare_agreement=False):
         raw = [q for q in estimate(frame) if q[0] >= .30]
         initial = [q[1] for q in raw if q[0] >= 0.4]
-        selected = select(raw, [q for q in estimate(frame, True) if q[0] >= .30])
+        flipped = [q for q in estimate(frame, True) if q[0] >= .30]
+        selected = select(raw, flipped)
         checked = [q[1] for q in selected if supported(frame, q)]
+        if compare_agreement:
+            accepted = {id(p) for p in checked}
+            original = {id(q) for q in raw}
+            recovered = [q[1] for q in selected if id(q[1]) not in accepted
+                         and any(mirror_agreement(q[1], z[1])
+                                 for z in (flipped if id(q) in original else raw))]
+            return initial, [q[1] for q in selected], checked, checked + recovered
         if include_selected:
             return initial, [q[1] for q in selected], checked
         return (initial, checked)
