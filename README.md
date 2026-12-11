@@ -1253,3 +1253,9 @@ node tests/belts/package-seg.cjs /tmp/parcel-test warehouse/parcels.js /tmp/parc
 The test converts the 292 square test images to 304 × 304 RGB and takes the bounding rectangle of each annotated polygon. It greedily pairs predictions with annotations by descending IoU, using each box at most once at IoU ≥ 0.5. The optional JSON report contains the counts for each image. Exact counts alone do not guarantee correct box placement.
 
 Version 0.5.1 matched 23 of 2,389 annotations with 143 predicted boxes (16.1% precision, 0.96% recall). All 292 images were undercounted, including 198 with no predictions. The demo is unreliable on these scenes. This aggregate test does not establish performance on black parcels on gray belts. Two experimental filters for sparse fragments reduced matches to 5 and 4 and were discarded. Treat this split as a regression benchmark for future changes.
+
+### Public JavaScript package verification
+
+Install the API tarball into a separate Node project. Run `node tests/belts/public-api-audit.cjs CONSUMER DATASET report.json` against a decoded 304 × 304 RGB set with names.json and polygons.json. It checks every box and instance-mask pixel against the Studio implementation and scores predictions against the annotations. On package version 0.1.0, all 792 tested frames agreed. Package-Seg produced 406/2,389 matches and 78 unmatched predictions. Parcel2D Real produced 272/408 and 16. The original 174 parcel-negative samples were clear, while 18 of 22 samples of conveyor equipment produced a false box. On Package-Seg the API averaged 29.3 frames/s, excluding decode, rendering and reference checks.
+
+To compare the browser ESM entry against the installed Node package, run `node tests/belts/public-api-browser.cjs CONSUMER DATASET` with Playwright available. CHROME_BIN optionally selects an installed Chromium executable. Across six sorting frames the 12 predicted boxes and all mask rasters agreed in Chrome and Node.
