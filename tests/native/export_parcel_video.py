@@ -38,7 +38,7 @@ def studio_instances(frame):
     return boxes, masks
 
 
-def export(source, binary, output, workers=1):
+def export(source, binary, output, workers=1, printed_cartons=False):
     if output.resolve() in {source.resolve(), binary.resolve()}:
         raise ValueError('Choose a separate output file')
     if workers not in range(1, 9):
@@ -46,6 +46,8 @@ def export(source, binary, output, workers=1):
     analyzer_cmd = [str(binary.resolve())]
     if workers > 1:
         analyzer_cmd.extend(['--workers', str(workers)])
+    if printed_cartons:
+        analyzer_cmd.append('--printed-cartons')
     times = timeline(source)
     with source.open('rb') as file:
         digest = hashlib.file_digest(file, 'sha256').hexdigest()
@@ -97,4 +99,5 @@ if __name__ == '__main__':
         parser.add_argument(name, type=Path)
     parser.add_argument('--workers', type=int, choices=range(1, 9), default=1,
                         help='Maximum simultaneous native frames during offline export')
+    parser.add_argument('--printed-cartons', action='store_true', help='Include verified printed cartons')
     export(**vars(parser.parse_args()))

@@ -426,3 +426,11 @@ Generate each native stream from the same ordered test.rgb. The native JSONL for
 | Negative control frames | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
 
 Across 34 sampled frames from the two printed-carton recordings, 37 of 148 labelled instances matched after printed crop verification versus 8 previously. There was one unmatched mask in each result, inherited from the baseline. Requiring a 256-scale witness before printed crop verification reduced those 37 matches to 32. The generic crop check retained all 338 prior Package-Seg test reference matches while recovering 10 others. Neither experiment demonstrates adequate recall in dense groups.
+
+### Printed-carton check in the native plugin
+
+The optional printedCartons mode executes the same 224-pixel sorting proposal pass and four-view printed crop check in C++. The normal three-argument function and the default parcels.segment request still use the baseline detector. No JavaScript inference is needed. Use `--printed-cartons` with parcel_rasters or export_parcel_video.py to replay the optional mode. The comparison above now applies directly to the plugin: every ordered instance mask agreed with the offline printed-crop verifier on all eight samples (941 frames). Default JSONL outputs were byte-identical to their pre-change baselines on the same frames.
+
+To exercise the C++ and Lua bridge on a printed-positive fixture, set VISION_PRINTED_RGB_BASE64 to a file containing standard base64 of the first frame from the early sorting sample (file-004, frame 180). The integration test checks an empty default result, three optional boxes with owned pixels, and rejection of a numeric printedCartons flag. RGB and RGBA with variable alpha produced identical optional boxes and owners on the four early frames.
+
+On the 300-frame file-004 excerpt, complete four-worker export took 1.668 s with printed cartons and 0.958 s at baseline (median of three runs per mode, arm64 Clang -O3). The Studio reader returned all 368 optional masks at the correct timestamps against a separate serial replay. This checks export fidelity; the clip has sparse manual labels.

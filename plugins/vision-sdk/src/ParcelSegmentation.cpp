@@ -47,6 +47,16 @@ const std::vector<Layer>& denseModel() {
     return layers;
 }
 
+const std::vector<Layer>& sortingModel() {
+    static const auto layers = unpack(sortingLayers, 3, false);
+    return layers;
+}
+
+const std::vector<Layer>& printedPatchModel() {
+    static const auto layers = unpack(printedPatchLayers, 3, false);
+    return layers;
+}
+
 const std::vector<Layer>& maskModel() {
     static const auto layers = unpack(maskLayers, 5, true);
     return layers;
@@ -201,7 +211,7 @@ double overlap(const ParcelBox& a, const ParcelBox& b) {
     return double(intersection)/(a.w*a.h + b.w*b.h - intersection);
 }
 
-std::vector<ParcelBox> denseCandidates(const uint8_t* data, int channels) {
+std::vector<ParcelBox> denseCandidates(const uint8_t* data, int channels, const std::vector<Layer>& model = denseModel()) {
     constexpr int size = 224, grid = size/8, plane = grid*grid;
     std::vector<float> input(3*size*size);
     for (int y = 0; y < size; ++y) for (int x = 0; x < size; ++x) {
@@ -215,7 +225,7 @@ std::vector<ParcelBox> denseCandidates(const uint8_t* data, int channels) {
             input[(z*size+y)*size+x] = ((1-ty)*upper + ty*lower - 128)/96;
         }
     }
-    const auto logits = convolve(std::move(input), size, denseModel());
+    const auto logits = convolve(std::move(input), size, model);
     std::vector<ParcelBox> candidates;
     constexpr double unit = double(side)/grid;
     for (int i = 0; i < plane; ++i) {
@@ -273,25 +283,53 @@ MaskCrop maskCrop(const uint8_t* data, int channels, const ParcelBox& b) {
     crop.logits = convolve(std::move(input),size,maskModel());
     return crop;
 }
-} // namespace
-
-// Initialize the model caches before the process-owned worker. Static teardown then
-// joins the worker before destroying either cache, including on an in-flight exit.
-void prepareParcelWorkerModels() {
-    (void)denseModel();
-    (void)maskModel();
+bool printedInk(const uint8_t* p) {
+    return p[1]-p[0] > 12 && p[2]-p[0] > 20 && p[1] > 140 && p[2] > 165;
 }
 
-ParcelFrame segmentParcels(const uint8_t* pixels, size_t byteCount, int channels) {
-    if (!pixels || (channels != 3 && channels != 4) || byteCount != size_t(channels)*area)
-        throw std::invalid_argument("Expected one 304 by 304 interleaved RGB or RGBA raster");
+bool printedColors(const uint8_t* pixels, int channels, const ParcelBox& box) {
+    int blue = 0, white = 0;
+    for (int y = box.y; y < box.y+box.h; ++y) {
+        for (int x = box.x; x < box.x+box.w; ++x) {
+            const auto* p = pixels + (y*side+x)*channels;
+            blue += printedInk(p);
+            white += std::min({p[0],p[1],p[2]}) > 185;
+        }
+    }
+    return blue > .1*box.w*box.h && white > .4*box.w*box.h;
+}
+
+bool printedPatchAgrees(const uint8_t* pixels, int channels, const ParcelBox& b) {
+    constexpr int size = 32, plane = size*size;
+    double sum = 0;
+    for (int flip = 0; flip < 4; ++flip) {
+        std::vector<float> input(3*plane);
+        for (int j = 0; j < size; ++j) {
+            const int y = std::clamp(int(std::floor(b.y+((j+.5)/20-.3)*b.h)),0,side-1);
+            for (int i = 0; i < size; ++i) {
+                const int x = std::clamp(int(std::floor(b.x+((i+.5)/20-.3)*b.w)),0,side-1);
+                const int pos = ((flip&2) ? size-1-j : j)*size + ((flip&1) ? size-1-i : i);
+                for (int c = 0; c < 3; ++c) input[c*plane+pos] = (pixels[(y*side+x)*channels+c]-128)/96.f;
+            }
+        }
+        const auto scores = convolve(std::move(input),size,printedPatchModel());
+        double total = 0;
+        for (float v : scores) total += v;
+        const double mean = total/scores.size();
+        if (mean < 3) return false;
+        sum += mean;
+    }
+    return sum >= 20;
+}
+
+ParcelFrame segmentPass(const uint8_t* pixels, int channels, bool printed) {
     ParcelFrame result{{},std::vector<uint16_t>(area)};
-    if (!passesTextureGate(pixels,channels)) return result;
+    if (!printed && !passesTextureGate(pixels,channels)) return result;
     std::vector<float> strength(area);
-    for (const auto& b : suppressOverlaps(denseCandidates(pixels,channels), .4)) {
+    for (const auto& b : suppressOverlaps(denseCandidates(pixels,channels,printed ? sortingModel() : denseModel()), .4)) {
         const auto crop = maskCrop(pixels,channels,b);
         const auto core = std::count_if(crop.logits.begin(),crop.logits.end(),[](float v){return v>2;});
-        if (core + 45*b.score < 140) continue;
+        if (printed ? (core < 90 || !printedColors(pixels,channels,b)) : core + 45*b.score < 140) continue;
         result.boxes.push_back(b);
         const auto id = static_cast<uint16_t>(result.boxes.size());
         for (int y = std::max(0,int(std::floor(crop.top))); y < std::min(side,int(std::ceil(crop.top+24*crop.dy))); ++y)
@@ -306,6 +344,56 @@ ParcelFrame segmentParcels(const uint8_t* pixels, size_t byteCount, int channels
                 if (score > strength[pos]) { strength[pos] = score; result.owners[pos] = id; }
             }
     }
+    return result;
+}
+void appendPrinted(ParcelFrame& base, const uint8_t* pixels, int channels) {
+    // All candidate boxes are at least 5x5 and must contain >10% blue ink.
+    int ink = 0;
+    for (int p = 0; p < area && ink < 3; ++p) ink += printedInk(pixels+p*channels);
+    if (ink < 3) return;
+    const auto extra = segmentPass(pixels,channels,true);
+    if (extra.boxes.empty()) return;
+    struct Extent { int left=side, top=side, right=0, bottom=0; bool overlaps=false; };
+    std::vector<Extent> extents(extra.boxes.size()+1);
+    for (int p = 0; p < area; ++p) {
+        const auto owner = extra.owners[p];
+        if (!owner) continue;
+        auto& e = extents[owner];
+        e.overlaps |= base.owners[p] != 0;
+        e.left = std::min(e.left,p%side); e.right = std::max(e.right,p%side+1);
+        e.top = std::min(e.top,p/side); e.bottom = std::max(e.bottom,p/side+1);
+    }
+    std::vector<uint16_t> ids(extents.size());
+    for (size_t i = 1; i < extents.size(); ++i) {
+        const auto& e = extents[i];
+        if (e.overlaps || e.right <= e.left) continue;
+        ParcelBox box{e.left,e.top,e.right-e.left,e.bottom-e.top,extra.boxes[i-1].score};
+        if (!printedPatchAgrees(pixels,channels,box)) continue;
+        base.boxes.push_back(box);
+        ids[i] = static_cast<uint16_t>(base.boxes.size());
+    }
+    for (int p = 0; p < area; ++p)
+        if (auto id = ids[extra.owners[p]]) base.owners[p] = id;
+}
+} // namespace
+
+// Construct caches before the process-owned worker so teardown joins it first.
+void prepareParcelWorkerModels() {
+    (void)denseModel();
+    (void)maskModel();
+    (void)sortingModel();
+    (void)printedPatchModel();
+}
+
+ParcelFrame segmentParcels(const uint8_t* pixels, size_t byteCount, int channels) {
+    return segmentParcels(pixels, byteCount, channels, false);
+}
+
+ParcelFrame segmentParcels(const uint8_t* pixels, size_t byteCount, int channels, bool printedCartons) {
+    if (!pixels || (channels != 3 && channels != 4) || byteCount != size_t(channels)*area)
+        throw std::invalid_argument("Expected one 304 by 304 interleaved RGB or RGBA raster");
+    auto result = segmentPass(pixels,channels,false);
+    if (printedCartons) appendPrinted(result,pixels,channels);
     return result;
 }
 }

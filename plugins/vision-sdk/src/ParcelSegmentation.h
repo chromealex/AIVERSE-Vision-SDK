@@ -18,4 +18,5 @@ struct ParcelFrame {
 // A single, complete interleaved RGB or RGBA raster resized to parcelSide square.
 // Invalid shape or buffer throws std::invalid_argument.
 ParcelFrame segmentParcels(const uint8_t* pixels, size_t byteCount, int channels);
+ParcelFrame segmentParcels(const uint8_t* pixels, size_t byteCount, int channels, bool printedCartons);
 }

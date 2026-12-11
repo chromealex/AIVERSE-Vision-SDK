@@ -180,6 +180,23 @@ int main(int argc, char** argv) {
             lua_setglobal(state,"expectedRuns");
             run("assert(#positiveFrame.objects == expectedBoxes and #positiveFrame.maskRuns == expectedRuns)");
         }
+        if (const char* path = std::getenv("VISION_PRINTED_RGB_BASE64")) {
+            std::ifstream input(path, std::ios::binary);
+            std::string pixels{std::istreambuf_iterator<char>{input}, {}};
+            const std::string args = "{\"channels\":3,\"pixelsBase64\":\"" + pixels + "\"";
+            assert(call("parcels.segment",args+"}")["objects"].arr.empty());
+            const auto checked = call("parcels.segment",args+",\"printedCartons\":true}");
+            assert(checked["objects"].arr.size() == 3 && !checked["maskRuns"].arr.empty());
+            call("parcels.segment",args+",\"printedCartons\":1}", false);
+            lua_pushlstring(state,pixels.data(),pixels.size());
+            lua_setglobal(state,"printedPixels");
+            run(R"(
+                plugins.call("vision-sdk", "parcels.segment", {channels=3, pixelsBase64=printedPixels, printedCartons=true},
+                    function(ok, frame) printedOK = ok and #frame.objects == 3 and #frame.maskRuns > 0 end)
+            )");
+            pumpUntil([&]{ return luaReady("printedOK"); });
+            run("assert(printedOK)");
+        }
         assert(call("cameras.list", "{}").arr.back()["source"].s == "last.mp4");
         // Match GameClient::shutdownLua with an accepted Lua request still running.
         {

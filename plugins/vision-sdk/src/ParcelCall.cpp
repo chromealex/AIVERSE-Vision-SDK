@@ -55,7 +55,9 @@ plugins::Result inferMessage(const std::string& argsJson) {
     if (!decode(args["pixelsBase64"].s, parcelSide*parcelSide*channels,pixels)) {
         return {false, {}, "Expected padded base64 for one 304 by 304 raster"};
     }
-    const auto frame = segmentParcels(pixels.data(),pixels.size(),channels);
+    const auto* printed = args.find("printedCartons");
+    if (printed && printed->type != Value::Type::Bool) return {false, {}, "Expected boolean printedCartons"};
+    const auto frame = segmentParcels(pixels.data(),pixels.size(),channels,printed && printed->b);
     auto objects = Value::array(), runs = Value::array();
     for (const auto& b : frame.boxes) {
         auto box = Value::object();

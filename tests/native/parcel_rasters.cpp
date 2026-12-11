@@ -32,13 +32,17 @@ static void emit(const ParcelFrame& frame) {
 
 int main(int argc, char** argv) {
     unsigned workers = 1;
-    if (argc != 1) {
-        if (argc != 3 || std::string_view(argv[1]) != "--workers" ||
-            std::string_view(argv[2]).size() != 1 || argv[2][0] < '1' || argv[2][0] > '8') {
-            std::fputs("Usage: parcel_rasters [--workers 1..8]\n", stderr);
+    bool printed = false;
+    for (int i = 1; i < argc; ++i) {
+        const std::string_view flag(argv[i]);
+        if (flag == "--printed-cartons") printed = true;
+        else if (flag == "--workers" && i+1 < argc && std::string_view(argv[i+1]).size() == 1 &&
+                 argv[i+1][0] >= '1' && argv[i+1][0] <= '8')
+            workers = static_cast<unsigned>(argv[++i][0] - '0');
+        else {
+            std::fputs("Usage: parcel_rasters [--workers 1..8] [--printed-cartons]\n", stderr);
             return 2;
         }
-        workers = static_cast<unsigned>(argv[2][0] - '0');
     }
     constexpr size_t bytes = parcelSide * parcelSide * 3;
     std::vector<uint8_t> pixels(bytes);
@@ -50,10 +54,10 @@ int main(int argc, char** argv) {
     while (const size_t n = std::fread(pixels.data(), 1, bytes, stdin)) {
         if (n != bytes) return 1;
         if (workers == 1) {
-            emit(segmentParcels(pixels.data(), bytes, 3));
+            emit(segmentParcels(pixels.data(), bytes, 3, printed));
         } else {
-            pending.push_back(std::async(std::launch::async, [frame = std::move(pixels)] {
-                return segmentParcels(frame.data(), frame.size(), 3);
+            pending.push_back(std::async(std::launch::async, [frame = std::move(pixels), printed] {
+                return segmentParcels(frame.data(), frame.size(), 3, printed);
             }));
             if (pending.size() == workers) emitOldest();
             pixels.resize(bytes);

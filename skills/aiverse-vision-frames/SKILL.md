@@ -13,4 +13,6 @@ For parcel inference, decode one complete source frame, resize it to 304 × 304,
 
 From UI Lua call `parcels.segment` with integer `channels` (3 or 4) and `pixelsBase64` holding the standard padded base64 encoding of the raw raster. Feature-detect this method by handling a failed callback in older builds. Read `objects` and `maskRuns` from the result. A run contains the zero-based linear start offset, pixel count and one-based object index. Runs can cross rows. Apply the saved resize transform when drawing the result on the original frame.
 
+For light cartons with blue printed graphics, the optional supplementary detector accepts a fourth C++ argument of `true` or the UI Lua request field `printedCartons = true`. Use the default mode when benchmarking the original single pass. Both modes return the same frame-local ownership format.
+
 The direct C++ function is synchronous. The engine bridge runs inference on a worker and accepts one frame at a time. Submit the latest video frame after the preceding callback. Handle the busy error if another caller already submitted a frame. WebAssembly needs thread support for bridge inference. Camera registration alone does not decode video. The single-pass native detector is experimental and undercounts crowded conveyor scenes. Use the benchmark and known limitations in the installed plugin README when reporting results.

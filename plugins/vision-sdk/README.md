@@ -52,7 +52,11 @@ plugins.call("vision-sdk", "parcels.segment", {
 end)
 ```
 
-This native implementation uses the dense detector's single 224-pixel pass, its texture gate, foreground-core filtering and the 24-pixel mask model. It uses bilinear mask interpolation with exclusive foreground assignment. Studio's multi-scale proposal recovery and boundary refinements are separate processing steps.
+For conveyors with light cartons carrying blue printed graphics, enable the optional supplementary detector by passing `true` as a fourth argument to `segmentParcels`, or include `printedCartons = true` in the Lua request table. The supplement checks additional pixel masks against the original instances and validates each disjoint crop with four reflected views. Both models run locally within the plugin. The default is the original single pass.
+
+On 34 manually reviewed frames from two fixed sorting recordings, the optional mode matched 37 of 148 visible cartons versus 8 in the default mode. Each mode returned one unmatched mask. The optional mode still undercounts dense piles and did not fully separate any annotated touching pair on these two recordings.
+
+The default path uses the dense detector's single 224-pixel pass, its texture gate, foreground-core filtering and the 24-pixel mask model. It uses bilinear mask interpolation with exclusive foreground assignment. Studio's multi-scale proposal recovery and boundary refinements are separate processing steps.
 
 | Regression sample | Frames | Reference parcels | Predicted | Masks matched at IoU ≥ 0.50 |
 | --- | ---: | ---: | ---: | ---: |
