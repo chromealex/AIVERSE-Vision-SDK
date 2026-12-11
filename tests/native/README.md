@@ -132,3 +132,17 @@ Pass the dataset folder after the two replay paths to check each non-overlapping
 | Parcel-free controls | 0 / 5 | 0 / 1 |
 
 On Package-Seg test, both members matched in 30 contacting pairs with the crop check and 28 with stability (27 native). The 174 controls contain zero labelled parcels but may show other objects on a moving belt. All five crop-only control errors occurred on the Heathrow baggage carousel. The surviving stability error at 21.5 seconds covers a tan piece of luggage. Stability reduced false positives but also removed 55 correct Parcel2D masks compared with the crop check alone. Both configurations remain experimental.
+
+### Independent suitcase training set
+
+The offline parcel_baggage_check.py experiment fits a linear classifier on frozen YOLO11n features using 227 annotated suitcase crops from 94 COCO 2017 validation photographs and 227 parcel crops from distinct Package-Seg training filename groups. COCO validation is a training source for this experiment. Heathrow and the four positive evaluation sets are excluded from fitting. Source pixels from the conveyor replays are square-resized to 304 before cropping; training crops are drawn from original photographs. The veto threshold of 0.90 was set before the replay.
+
+Use the official COCO annotations_trainval2017.zip and a directory containing the corresponding val2017 JPEGs (12-digit image IDs). The suitcase_boxes function identifies the required images by category, crowd flag and minimum box size. The YOLO11n segmentation backbone used here had SHA-256 55ed65c56c91713d23e8402371c6c49a6fd84f257f7dce452e8d70e41dcbe152. Use local trusted weights in the same Ultralytics environment as parcel_instance_masks.py.
+
+```sh
+python3 tests/belts/parcel_baggage_check.py yolo11n-seg.pt baggage-head.pt fit package-seg.zip annotations_trainval2017.zip val2017
+python3 tests/belts/parcel_baggage_check.py yolo11n-seg.pt baggage-head.pt apply "$D" offline.jsonl filtered.jsonl
+node tests/native/confirmed_frame_masks.cjs native.jsonl filtered.jsonl "$D" > checked.jsonl
+```
+
+The veto reduced offline-only false detections on the 174 parcel-free frames from 81 to 67. After the SDK crop check it removed one Heathrow detection (29.5 s), leaving four. With the additional stability check, the error at 21.5 s persisted. All Package-Seg test and sorting-sample output masks were identical before and after the veto. On development, matches / unmatched declined from 195 / 43 to 193 / 42. On Parcel2D, matches / unmatched declined from 91 / 24 to 90 / 24. This configuration is excluded from distribution.
