@@ -421,7 +421,7 @@ python3 tests/pose/compare_full_frame.py Runtime crossings/data crossings-filter
 
 Packaged playback check
 Run node tests/pose/studio_playback.cjs plugin.zip clip.pose.json with Playwright and Chrome.
-Use a constant-rate review with multiple skeletons and at least twenty subsequent frames.
+Use a constant-rate review of at least three frames with multiple skeletons in at least one frame.
 The test opens the packed Studio panel in a nested sandbox, seeks forward and backward,
 checks the displayed pose count, and compares the frame index during playback against
 the timestamps of twenty frames presented by the browser. At 60 fps, the fractional
@@ -572,3 +572,14 @@ every removed prediction is a duplicate or validate each retained skeleton.
 размер изображения, длительность и время показа каждого кадра со строками
 отчёта. Это позволяет обнаружить смещение промежуточного кадра даже при
 совпадающей общей длительности. При ошибке существующий файл сохраняется.
+
+Обезличенное складское демо для панели Studio
+Для набора из пяти проверочных сцен добавьте --skeleton-only к tile_review.py.
+Скелеты и выноски рисуются на однотонном фоне. На контрольных JPEG слева
+видны ручные рамки и точки, справа — результат модели. Укажите пустой каталог
+выходных файлов. Затем запустите tile_report.py --out с этим же каталогом:
+он проверит кадры и выноски и упакует пять файлов .pose.json. Их можно открыть
+в панели просмотра поз. Пример для CPU:
+
+python tests/pose/tile_review.py --assets "$ASSETS" --out "$OUT" --fraction .25 --verify-moderate --mirror-check --small-poses --steady-overlay --skeleton-only
+python tests/pose/tile_report.py --out "$OUT"

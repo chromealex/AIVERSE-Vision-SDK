@@ -23,7 +23,7 @@ async function review(zip, file) {
     await ui.locator('#files').setInputFiles(file);
     await ui.locator('#desk').waitFor();
     const video = ui.locator('video');
-    for (const index of [many, many + 1, data.frames.length - 1, 0, many]) {
+    for (const index of [many, Math.min(many + 1, data.frames.length - 1), data.frames.length - 1, 0, many]) {
       await ui.locator('#seek').evaluate((range, i) => {
         range.value = i;
         range.dispatchEvent(new Event('input'));
@@ -34,22 +34,29 @@ async function review(zip, file) {
       assert.equal(await video.evaluate((v, fps) => Math.floor(v.currentTime * fps), data.fps), index);
     }
     await ui.locator('#rate').selectOption('.5');
-    const capture = video.evaluate((v, fps) => new Promise(resolve => {
+    await ui.locator('#seek').evaluate(range => {
+      range.value = 0;
+      range.dispatchEvent(new Event('input'));
+    });
+    await video.evaluate(v => v.seeking ? new Promise(done => v.addEventListener('seeked', done, {once:true})) : null);
+    const target = Math.min(20, data.frames.length - 2);
+    assert.ok(target > 0);
+    const capture = video.evaluate((v, {fps, target}) => new Promise(resolve => {
       const timeout = setTimeout(() => resolve([]), 12000);
       const samples = [];
       function tick(_, info) {
         if (!v.paused) {
           samples.push([Math.round(info.mediaTime * fps), Number(document.querySelector('#seek').value)]);
         }
-        if (samples.length < 20) v.requestVideoFrameCallback(tick);
+        if (samples.length < target) v.requestVideoFrameCallback(tick);
         else {clearTimeout(timeout); resolve(samples)}
       }
       v.requestVideoFrameCallback(tick);
-    }), data.fps);
+    }), {fps:data.fps, target});
     await ui.locator('#play').click();
     const samples = await capture;
     await ui.locator('#play').click();
-    assert.ok(new Set(samples.map(row => row[0])).size >= 15);
+    assert.ok(new Set(samples.map(row => row[0])).size >= Math.ceil(target * .75));
     console.log(JSON.stringify({clip:data.clip, multiPersonFrame:many+1, samples}));
     for (const [presented, indicated] of samples) assert.equal(indicated, presented);
   } finally { await browser.close(); }

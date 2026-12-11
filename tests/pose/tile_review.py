@@ -286,7 +286,7 @@ def export_frames(stream, write, overlap):
             pending.result()
 
 
-def run(key,out,log,fraction=.40,verify_moderate=False,coreml=False,pool=None,steady=False,mirror_check=False,parallel_tiles=False,small_poses=False,fast_batches=False,confirm=False,overlap_export=False,supplement=None,coordinator=None):
+def run(key,out,log,fraction=.40,verify_moderate=False,coreml=False,pool=None,steady=False,mirror_check=False,parallel_tiles=False,small_poses=False,fast_batches=False,confirm=False,overlap_export=False,supplement=None,coordinator=None,*,skeleton_only=False):
     w,h=(854,480) if key=='new' else ((1280,720) if key.startswith('dock') else (720,1280))
     p=subprocess.Popen(['ffmpeg','-nostdin','-loglevel','error','-i',str(root/'Runtime'/(key+'.mp4')),'-f','rawvideo','-pix_fmt','rgb24','-'],stdout=subprocess.PIPE)
     encoder=subprocess.Popen(['ffmpeg','-nostdin','-loglevel','error','-f','rawvideo','-s',f'{w}x{h}','-pix_fmt','rgb24','-r','12','-i','-','-c:v','libx264','-preset','veryfast','-crf','15','-pix_fmt','yuv420p','-movflags','+faststart','-y',str(out/(key+'.mp4'))],stdin=subprocess.PIPE)
@@ -334,7 +334,10 @@ def run(key,out,log,fraction=.40,verify_moderate=False,coreml=False,pool=None,st
         (im, rows, manual, report, tiled), prev, current, following = frame
         i = report['i']
         t0=time.perf_counter()
-        overlay=im.copy()
+        if skeleton_only:
+            report['skeleton_only'] = True
+        background = Image.new("RGB", im.size, "#172235") if skeleton_only else im
+        overlay=background.copy()
         if steady:
             displayed = smooth(prev, current, following)
             render(overlay, displayed, steady=True, layout=layout, captions=captions)
@@ -347,7 +350,7 @@ def run(key,out,log,fraction=.40,verify_moderate=False,coreml=False,pool=None,st
             report['steady_overlay'] = True
         encoder.stdin.write(overlay.tobytes())
         if manual is not None or rows:
-            left=im.copy()
+            left=background.copy()
             pen=ImageDraw.Draw(left)
             for box in (manual or [row["box"] for row in rows]):
                 pen.rectangle(box,outline="#ffd36b",width=2)
@@ -380,6 +383,8 @@ def run(key,out,log,fraction=.40,verify_moderate=False,coreml=False,pool=None,st
 if __name__=='__main__':
     import argparse
     parser=argparse.ArgumentParser()
+    parser.add_argument('--skeleton-only', action='store_true',
+                        help='Render both video and reference previews on a plain background')
     parser.add_argument("--assets",type=Path,default=root)
     parser.add_argument("--out",type=Path,default=root/"Tile-Checked")
     parser.add_argument('--fraction',type=float,choices=(.25,.40),default=.40)
@@ -436,6 +441,8 @@ if __name__=='__main__':
     root=args.assets.resolve()
     out=args.out.resolve()
     if src==out or src in out.parents:parser.error('Use a folder outside the source tree')
+    if args.skeleton_only and out.exists() and any(out.iterdir()):
+        parser.error('Choose an empty directory for a skeleton-only review')
     started=time.perf_counter()
     initialize(args.verify_moderate,args.coreml,args.batch_tiles,args.small_poses,args.fast_batches)
     supplement=None
@@ -459,7 +466,7 @@ if __name__=='__main__':
                 from retail_pose import EmptyTiles
                 supplement.empty_tiles = EmptyTiles()
             tick=time.perf_counter()
-            overlays[key]=run(key,out,log,args.fraction,args.verify_moderate,args.coreml,pool,args.steady_overlay,args.mirror_check,args.parallel_tiles,args.small_poses,args.fast_batches,args.confirm_nearby,args.overlap_export,supplement,coordinator)
+            overlays[key]=run(key,out,log,args.fraction,args.verify_moderate,args.coreml,pool,args.steady_overlay,args.mirror_check,args.parallel_tiles,args.small_poses,args.fast_batches,args.confirm_nearby,args.overlap_export,supplement,coordinator,skeleton_only=args.skeleton_only)
             elapsed[key]=time.perf_counter()-tick
             print("Finished",key,flush=True)
     timing=dict(overlap_export=args.overlap_export,startup=ready-started, clips=elapsed, wall=time.perf_counter()-started)

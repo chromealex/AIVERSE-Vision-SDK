@@ -70,6 +70,10 @@ def verify(mp4,rows,width,height,*,slots=None):
 
 def generate(out, original=None):
     records, report = audit_folder(out)
+    if original is not None and any(r.get('skeleton_only') for r in records):
+        other = [json.loads(line) for line in (original/'frames.jsonl').read_text().splitlines()]
+        if not other or not all(r.get('skeleton_only') is True for r in other):
+            raise ValueError('A skeleton-only comparison requires a skeleton-only reference export')
     data={}
     for key in ['dock-1','dock-2','shop','new','empty']:
         rows=[r for r in records if r['key']==key]
