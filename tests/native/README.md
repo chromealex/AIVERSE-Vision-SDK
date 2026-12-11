@@ -2902,3 +2902,16 @@ engines. This isolates an input difference without separating video decode,
 color conversion and canvas resizing. Requesting high canvas smoothing in
 a trial brought exact counts to 16/90 and 27/90 respectively. The shipped
 sampling setting is unchanged.
+
+Use sorting-resize-control.cjs clip.mp4 --all to start from the same
+FFmpeg-decoded 640x480 RGBA bytes for every reviewed frame. In this control,
+the two canvases fed a common Node detector and agreed on count on 80/90
+frames; WebKit counted four on 42/90 and Chrome on 40/90. This control uses
+canvas-to-canvas sampling; it need not use the same path as direct video
+drawing. The native-size probe in sorting-browser-raster.cjs also compares
+the browser's unscaled video pixels with the same and adjacent FFmpeg frames.
+On all five annotated timestamps the intended frame was the closest. Mean
+absolute channel error on the 0–255 RGB scale was 7.19–7.42 in WebKit versus
+0.38–0.41 in Chrome. The clip has no reported stream color range or color
+space in ffprobe. These results establish a difference before resizing;
+they do not identify which decoder or color conversion is correct.

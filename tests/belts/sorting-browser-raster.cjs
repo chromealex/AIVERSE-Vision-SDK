@@ -1,6 +1,7 @@
 // Replay the exact detector raster independently to separate video sampling from inference.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const {execFileSync} = require('node:child_process');
 const {createHash} = require('node:crypto');
 const {launchBrowser,openPanel} = require('./parcel-panel-playback.cjs');
 const {multiSizeParcelBoxes} = require('./dense-model.cjs');
@@ -33,15 +34,38 @@ async function main() {
         try { document.querySelector('#beltMasks').dispatchEvent(new Event('change')); }
         finally { proto.getImageData = read; }
         if(!pixels) throw Error('Missing 304-square detector input');
-        let raw='';
-        for(let i=0;i<pixels.length;i+=4096) raw+=String.fromCharCode(...pixels.subarray(i,i+4096));
-        return {rgba:btoa(raw), label:document.querySelector('#beltCount').textContent};
+        function encode(data) {
+          let raw='';
+          for(let i=0;i<data.length;i+=4096) raw+=String.fromCharCode(...data.subarray(i,i+4096));
+          return btoa(raw);
+        }
+        const full=document.createElement('canvas');
+        full.width=video.videoWidth; full.height=video.videoHeight;
+        const ctx=full.getContext('2d',{willReadFrequently:true});
+        ctx.drawImage(video,0,0);
+        const source=ctx.getImageData(0,0,full.width,full.height);
+        return {nativeSize:encode(source.data), rgba:encode(pixels), label:document.querySelector('#beltCount').textContent};
       }, index);
       const pixels = Buffer.from(result.rgba,'base64');
       assert.equal(pixels.length,304*304*4);
       const count = multiSizeParcelBoxes(pixels,304,304,4).length;
       assert.equal(result.label,'В кадре: '+count);
-      console.log(JSON.stringify({index,count,rgbaSHA256:createHash('sha256').update(pixels).digest('hex')}));
+      const full = Buffer.from(result.nativeSize,'base64');
+      assert.equal(full.length,640*480*4);
+      const first=Math.max(0,index-1), last=Math.min(reference.inventory.frames-1,index+1);
+      const decoded=execFileSync('ffmpeg',['-v','error','-i',video,'-vf',
+        'select=between(n\\,'+first+'\\,'+last+')','-fps_mode','passthrough',
+        '-frames:v',String(last-first+1),'-pix_fmt','rgba','-f','rawvideo','-'],{maxBuffer:full.length*3+1024});
+      assert.equal(decoded.length,full.length*(last-first+1));
+      const rgbErrors=[];
+      for(let j=first;j<=last;j++){
+        let error=0;
+        const start=(j-first)*full.length;
+        for(let k=0;k<full.length;k+=4)for(let c=0;c<3;c++)
+          error+=Math.abs(full[k+c]-decoded[start+k+c]);
+        rgbErrors.push({index:j,meanAbsoluteError:error/(640*480*3)});
+      }
+      console.log(JSON.stringify({index,count,rgbErrors,rgbaSHA256:createHash('sha256').update(pixels).digest('hex')}));
     }
   } finally { await browser.close(); }
 }
