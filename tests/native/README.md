@@ -685,3 +685,31 @@ On the 25 fps SLAM live belt replay six of seven confirmed events had a
 40 ms observed interval. The event at 8.04 s had a centre crossing bracket
 of 7.92–7.96 s. The event at 3.44 s had no continuous bracket. In the
 two-scale model replay all three combined events lacked such a bracket.
+
+### RGB refinement around an existing mask
+
+Run the following on the paired native output and the exact RGB replay used to produce it.
+The experiment uses OpenCV GrabCut with two iterations and a three-pixel band
+on either side of the predicted boundary. The eroded core is fixed foreground.
+Pixels belonging to another original mask are excluded. The process can
+change a mask's shape, but cannot propose a missing parcel.
+
+```sh
+python tests/native/refine_parcel_edges.py "$D/test.rgb" parcel-instances.jsonl edges.jsonl
+node tests/native/score_parcels.cjs "$D" edges.jsonl --pairs
+```
+
+| Replay | Reference parcels | Original matches / unmatched | Refined matches / unmatched |
+| --- | ---: | ---: | ---: |
+| Package-Seg development | 1,538 | 168 / 35 | 168 / 35 |
+| Package-Seg test | 2,389 | 338 / 85 | 329 / 94 |
+| Parcel2D | 408 | 21 / 17 | 19 / 19 |
+| Sorting groups (six frames) | 22 | 2 / 0 | 2 / 0 |
+| Empty controls (174 frames) | 0 | 0 / 0 | 0 / 0 |
+
+All 423 original Package-Seg test proposals retained a nonempty mask.
+Both touching neighbors matched in 27 of 1,039 pairs with either method.
+Even perfect mask boundaries for these 423 proposals could cover at most
+17.7% of the 2,389 reference instances under one-to-one assignment.
+Improving recall beyond that bound requires more distinct parcel proposals.
+The runtime keeps its original masks.
