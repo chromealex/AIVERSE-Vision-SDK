@@ -7,7 +7,7 @@ import zipfile
 from studio_panel import build
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = '0.7.25'
+VERSION = '0.7.26'
 description = (
     'В пакете — детектор, сегментация и оценка количества посылок. '
     'Внешние модели в примерах — YOLO11s, RTMO, DINOv2 Small. '

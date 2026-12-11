@@ -1,6 +1,6 @@
 import unittest
 import torch
-from dual import fill_gaps, retry_gaps
+from dual import corroborate, fill_gaps, retry_gaps
 
 
 class GapTests(unittest.TestCase):
@@ -29,6 +29,34 @@ class GapTests(unittest.TestCase):
         result = fill_gaps(base, self.first+[[82, 42, 30, 20]],
                            self.second+[[192, 42, 30, 20]])
         self.assertEqual(result, base+[[42, 50, 20, 30]])
+
+    def test_refined_proposal_requires_three_consistent_views(self):
+        box = [42, 50, 20, 30]
+        base = [[0, 0, 10, 10], [200, 200, 12, 12]]
+        def recover(first, second, score):
+            return corroborate(base, first, second, [(box, score)])
+        self.assertEqual(recover(self.first, self.second, .60), base+[box])
+        self.assertEqual(recover(self.first, self.second, .59), base)
+        self.assertEqual(recover([], self.second, .80), base)
+        self.assertEqual(recover(self.first, [], .80), base)
+        # Each view overlaps the original, but they disagree with one another.
+        self.assertEqual(recover([[50, 38, 30, 20]], [[224, 46, 30, 20]], .80), base)
+        self.assertEqual(len(base), 2)
+
+    def test_consensus_preserves_existing_boxes_and_rejects_nested_crops(self):
+        box = [42, 50, 20, 30]
+        for base in [[box], [[30, 40, 45, 50]]]:
+            self.assertEqual(corroborate(base, self.first, self.second, [(box, .8)]), base)
+        result = corroborate([], self.first, self.second, [([45, 50, 20, 30], .7), (box, .9)])
+        self.assertEqual(result, [box])
+
+    def test_original_frame_indices_survive_both_retries(self):
+        base = [self.base, [], [[0, 0, 10, 10], [200, 200, 12, 12]]]
+        replies = iter([[[], self.first], [self.second]])
+        box = [42, 50, 20, 30]
+        result = retry_gaps(torch.zeros(3, 1, 304, 304), base, lambda _: next(replies),
+                            [[], [], [(box, .65)]])
+        self.assertEqual(result, [self.base, [], base[2]+[box]])
 
     def test_only_recheck_eligible_frames(self):
         batch = torch.arange(4*304*304).reshape(4, 1, 304, 304)

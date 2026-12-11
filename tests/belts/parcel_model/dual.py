@@ -87,7 +87,31 @@ def fill_gaps(base, first, second):
     return result
 
 
-def retry_gaps(batch, base, detect):
+def corroborate(result, first, second, proposals):
+    """Keep distinct refined proposals with consistent support in both views."""
+    left = [[y, x, h, w] for x, y, w, h in first]
+    right = [[y, 304-x-w, h, w] for x, y, w, h in second]
+    output = list(result)
+    for box, score in sorted(proposals, key=lambda item: -item[1]):
+        if score < .60 or not all(distinct(box, other) for other in output):
+            continue
+        if not left or not right:
+            break
+        a = max(left, key=lambda other: overlap(box, other))
+        b = max(right, key=lambda other: overlap(box, other))
+        if min(overlap(box, a), overlap(box, b), overlap(a, b)) < .65:
+            continue
+        merged = [round(sum(values)/3) for values in zip(box, a, b)]
+        merged[2] = min(304-merged[0], merged[2])
+        merged[3] = min(304-merged[1], merged[3])
+        if all(distinct(merged, other) for other in output):
+            output.append(merged)
+            left.remove(a)
+            right.remove(b)
+    return output
+
+
+def retry_gaps(batch, base, detect, proposals=None):
     indices = [i for i, row in enumerate(base) if len(row) >= 2]
     if not indices:
         return base
@@ -100,6 +124,8 @@ def retry_gaps(batch, base, detect):
     result = list(base)
     for (i, row), other in zip(pending, second, strict=True):
         result[i] = fill_gaps(base[i], row, other)
+        if proposals is not None:
+            result[i] = corroborate(result[i], row, other, proposals[i])
     return result
 
 
@@ -188,14 +214,15 @@ class DualDetector:
 
     @torch.inference_mode()
     def __call__(self, batch):
-        result = self.detect(batch)
+        proposals = [[] for _ in batch] if self.gaps else None
+        result = self.detect(batch, proposals) if self.gaps else self.detect(batch)
         if self.retry:
             result = retry_empty(batch, result, self.detect)
         if self.reduced:
             result = retry_reduced(batch, result, self.detect)
-        return retry_gaps(batch, result, self.detect) if self.gaps else result
+        return retry_gaps(batch, result, self.detect, proposals) if self.gaps else result
 
-    def detect(self, batch):
+    def detect(self, batch, evidence=None):
         def run(index, data):
             encoder, model = self.models[index]
             features = encoder(data).half().float()
@@ -215,6 +242,8 @@ class DualDetector:
                 refined = self.refiner(features, proposals)
                 for i, before, after in zip(active, proposals, refined):
                     result[i] = select_refined(before, after)
+                    if evidence is not None:
+                        evidence[i] = after
                 if self.neighbours:
                     rows, splits = [], []
                     for i, fine_map in zip(active, fine_maps):

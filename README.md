@@ -27,7 +27,7 @@ Import timestamped detections for any category as JSON. Draw outlines on photos,
 
 ## Independent Studio panel · preview
 
-[Download Vision SDK 0.7.25](https://github.com/chromealex/AIVERSE-Vision-SDK/releases/download/v0.7.25/Vision-SDK-0.7.25.zip). Extract the ZIP into the StudioPlugins user directory. Open Plugin Manager, click Reload installed, then Open Vision SDK. Requires the generic aiverse-panel-1 loader. Training is separate. The 3D demo is independent of the video. Older Studio builds without the panel loader cannot open this package. The UI is in Russian. WebGL and gzip support are required. The first 3D load can take more than 30 seconds.
+[Download Vision SDK 0.7.26](https://github.com/chromealex/AIVERSE-Vision-SDK/releases/download/v0.7.26/Vision-SDK-0.7.26.zip). Extract the ZIP into the StudioPlugins user directory. Open Plugin Manager, click Reload installed, then Open Vision SDK. Requires the generic aiverse-panel-1 loader. Training is separate. The 3D demo is independent of the video. Older Studio builds without the panel loader cannot open this package. The UI is in Russian. WebGL and gzip support are required. The first 3D load can take more than 30 seconds.
 
 - macOS and Linux · `~/.aiverse/StudioPlugins/vision-sdk/panel.json`
 - Windows · `%LOCALAPPDATA%/AIVERSE/StudioPlugins/vision-sdk/panel.json`
@@ -44,7 +44,13 @@ Keep `panel.html` beside the manifest. Verify the SHA-256 from the release befor
 | Example · Warehouse layout | Trace shelves and aisles on a paused overhead frame. Heights are illustrative. |
 | Example · 3D warehouse | Inspect a sample warehouse with selectable cameras, lighting and roof. The 3D scene is independent of the video. |
 
-Build from this checkout with `python3 -B scripts/studio_package.py`. The media desk, camera and example pages, and the logo are the inputs. No Studio checkout is required. Run `node tests/studio-package-browser.cjs packages/Vision-SDK-0.7.25.zip path/to/conveyor.mp4` with Playwright and Chrome for a smoke test.
+Build from this checkout with `python3 -B scripts/studio_package.py`. The media desk, camera and example pages, and the logo are the inputs. No Studio checkout is required. Run `node tests/studio-package-browser.cjs packages/Vision-SDK-0.7.26.zip path/to/conveyor.mp4` with Playwright and Chrome for a smoke test.
+
+### Offline parcel recovery in 0.7.26
+
+With `--retry-gaps`, the offline detector keeps the original refined proposals until both transformed views have been checked. An initially rejected proposal can be restored if the three views agree. Previously accepted boxes keep priority. All views come from one frame and are correlated. No extra inference pass or new weights are required.
+
+This change is in the source checkout. The Studio ZIP can load the exported sidecar. Its built-in browser detector is unchanged. See parcel-checks.json in the release for comparisons on familiar data and remaining errors.
 
 ### Reflected parcel masks in 0.7.25
 
@@ -193,7 +199,7 @@ On the familiar Package-Seg test split, matches at mask IoU ≥ 0.50 increased f
 
 Run the offline grid export and tile_report.py described in tests/pose/README.txt. In Vision SDK choose Позы людей → Открыть записи and select one or more .pose.json files. Step through frames or select a reviewed frame to compare the visible skeleton count against manual labels. Amber marks indicate a missed figure or an unmatched prediction. Unlabelled frames have no accuracy score.
 
-Each file embeds the rendered MP4. Treat it as video footage even though the report omits individual coordinates and persistent IDs. Playback supports the five benchmark clips at 12 FPS, up to 32 MiB per file. The panel does not run inference. To check a built ZIP, run node tests/pose-review-browser.cjs packages/Vision-SDK-0.7.25.zip /path/to/grid-output with Playwright and Chrome installed.
+Each file embeds the rendered MP4. Treat it as video footage even though the report omits individual coordinates and persistent IDs. Playback supports the five benchmark clips at 12 FPS, up to 32 MiB per file. The panel does not run inference. To check a built ZIP, run node tests/pose-review-browser.cjs packages/Vision-SDK-0.7.26.zip /path/to/grid-output with Playwright and Chrome installed.
 
 ### Distant poses in 0.7.12
 
@@ -417,7 +423,7 @@ node tests/belts/parcel-release.cjs "$WORK/masks.json" "$WORK/checks.json"
 
 ### Crowded-frame checks and isolated video dropouts
 
-Two optional experiments keep the default pipeline unchanged. Use `--retry-gaps` in the offline video and box audit commands to recheck populated frames with at least two parcels. A new box must be distinct, have room for the mask context, agree between two transformed views, align with at least two original neighbours and have similar dimensions to at least one of them. Added boxes cannot seed further matches. This can add two extra full detector passes.
+Two optional experiments keep the default pipeline unchanged. Use `--retry-gaps` in the offline video and box audit commands to recheck populated frames with at least two parcels. A box recovered from neighbours must be distinct, have room for the mask context, agree between two transformed views, align with at least two original neighbours and have similar dimensions to at least one of them. The separate three-view check can also restore a distinct refined proposal without two aligned neighbours. Added boxes cannot seed further matches. This can add two extra full detector passes.
 
 With both empty-frame retries enabled, the additional gap check recovered two medium nearby masks on the familiar Package-Seg test split (917 to 919 of 2,389, 181 unmatched) and one on the 147-image development split (472 to 473, 67 unmatched). No previously matched label was lost. Results use cached full-frame detections for the two transformed views. On four sorting groups the box matches increased from 187 to 189 of 248, with five unmatched. These data informed design and cannot certify generalization. A rejected alternative combining enlarged crops with reflected copies gained 211 test matches but lost one and increased unmatched masks from 181 to 372.
 
