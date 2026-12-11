@@ -530,3 +530,13 @@ local run of each path. The experiment produced zero additions on this excerpt.
 Both review files were byte-identical. The packaged 0.7.39 panel in Chrome
 loaded the video and the experimental sidecar, displayed three objects on the
 first frame and changed the rendered overlay when masks were toggled.
+
+The video benchmark now feeds the full frame and eight crops to the native
+executable together, with four workers, and reuses the full-frame result for
+the baseline. It computes only the two-size witness needed for this export.
+On the same 90-frame excerpt the timed path took 8.89 s (10.13 frames/s),
+compared with 16.28 s for the earlier run. The exported review matched the
+previous file byte-for-byte. A separate replay of all 292 Package-Seg test
+frames compared the ordered boxes and every owner run for the native baseline
+and crop witnesses against the single-worker reference. All matched,
+including the 118 supplementary crop masks before model verification.

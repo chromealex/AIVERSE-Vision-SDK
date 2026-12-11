@@ -69,25 +69,33 @@ def combine(original, additions, witnesses=None, *, require_neighbor=False):
     return dict(objects=boxes, maskRuns=runs)
 
 
-def replay(binary, source, output):
+def tile_frames(binary, source, *, workers=1):
     count, partial = divmod(source.stat().st_size, SIDE*SIDE*3)
     if not count or partial:
         raise ValueError('Expected complete RGB frames')
     frames = np.memmap(source, mode='r', dtype=np.uint8, shape=(count, SIDE, SIDE, 3))
+    command = [binary.resolve()]
+    if workers != 1:
+        command.extend(['--workers', str(workers)])
+    for frame in frames:
+        crops = list(views(Image.fromarray(frame)))
+        payload = b''.join(image.tobytes() for image, *_ in crops)
+        rows = subprocess.check_output(command, input=payload).splitlines()
+        proposals = {208: [], 240: []}
+        for (_, x, y, size), line in zip(crops, rows, strict=True):
+            result = json.loads(line)
+            if size == SIDE:
+                original = result
+            else:
+                proposals[size].extend(candidates(result, x, y, size))
+        yield original, proposals
+
+
+def replay(binary, source, output):
     output.mkdir(exist_ok=False)
     with (output/'tiles.jsonl').open('w') as tiles, (output/'confirmed.jsonl').open('w') as confirmed, \
             (output/'neighbors.jsonl').open('w') as neighbors:
-        for frame in frames:
-            crops = list(views(Image.fromarray(frame)))
-            payload = b''.join(image.tobytes() for image, *_ in crops)
-            rows = subprocess.check_output([binary.resolve()], input=payload).splitlines()
-            proposals = {208: [], 240: []}
-            for (_, x, y, size), line in zip(crops, rows, strict=True):
-                result = json.loads(line)
-                if size == SIDE:
-                    original = result
-                else:
-                    proposals[size].extend(candidates(result, x, y, size))
+        for original, proposals in tile_frames(binary, source):
             for dest, witness, require_neighbor in ((tiles, None, False), (confirmed, proposals[240], False),
                                                     (neighbors, proposals[240], True)):
                 row = combine(original, proposals[208], witness, require_neighbor=require_neighbor)

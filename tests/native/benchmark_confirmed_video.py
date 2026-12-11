@@ -10,6 +10,8 @@ from time import perf_counter
 
 from export_parcel_video import LIMIT, SIDE, studio_instances, timeline
 
+from tiled_parcels import combine, tile_frames
+
 HERE = Path(__file__).resolve().parent
 
 
@@ -30,19 +32,21 @@ def benchmark(source, binary, weights, output):
             raise ValueError('Decoded frame count differs from the video timeline')
         names = [str(i) for i in range(len(times))]
         (folder/'names.json').write_text(json.dumps(names))
-        with rgb.open('rb') as pixels, (folder/'native').open('w') as stream:
-            subprocess.run([binary.resolve()], stdin=pixels, stdout=stream, check=True)
         baseline = []
-        with (folder/'base').open('w') as stream, (folder/'native').open() as native:
-            for name, line in zip(names, native, strict=True):
-                boxes, masks = studio_instances(json.loads(line))
+        with (folder/'base').open('w') as stream, (folder/'native').open('w') as native, \
+                (folder/'confirmed').open('w') as confirmed:
+            results = tile_frames(binary, rgb, workers=4)
+            for name, (original, crops) in zip(names, results, strict=True):
+                print(json.dumps(original), file=native)
+                witness = combine(original, crops[208], crops[240])
+                print(json.dumps(witness), file=confirmed)
+                boxes, masks = studio_instances(original)
                 baseline.append(boxes)
                 print(json.dumps(dict(image=name, runs=masks)), file=stream)
-        subprocess.run([sys.executable, HERE/'tiled_parcels.py', binary, rgb, folder/'tiles'], check=True)
         subprocess.run([sys.executable, HERE.parent/'belts/parcel_instance_masks.py', weights, folder,
                         folder/'model', '--image-size', '640', '--device', 'cpu'], check=True)
         for script, inputs, dest in [
-            ('confirmed_model_masks.cjs', [folder/'base', folder/'model', folder/'tiles/confirmed.jsonl'], 'agreed'),
+            ('confirmed_model_masks.cjs', [folder/'base', folder/'model', folder/'confirmed'], 'agreed'),
             ('confirmed_frame_masks.cjs', [folder/'native', folder/'agreed', folder, '--stable'], 'stable'),
         ]:
             with (folder/dest).open('w') as stream:
