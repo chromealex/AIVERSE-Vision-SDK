@@ -2497,3 +2497,27 @@ development precision floor (62.66%) was 19.70% at 0.55, compared with
 25.75% for the original. The sorting comparison covers six labeled frames
 with 22 parcels. The gain on these frames does not justify replacing the
 checkpoint. The Package-Seg test split was not used for this comparison.
+
+#### Cross-checking the two refits on the same images
+
+Export scored_batch for the 96-source and 678-source checkpoints with
+network size 640, confidence 0.25, default NMS and batches of eight. For
+each image, greedily pair their SDK masks by decreasing mask IoU, requiring
+IoU ≥ 0.5 and using each mask once. Keep the 96-source mask if its score
+averaged with the paired 678-source score is at least 0.45 (use zero for
+a missing partner). The comparison models use their own scores ≥ 0.45
+from those same low-cutoff runs. Test annotations never enter the pairing.
+
+| Sample | 96 sources | 678 sources | Paired scores |
+|---|---:|---:|---:|
+| Development mask matches / extra masks | 396 / 236 | 395 / 263 | 351 / 159 |
+| Complete development contacts / 396 | 32 | 22 | 21 |
+| Sorting mask matches / extra masks | 7 / 20 | 12 / 17 | 9 / 17 |
+| Empty-frame proposals / affected frames out of 174 | 223 / 105 | 143 / 80 | 120 / 76 |
+| Held-out Heathrow proposals | 148 | 112 | 91 |
+
+No development image had all its parcel masks correct in any mode. Checking
+agreement reduced false positives but cost 45 development matches versus the
+96-source baseline, required two model evaluations and still produced false
+alarms on 76 empty frames. The paired mode was not promoted. Direct model
+calls at confidence 0.45 can differ slightly from filtering a 0.25 replay.
