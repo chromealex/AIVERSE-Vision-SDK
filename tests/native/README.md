@@ -401,3 +401,28 @@ Run corroborate_parcels.py as above with the original 224 output first. For dens
 | Empty controls | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 1 / 0 |
 
 All 338 previously matched Package-Seg test references remained matched after the two-scale dense additions. The extra 192 pass discarded seven correct test additions without reducing the unmatched count. The printed model contributed five additional matches in each sorting sample, but added two unmatched masks on Package-Seg and one false detection on a parcel-free control. Both paths remain offline.
+
+### Checking native additions with the Studio crop classifiers
+
+Use the whole-frame scale binaries above. For each disjoint supplementary instance, derive a bounding box from its owned pixels and run the existing Studio crop classifier. The printed classifier checks the original crop and three reflections; each score must reach 3 and their sum must reach 20. The generic dense path uses consistentCartonPatch on the scale-agreed 160/112 masks. Both keep every original mask. The verifier is an offline benchmark. The runtime package does not call Node.
+
+```sh
+node tests/native/confirmed_frame_masks.cjs native.jsonl sorting-224.jsonl "$D" --native-candidates --printed > printed.jsonl
+node tests/native/confirmed_frame_masks.cjs native.jsonl dense-combined.jsonl "$D" --native-candidates > dense-checked.jsonl
+node tests/belts/full-frame-mask-score.cjs "$D" printed.jsonl printed-score.json --pairs
+```
+
+Generate each native stream from the same ordered test.rgb. The native JSONL format contains no source names. The verifier checks frame counts and raster length. Counts below are matches / unmatched predictions / complete touching pairs.
+
+| Sample | Baseline | Printed 224 + printed crop | Dense 160/112 + generic crop |
+| --- | ---: | ---: | ---: |
+| Early sorting | 1 / 1 / 0 | 7 / 1 / 0 | 1 / 1 / 0 |
+| Sorting groups | 2 / 0 / 0 | 6 / 0 / 0 | 2 / 0 / 0 |
+| Sorting outlines | 2 / 0 / 0 | 15 / 0 / 0 | 2 / 0 / 0 |
+| Sorting replay | 3 / 0 / 0 | 9 / 0 / 0 | 3 / 0 / 0 |
+| Package-Seg development | 168 / 35 / 6 | 168 / 35 / 6 | 169 / 35 / 6 |
+| Package-Seg test | 338 / 85 / 27 | 338 / 85 / 27 | 348 / 85 / 28 |
+| Parcel2D Real | 21 / 17 / 0 | 21 / 17 / 0 | 22 / 17 / 0 |
+| Negative control frames | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+
+Across 34 sampled frames from the two printed-carton recordings, 37 of 148 labelled instances matched after printed crop verification versus 8 previously. There was one unmatched mask in each result, inherited from the baseline. Requiring a 256-scale witness before printed crop verification reduced those 37 matches to 32. The generic crop check retained all 338 prior Package-Seg test reference matches while recovering 10 others. Neither experiment demonstrates adequate recall in dense groups.
