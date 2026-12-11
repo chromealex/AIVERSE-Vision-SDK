@@ -2553,3 +2553,33 @@ for it and the pixel was still unowned. The fourth mask's best IoU became
 14 / 0 on the six group frames, 34 / 0 on the 16 outline frames, 15 / 0 on
 the eight replay frames and 168 / 35 on the 147 development photos. These
 results did not justify changing the runtime boundaries.
+
+#### Availability of separate proposals for neighboring printed cartons
+
+On each full frame collect all sortingModel proposals at score ≥ −1.2 in
+the direct and mirrored 224 views and the direct 256 view, before overlap
+suppression. Evaluate the individual maskCrop / visitMask output for each
+box without pixel ownership or color filtering. Use maximum one-to-one
+matching at IoU 0.50 separately for boxes and masks. This diagnostic uses
+manual references to count available matches; it is not deployable inference.
+
+| Sorting sample | Proposals | Labels | Available box matches | Available mask matches | Shipped printed-mode mask matches |
+|---|---:|---:|---:|---:|---:|
+| Four early frames | 143 | 25 | 23 | 21 | 11 |
+| Six group frames | 129 | 22 | 17 | 17 | 14 |
+
+On file-004 frame 180 the best independent mask IoUs for the first four
+reference polygons were 0.481, 0.614, 0.727 and 0.727. Some individual
+neighbors thus have usable masks in other proposals even when the emitted
+mask covers several cartons.
+
+In a full-frame trial supplement the shipped results with direct proposals
+that pass printedColors and overlap a box in each other view by at least
+0.55 box IoU. Reject boxes above 0.35 IoU with an existing result and require
+at least 40 unowned mask pixels covering at least 85% of the candidate mask.
+Append only unowned pixels. On the early and group frames this gave 16 and
+17 matches, with three and zero unmatched masks respectively. The 174 empty
+frames gained five false detections. Requiring the standard four-view
+printedPatchAgrees check removed all five, but left only 12 and 15 matches
+with three and zero unmatched. Neither rule was promoted. The early frames,
+group frames and empty controls are previously inspected regression data.
