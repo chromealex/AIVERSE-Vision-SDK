@@ -1715,3 +1715,23 @@ positives. Moving cartons use eight annotated frames with the foreground
 occluders subtracted. Sorting and Package-Seg use the same polygon rasterization
 and source grouping as the crop-classifier replay. See
 [paired contour and detector results](reference-box-results.json).
+
+### Large-carton proposal verification
+
+Run the following offline comparison with the native diagnostics built from the
+same checkout. The crop classifier is the frozen mixed-data context head. The
+first view resizes the full frame to 112 pixels square, the second to 152.
+Both use replicated border padding. All masks are reconstructed at the original
+304-square input resolution. A candidate has second-view support when a mapped
+box from that view has box IoU of at least 0.5. The combined output starts with
+the standard plugin masks and adds candidates that pass both checks and retain
+at least 80% of their pixels after removing previously owned pixels.
+
+```sh
+python tests/native/zoomed_carton_masks.py "$TRACE" "$REFERENCE_BOX_MASKS" "$PARCEL_RASTERS" \
+  "$YOLO11N_SEG" "$CONTEXT_HEAD" "$MOVING_VIDEO" "$SORTING_REPLAY" "$PACKAGE_TEST_REPLAY" "$CONTROL_REPLAY"
+```
+
+All six outputs use the same test images. Mask scoring uses one-to-one
+assignment at IoU of at least 0.5. The parcel-free controls are counted in
+full and the moving-carton source hash is checked before decoding.
