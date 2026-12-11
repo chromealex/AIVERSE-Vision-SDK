@@ -272,3 +272,29 @@ appearance measures localization and does not verify each joint.
 | Full frame | 0 | 15 | 4 | 1 | 1 |
 | Plus 640 tile input | 0 | 15 | 4 | 1 | 3 |
 | Plus 960 tile input | 0 | 15 | 3 | 3 | 3 |
+
+### Do small person boxes survive the skeleton checks?
+
+Run `python tests/pose/shop_exit_stages.py "$DATA" yolo11m-pose.pt` on the same
+24 samples. Each detection cutoff uses a separate 1280 full-frame inference.
+Match the centre of every returned person box, then repeat for boxes that
+have four supported body joints and three links. Finally match retained
+skeletons using their mean joint position. All three stages use the same
+one-to-one matcher. Confidence values are model scores. The experimental
+mirror check retains poses scoring at least 0.30 and requires agreement on
+anatomically corresponding joints in a reflected pass for weaker poses.
+
+| Cutoff | Stage | Matched under 32 px / 8 | Matched 32–63 px / 24 | Unmatched on occupied frames | Predictions on six empty frames |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 0.3 | boxes | 0 | 15 | 1 | 1 |
+| 0.3 | supported_boxes | 0 | 15 | 1 | 1 |
+| 0.3 | poses | 0 | 15 | 1 | 1 |
+| 0.1 | boxes | 1 | 16 | 14 | 9 |
+| 0.1 | supported_boxes | 1 | 16 | 13 | 8 |
+| 0.1 | poses | 1 | 16 | 13 | 8 |
+| 0.1 | weak_mirror_check | 0 | 16 | 4 | 4 |
+
+At the original cutoff none of the eight small figures had a matching
+person box. Relaxing the body-joint display check in isolation cannot recover
+these misses. The results only establish localization on this recording;
+the XML does not provide joint coordinates for anatomical verification.

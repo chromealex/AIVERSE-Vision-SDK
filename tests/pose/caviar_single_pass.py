@@ -18,13 +18,16 @@ from tile_review import candidate_tiles, same
 def predict_poses(model, image, image_size=640):
     rgb = np.asarray(image)
     result, = model.predict(rgb[:, :, ::-1].copy(), imgsz=image_size, conf=.30, device='cpu', verbose=False)
-    poses = []
-    for joints in result.keypoints.data.cpu().numpy():
+    return [pose for _, pose in candidates(result, image) if pose]
+
+
+def candidates(result, image):
+    boxes = result.boxes.xyxy.cpu().numpy()
+    for box, joints in zip(boxes, result.keypoints.data.cpu().numpy(), strict=True):
         pose = {j: (float(x), float(y)) for j, (x, y, confidence) in enumerate(joints)
                 if j >= 5 and confidence >= .55 and 0 <= x < image.width and 0 <= y < image.height}
-        if len(pose) >= 4 and sum(a in pose and b in pose for a, b in links) >= 3:
-            poses.append(pose)
-    return poses
+        enough = len(pose) >= 4 and sum(a in pose and b in pose for a, b in links) >= 3
+        yield box, pose if enough else None
 
 
 def score_clip(model, directory, clip, image_size=640, tile_input=None):

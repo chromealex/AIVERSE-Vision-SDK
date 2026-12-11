@@ -62,12 +62,11 @@ def references(path, name, length, *, all_frames=False):
     return samples
 
 
-def assign(rows, poses):
+def assign_centres(rows, centres):
     """Match centres inside boxes once, maximizing coverage then minimizing distance."""
     # At most seven annotations per sample. Keep the cheapest solution per subset.
     best = {0: (0, {})}
-    for i, pose in enumerate(poses):
-        x, y, _ = model.geom(pose)
+    for i, (x, y) in enumerate(centres):
         previous = best.copy()
         for j, row in enumerate(rows):
             l,t,r,b = row['box']
@@ -79,6 +78,10 @@ def assign(rows, poses):
                 if dest != mask and (dest not in best or cost+distance < best[dest][0]):
                     best[dest] = (cost+distance, {**pairs, j:i})
     return min(best.values(), key=lambda item: (-len(item[1]), item[0]))[1]
+
+
+def assign(rows, poses):
+    return assign_centres(rows, (model.geom(pose)[:2] for pose in poses))
 
 
 def measure(rows, poses, *, half_pixel=False):
