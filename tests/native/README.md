@@ -2745,3 +2745,27 @@ Of the parent's 395 individual development matches, mixed training kept
 it retained three and gained two. Lower false counts on the baggage recording
 did not generalize to the other empty-line replays. Neither candidate was
 promoted.
+
+#### Camera aspect and source detail on the wrist sample
+
+Run sorting_source_masks.py with `--original --confidence .45` for the
+two wrist datasets. Supply the verified 30 Hz recording under the video
+name from names.json. The 304-square FFmpeg decode is checked against
+each archived RGB frame. The optional mode also runs a 640-square decode,
+a 304×228 area downsample preserving aspect, and the original 640×480
+decode preserving aspect. Model size stays 640. Each output mask is mapped
+to the common 304-square reference with nearest-exact interpolation before
+pixel ownership is assigned. Without the new flags, both default replays
+were byte-identical to the previous script on the three additional frames.
+
+| Input | 678-source parent, matches / unmatched | Mixed refit, matches / unmatched |
+| --- | ---: | ---: |
+| 304×304 | 0 / 6 | 1 / 7 |
+| 640×640 | 0 / 4 | 2 / 7 |
+| 304×228 | 0 / 4 | 1 / 6 |
+| 640×480 | 0 / 4 | 2 / 5 |
+
+The mixed refit's second match appeared at both higher resolutions on
+these seven frames (twelve appearances). Preserving aspect at low
+resolution alone did not increase the match count. Even the original
+source missed ten appearances. This comparison covers a single camera.
