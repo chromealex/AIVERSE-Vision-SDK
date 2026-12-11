@@ -7,10 +7,14 @@ from math import dist
 from pathlib import Path
 from statistics import median
 import subprocess
+from tempfile import TemporaryDirectory
 from xml.etree import ElementTree
 
 import onnxruntime
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFilter
+
+from overlay import render
+from review_fonts import review_font
 
 from backend import load
 from mall_review import assign, CLIPS, ENTRANCE, SHA, ENTRANCE_SHA
@@ -46,7 +50,20 @@ def summarize(observations):
     }
 
 
-def evaluate(folder, metadata, infer, estimate):
+def review_frame(image, poses, rows, matched, frame_number):
+    preview = image.filter(ImageFilter.GaussianBlur(7))
+    render(preview, poses, steady=True)
+    canvas = Image.new('RGB', (640, 554), '#101923')
+    canvas.paste(preview)
+    draw = ImageDraw.Draw(canvas)
+    draw.text((14, 488), f'People in reference  {len(rows)}     Skeletons  {len(poses)}     Matched  {matched}',
+              font=review_font(19), fill='#eef5fd')
+    draw.text((14, 524), f'CAVIAR  /  OneShopOneWait2front     Frame {frame_number}     Sample interval 1 s',
+              font=review_font(14, bold=False), fill='#afc4d6')
+    return canvas
+
+
+def evaluate(folder, metadata, infer, estimate, review_dir=None):
     name, annotation, length = metadata
     frames = ElementTree.parse(folder/(annotation+'.xml')).getroot()
     if frames.get('name') != name or len(frames.findall('frame')) != length:
@@ -94,6 +111,9 @@ def evaluate(folder, metadata, infer, estimate):
                     x,y,w,h = (int(box.get(attr)) for attr in ('xc','yc','w','h'))
                     rows.append({'box': [x-w/2,y-h/2,x+w/2,y+h/2], 'person': obj, 'height': h})
                 pairs = assign(rows, poses)
+                if review_dir is not None:
+                    preview = review_frame(image, results, rows, len(pairs), frame.get('number'))
+                    preview.save(review_dir / f'{index:04d}.png')
                 occupancy = 'multiple' if len(rows) >= 2 else 'single' if rows else 'empty'
                 for stage, items in [('initial', initial), ('selected', selected),
                                      ('default', results), ('agreement', recovered)]:
@@ -147,7 +167,10 @@ def main():
     parser.add_argument('runtime', type=Path)
     parser.add_argument('--held-out', action='store_true',
                         help='Evaluate only the prespecified OneShopOneWait2front sequence')
+    parser.add_argument('--review-video', type=Path, help='Export a sampled held-out review at 2 fps')
     args = parser.parse_args()
+    if args.review_video and not args.held_out:
+        parser.error('--review-video requires --held-out')
     clips = [CLIPS[1], CLIPS[2], ENTRANCE[0]]
     checksums = {**SHA, **ENTRANCE_SHA}
     if args.held_out:
@@ -165,7 +188,14 @@ def main():
     report = {'onnxruntime': onnxruntime.__version__, 'sequences': {}}
     combined = []
     for clip in clips:
-        stats, observed = evaluate(args.data, clip, infer, estimate)
+        if args.review_video:
+            with TemporaryDirectory() as temp:
+                stats, observed = evaluate(args.data, clip, infer, estimate, Path(temp))
+                subprocess.run(['ffmpeg', '-n', '-v', 'error', '-framerate', '2', '-i', str(Path(temp) / '%04d.png'),
+                                '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', '+faststart',
+                                str(args.review_video)], check=True)
+        else:
+            stats, observed = evaluate(args.data, clip, infer, estimate)
         report['sequences'][clip[0]] = {**stats, **{side: summarize(rows) for side, rows in observed.items()}}
         combined.extend(observed['left']+observed['right'])
     report['combined'] = summarize(combined)

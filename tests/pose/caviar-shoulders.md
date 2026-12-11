@@ -367,3 +367,9 @@ On these 58 frames the default matched 63 of 120 person appearances and had
 zero unmatched poses. With one shoulder occluded, all 12 returned visible
 shoulders fell within 10% of annotated height. The other 20 had no returned
 coordinate. This comparison covers one camera and only the shoulder joints.
+
+Add `--review-video shop-wait.mp4` to the held-out command to render all 58
+scored frames with the default inferred skeletons on blurred footage. The
+footer gives annotation count, inferred count and matched people for the
+displayed frame. The 29-second review presents two samples per second,
+each sampled one second apart in the source.
