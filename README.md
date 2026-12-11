@@ -15,7 +15,7 @@ Use the [native C++ and Lua plugin](plugins/vision-sdk/README.md) to manage vide
 
 **External models** · YOLO11s · RTMO · DINOv2 Small
 
-Vision SDK is a computer vision toolkit for video analysis, multi-camera matching and dataset annotation. Compare recordings, inspect frame rate and dropped frames, and match objects across two views.
+Vision SDK is a computer vision toolkit for video analysis, multi-camera matching and dataset annotation. Compare recordings, inspect frame rate and dropped frames, and review observations across multiple views.
 
 Import timestamped detections for any category as JSON. Draw outlines on photos, create classes and export annotations. The built-in detector covers parcels. The traffic example uses an external model.
 
@@ -26,6 +26,8 @@ Import timestamped detections for any category as JSON. Draw outlines on photos,
 [Motorway A40](https://commons.wikimedia.org/wiki/File:Motorway_A40_-_on_bridge_above_the_traffic.webm) · Kathinka Engels, Sounds of Changes · [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) · resized frames with vehicle detections and English labels.
 
 [SLAM machine](https://commons.wikimedia.org/wiki/File:SLAM_machine_in_BRS2_Amazon_fulfilment_centre_in_Swindon_01.webm) · Marc Auledas Noguera (Auledas) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) · resized frame with parcel annotations.
+
+The Studio plugin opens on a feature overview with annotated sample frames and links to all nine demos. The runtime plugin provides the camera-source registry to C++ and Lua.
 
 ## Independent Studio panel · preview
 
@@ -39,7 +41,7 @@ Keep `panel.html` beside the manifest. Verify the SHA-256 from the release befor
 | Task | Input and result |
 | --- | --- |
 | Video and metrics | Open two local videos, synchronize playback and inspect frame rate, drift, buffer and dropped frames. |
-| Camera comparison | Align two synchronized recordings with four shared floor points. Review shared session numbers and uncertain matches. Other categories require JSON detections. |
+| Camera comparison | Start with one recording. Add more views and align them using four shared floor points. Review shared session numbers and uncertain matches. Other categories require JSON detections. |
 | Example · Parcels | Inspect contours, temporary IDs and line crossings in a local video. Check counts manually or load a precomputed analysis. Occlusion and skipped frames can lose events. |
 | Datasets | Outline objects in photos, create classes and export annotations as JSON. Model training runs separately. |
 | Example · Aisle occupancy | Compare a two-minute forecast against recorded counts for four aisles from a CSV. |
