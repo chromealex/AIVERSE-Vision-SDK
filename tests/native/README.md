@@ -1211,6 +1211,22 @@ and neither received a mask. The 24 consecutive undercounts on frames 41–64
 include frame 52. Only that frame and frame 45 have mask annotations in this
 interval, so attribution to occlusion across the entire interval is unverified.
 
+Supply a second parcel sidecar from the same video to evaluate a two-model
+agreement filter on all 90 frames:
+
+```sh
+node tests/belts/sorting-demo-score.cjs printed-cartons.parcels.json pilot-model.parcels.json
+```
+
+The scorer keeps primary masks with a one-to-one secondary match at mask IoU
+of at least 0.5. It compares the resulting count with the clip inventory and
+rescored masks with the diagnostic polygons. The printed-carton replay and
+the local pilot-model export agree on the false robot-arm mask (IoU 0.820).
+Filtering leaves one true carton and the false arm on frame 28, and one true
+carton on frame 52. Exact-count frames drop from 33/90 to 3/90. Matches on the
+three original reference frames fall from 11/12 to 7/12. Confidence from this
+pair of models does not establish that a candidate is a parcel.
+
 ### Whole-clip inventory on the sorting excerpt
 
 The source-frame review records four cartons physically present throughout

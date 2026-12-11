@@ -18,6 +18,12 @@ if (other) {
   assert.deepEqual(comparison.us, report.us);
 }
 const jointlyDetected = [], agreementFrames = [];
+// Compute agreement before reading the manual masks. Keep each prediction's
+// index so a shared background error is distinguishable from a missed carton.
+const overlapByFrame = other && report.masks.map((runs, i) => {
+  const secondary = decode(comparison.masks[i]).masks;
+  return evaluate(secondary.map(pixels => [...pixels]), decode(runs).masks);
+});
 function scoreFrame({index, polygons}, compare = false) {
   const time = report.us[index] / 1e6;
   const {masks} = decode(read(time).map(box => box.runs));
@@ -32,20 +38,19 @@ function scoreFrame({index, polygons}, compare = false) {
     jointlyDetected.push({index, both: detected.filter((hit, i) => hit && secondaryHits[i]).length,
       either: detected.filter((hit, i) => hit || secondaryHits[i]).length});
     // One-to-one agreement between predictions is computed without reference labels.
-    const overlap = evaluate(secondary.map(pixels => [...pixels]), masks);
+    const overlap = overlapByFrame[index];
     const confirmed = masks.filter((_, i) => overlap[i] >= .50);
     agreementFrames.push({...frame, mask: evaluate(truth, confirmed)});
   }
   return frame;
 }
 const frames = reference.frames.map(frame => scoreFrame(frame, true));
-function inventoryCounts(sidecar) {
+function inventoryCounts(counts) {
   const {frames: expectedFrames, cartons} = reference.inventory;
-  assert.equal(sidecar.frames.length, expectedFrames);
+  assert.equal(counts.length, expectedFrames);
   let exact = 0, under = 0, over = 0, totalError = 0, changes = 0;
   let previous, streak = 0, longestError = 0;
-  for (const boxes of sidecar.frames) {
-    const count = boxes.length;
+  for (const count of counts) {
     if (count < cartons) under++;
     else if (count > cartons) over++;
     else exact++;
@@ -59,13 +64,22 @@ function inventoryCounts(sidecar) {
     changes, longestError};
 }
 
-const result = {metrics: assess(frames), frames, inventory:inventoryCounts(report)};
+const result = {metrics: assess(frames), frames, inventory:inventoryCounts(report.frames.map(boxes => boxes.length))};
 // Selected after inspecting count errors. Keep these out of the original
 // three-frame benchmark and out of any independent evaluation.
 result.errorReview = reference.errorReview.map(ref => {
   const frame = scoreFrame(ref);
-  return {index:ref.index, visible:frame.expected, predictions:frame.mask.length,
+  const diagnosis = {index:ref.index, visible:frame.expected, predictions:frame.mask.length,
     matched:frame.mask.filter(iou => iou >= .5).length, maskIoUs:frame.mask};
+  if (other) {
+    diagnosis.agreementIoUs = overlapByFrame[ref.index];
+    const surviving = decode(report.masks[ref.index]).masks.filter((_, i) => diagnosis.agreementIoUs[i] >= .5);
+    diagnosis.retainedMatches = evaluate(ref.polygons.map(raster), surviving).filter(iou => iou >= .5).length;
+    diagnosis.retainedUnmatched = surviving.length - diagnosis.retainedMatches;
+  }
+  return diagnosis;
 });
-if (other) Object.assign(result, {comparisonInventory:inventoryCounts(comparison), jointlyDetected, agreement: assess(agreementFrames)});
+if (other) Object.assign(result, {comparisonInventory:inventoryCounts(comparison.frames.map(boxes => boxes.length)), jointlyDetected,
+  agreementInventory:inventoryCounts(overlapByFrame.map(row => row.filter(iou => iou >= .5).length)),
+  agreement: assess(agreementFrames)});
 console.log(JSON.stringify(result, null, 2));
