@@ -583,3 +583,22 @@ Only frames 80 and 190 had intersecting raw proposals (best IoU 0.364 and
 0.045 respectively), and no final box intersected the target in that run
 either. These sparse boxes diagnose this conveyor viewpoint and do not
 measure accuracy on the rest of the recording.
+
+### Whole-frame motion as an alternative conveyor proposal source
+
+Run `python tests/native/conveyor_motion_audit.py SOURCE --verify` with OpenCV,
+FFmpeg and Node.js. Repeat on the original SLAM clip and the empty
+[stepping conveyor](https://commons.wikimedia.org/wiki/File:Convoyeur-pas-de-pelerin.ogv).
+The fixed-camera experiment initializes MOG2 on the first frame and keeps
+connected foreground regions across the entire image. It uses the same
+parameters for both cameras. The seven source boxes supply scoring targets only.
+
+On 250 SLAM frames, motion produced 6,214 proposals. On the seven fixed
+crossing frames, one of the marked cartons reached box IoU 0.50 (0.712 on
+frame 80). Applying the trained carton crop verifier to the 183 candidates
+on those seven frames retained one candidate, which missed the marked carton.
+On the empty conveyor 150 of the 192 post-initialization frames had motion
+proposals (806 total). The classifier rejected all 31 proposals on seven
+evenly spaced control frames. FFmpeg reported a demux warning on the original
+OGV and returned the expected 193 frames at 25 fps. This experiment provides
+no basis for promoting frame-wide motion to the shipping parcel detector.
