@@ -344,6 +344,22 @@ def neighbors_of_small(seeds, candidates):
     return neighbors
 
 
+def surrounding_surface(mask, detections):
+    """Check if a broad concave mask surrounds two other separate detections."""
+    area = np.count_nonzero(mask)
+    if area < mask.size * .25:
+        return False
+    contours, _ = cv2.findContours(mask.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    hull = np.zeros(mask.shape, np.uint8)
+    cv2.fillConvexPoly(hull, cv2.convexHull(np.vstack(contours)), 1)
+    if area > .85 * np.count_nonzero(hull):
+        return False
+    recess = hull.astype(bool) & ~mask
+    enclosed = [other for other in detections if other is not mask and
+                np.count_nonzero(other & recess) >= .9 * np.count_nonzero(other)]
+    return any(not np.any(first & second) for i, first in enumerate(enclosed) for second in enclosed[i+1:])
+
+
 def size_selector(backbone, shared_head, detail_head, *, neighbors=False):
     """Use the crop encoder for proposals smaller than 32 squared on the 304 scoring raster."""
     if not shared_head.get('shared') or detail_head.get('shared'):
@@ -398,6 +414,7 @@ def main():
     sorting.add_argument('replay', type=Path)
     sorting.add_argument('--review-video', type=Path, help='Render every annotated sample with its matched contours')
     for check_mode in (check, packages, sorting):
+        check_mode.add_argument('--reject-surfaces', action='store_true', help='Reject broad masks surrounding multiple separate detections')
         check_mode.add_argument('--neighbors', action='store_true', help='Recheck touching medium masks with crop features')
         check_mode.add_argument('--small-head', type=Path, help='Use separate crop features for small mask proposals')
     args = parser.parse_args()
@@ -414,6 +431,11 @@ def main():
         select = size_selector(backbone, head, detail, neighbors=args.neighbors)
     else:
         select = crop_selector(backbone, head)
+    if args.reject_surfaces:
+        classify = select
+        def select(image, proposals):
+            detected = classify(image, proposals)
+            return [mask for mask in detected if not surrounding_surface(mask, detected)]
     if args.command in ('packages', 'sorting'):
         archive = getattr(args, 'originals', None)
         tiles = getattr(args, 'tiles', False)
