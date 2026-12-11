@@ -2254,3 +2254,30 @@ percentile synchronous panel callback cost fell from 8.4–11.4 ms to
 2.0–2.5 ms. This measures a short prepared-mask playback in Chrome.
 Model inference, compositor completion and the desktop Studio host are
 outside this measurement.
+
+#### Changing the refit training resolution
+
+Repeat the 96-source substituted-background training command using the same
+data.yaml, pilot weights, two epochs and batch size eight. Change imgsz from
+320 to 640 and use a fresh training output directory. Both model replays
+use 304-square source frames, network size 640 and confidence 0.45.
+The 96 training photos are 640-square and the 40 negative frames 304-square.
+Of the 96 photo stems, five have at least eight labelled parcels, compared
+with 180 of 292 test images (including augmented variants). The available
+training directory contains 35 such stems out of 678.
+
+| Evaluation at cutoff 0.45 | Train 320 | Train 640 |
+|---|---:|---:|
+| Package-Seg matched / unmatched | 873 / 465 | 549 / 365 |
+| Both touching parcels found, of 1,039 | 123 | 37 |
+| Parcel2D Real matched / unmatched | 269 / 83 | 308 / 77 |
+| Sorting groups matched / unmatched | 7 / 20 | 7 / 13 |
+| SLAM-2 matched partial labels, of six | 2 | 0 |
+| Heathrow false detections / affected frames | 148 / 57 | 125 / 55 |
+
+The higher-resolution fit recovered 70 Package-Seg annotations and lost
+394 previously matched ones. Across six sorting frames the unchanged total
+hides four gains and four losses. The last checkpoint has SHA-256
+`c7ba87a8b7eef2e342ec40a80063015cc242d49dffbb2ad193b97671a66aa8c7`.
+The improvement on Parcel2D Real did not carry over to dense Package-Seg
+pairs or the SLAM-2 recording.
