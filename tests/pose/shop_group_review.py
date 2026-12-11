@@ -16,7 +16,33 @@ from overlay import render
 from studio_review import package_review
 
 
-def export(source_dir, runtime, output, *, continuation=False, mirror_agreement=False):
+def crop_estimator(weights, runtime):
+    import numpy as np
+    from ultralytics import YOLO
+    from retail_pose import JOINTS, session
+    from shop_exit_stages import crop_poses
+
+    if hashlib.sha256(weights.read_bytes()).hexdigest() != '85a76fe86dd8afe384648546b56a7a78580c7cb7b404fc595f97969322d502d5':
+        raise ValueError('Expected the benchmark YOLO11s checkpoint')
+    detector = YOLO(str(weights))
+    joints = session(runtime / 'rtm.zip', JOINTS)
+
+    def estimate(frame):
+        bgr = np.asarray(frame)[:, :, ::-1].copy()
+        result, = detector.predict(bgr, imgsz=640, conf=.30, classes=[0], device='cpu', verbose=False)
+        return [pose for _, pose in crop_poses(result, frame, joints, partial=True) if pose]
+
+    return estimate
+
+
+def rescale(poses, sx, sy):
+    return [{j: (x * sx, y * sy) for j, (x, y) in pose.items()} for pose in poses]
+
+
+def export(source_dir, runtime, output, *, continuation=False, mirror_agreement=False, crop_weights=None):
+    export_started = perf_counter()
+    if crop_weights and mirror_agreement:
+        raise ValueError('Choose crop estimation or mirror agreement')
     name = 'ShopAssistant1cor'
     source = source_dir / (name + '.mpg')
     annotations = source_dir / 'csa1gt.xml'
@@ -26,7 +52,7 @@ def export(source_dir, runtime, output, *, continuation=False, mirror_agreement=
         if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
             raise ValueError(f'Unexpected file: {path.name}')
     output.mkdir(parents=True, exist_ok=False)
-    infer = load(runtime)
+    infer = crop_estimator(crop_weights, runtime) if crop_weights else load(runtime)
     refs = references(annotations, name, 1675, all_frames=True)
     start = 300 if continuation else 200
     indices = range(start, start + 100, 2)
@@ -50,20 +76,22 @@ def export(source_dir, runtime, output, *, continuation=False, mirror_agreement=
             for index, frame in samples(source, 1675, indices):
                 if index not in indices:
                     continue
-                resized = frame.resize((640, 480), Image.Resampling.BILINEAR)
-                started = perf_counter()
-                stages = infer(resized, compare_agreement=mirror_agreement)
-                poses = stages[-1]
-                inference_seconds += perf_counter() - started
-                def source_poses(items):
-                    return [{j: (x * frame.width / 640, y * frame.height / 480)
-                             for j, (x, y) in pose.items()} for pose in items]
-
-                native = source_poses(poses)
-                if mirror_agreement:
-                    for key, items in zip(stage_counts, stages[1:3], strict=True):
-                        hits = len(assign(refs[index], source_poses(items)))
-                        stage_counts[key].update(matched=hits, unmatched=len(items)-hits)
+                if crop_weights:
+                    started = perf_counter()
+                    native = infer(frame)
+                    inference_seconds += perf_counter() - started
+                    poses = rescale(native, 640 / frame.width, 480 / frame.height)
+                else:
+                    resized = frame.resize((640, 480), Image.Resampling.BILINEAR)
+                    started = perf_counter()
+                    stages = infer(resized, compare_agreement=mirror_agreement)
+                    inference_seconds += perf_counter() - started
+                    poses = stages[-1]
+                    native = rescale(poses, frame.width / 640, frame.height / 480)
+                    if mirror_agreement:
+                        for key, items in zip(stage_counts, stages[1:3], strict=True):
+                            hits = len(assign(refs[index], rescale(items, frame.width / 640, frame.height / 480)))
+                            stage_counts[key].update(matched=hits, unmatched=len(items)-hits)
                 pairs = assign(refs[index], native)
                 matched = len(pairs)
                 if continuation:
@@ -94,7 +122,8 @@ def export(source_dir, runtime, output, *, continuation=False, mirror_agreement=
             path.replace(output / path.name)
     report = dict(frames=len(rows), **totals, shoulders=summarize(shoulder_points),
                   missedAnnotations=misses, mirrorAgreement=mirror_agreement,
-                  inferenceSeconds=inference_seconds)
+                  inferenceSeconds=inference_seconds, exportSeconds=perf_counter()-export_started,
+                  estimator='box-crop' if crop_weights else 'full-frame')
     if mirror_agreement:
         report['officialMatchesBeforeRecovery'] = stage_counts
     if continuation:
@@ -109,4 +138,5 @@ if __name__ == '__main__':
         parser.add_argument(key, type=Path)
     parser.add_argument('--continuation', action='store_true', help='Score the next four seconds as the third person enters')
     parser.add_argument('--mirror-agreement', action='store_true', help='Recover rejected poses supported by both views')
+    parser.add_argument('--crop-weights', type=Path, help='Use the benchmark YOLO11s and partial RTMPose estimator')
     print(json.dumps(export(**vars(parser.parse_args()))))

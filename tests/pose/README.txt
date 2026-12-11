@@ -720,3 +720,26 @@ performance nor release quality is established by this check.
 In the continuation, 48 of the 49 XML-unmatched crop poses coincided with
 the previously reviewed distant figure. One pose remained unmatched after
 that supplementary check.
+
+For a playable version of the box and partial-pose check, pass --crop-weights
+PATH/TO/yolo11s.pt to shop_group_review.py. Repeat with --continuation for
+the second excerpt. Both use the verified detector checkpoint above, infer
+on the entire 384×288 input and render the returned joints at 640×480.
+The default review and MP4 content are unchanged on both excerpts.
+
+Single CPU exports on these 50-frame excerpts took 6.13 and 6.50 seconds
+for the crop estimator (8.16 and 7.69 output frames/s), versus 9.95 and
+10.55 seconds for the default (5.02 and 4.74 frames/s). exportSeconds
+includes input verification, session initialization, source decode,
+per-frame scoring, drawing, encoding and Studio review packaging. The
+decoder checks the entire source recording even though only 50 frames
+are processed. These timings do not measure live inference in Studio.
+The crop exports matched 102/113 and 109/127 annotated appearances; 201/202
+and 202/212 labeled shoulders were within 10% of annotated figure height.
+
+On the separately re-encoded supplemental empty and dock inputs (hashes in
+supplemental-sources.json), the same estimator produced zero poses across
+18 empty frames. At dock frame indices 3, 9 and 15 the first scene matched
+5/9 boxes (5 returned poses). The second matched 0/12 (1 returned pose).
+These are the supplemental clips and partial dock references. The shop
+result does not establish readiness on warehouse footage.
