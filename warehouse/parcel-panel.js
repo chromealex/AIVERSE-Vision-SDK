@@ -93,20 +93,25 @@ function paint(mediaTime){
   if(!contrast&&video.readyState<2)return;
   const dense=denseMode();
   const [w,h]=contrast?[360,202]:dense||clusterMode()?[304,304]:beltRaster(video.videoWidth,video.videoHeight);
-  if(small.width!==w||small.height!==h){small.width=w;small.height=h}
-  if(contrast){
-    const value=Number(el('Shade').value);
-    sample.fillStyle='rgb(90,90,90)';sample.fillRect(0,0,w,h);
-    sample.fillStyle='rgb('+[value,value,value].join(',')+')';sample.fillRect(80,120,50,24);
-    el('Value').textContent=value+' / 255 · лента 90 / 255';
-  }else sample.drawImage(video,0,0,w,h);
-  const pixels=sample.getImageData(0,0,w,h).data;
+  let framePixels;
+  function pixels(){
+    if(framePixels)return framePixels;
+    if(small.width!==w||small.height!==h){small.width=w;small.height=h}
+    if(contrast){
+      const value=Number(el('Shade').value);
+      sample.fillStyle='rgb(90,90,90)';sample.fillRect(0,0,w,h);
+      sample.fillStyle='rgb('+[value,value,value].join(',')+')';sample.fillRect(80,120,50,24);
+      el('Value').textContent=value+' / 255 · лента 90 / 255';
+    }else sample.drawImage(video,0,0,w,h);
+    framePixels=sample.getImageData(0,0,w,h).data;
+    return framePixels;
+  }
   const time=typeof mediaTime==='number'?mediaTime:video.currentTime;
   const vertical=el('Axis').value==='x',line=+el('Line').value/100*(vertical?w:h);
   const number=(row,t)=>belt.frame(row,t,vertical,line);
   const detector=multiSizeMode()?multiSizeParcelBoxes:singleMode()?(qualityMode()?denseParcelBoxes:originalParcelBoxes):clusterMode()?clusterParcels:beltParcels;
-  const boxes=dense?[]:active()?analysis(time,video.seeking?null:number):detectFrame(detector,pixels,w,h).objects;
-  const count=dense?denseParcelCount(pixels,w,h):boxes.length;
+  const boxes=dense?[]:active()?analysis(time,video.seeking?null:number):detectFrame(detector,pixels(),w,h).objects;
+  const count=dense?denseParcelCount(pixels(),w,h):boxes.length;
   const ratio=contrast?w/h:video.videoWidth/video.videoHeight;
   const dw=Math.min(screen.width,screen.height*ratio),dh=dw/ratio;
   const ox=(screen.width-dw)/2,oy=(screen.height-dh)/2;
@@ -116,7 +121,7 @@ function paint(mediaTime){
   const ms=Math.round(time*1000);
   if(!contrast&&!dense&&!video.seeking){
     if(!active())numbered=belt.frame(boxes,ms,vertical,line,
-      multiSizeMode()?box=>parcelAppearance(pixels,w,h,box):undefined);
+      multiSizeMode()?box=>parcelAppearance(pixels(),w,h,box):undefined);
     const ratio=+el('Line').value/100;
     el('Passes').textContent='Прошло: '+belt.total;
     el('Numbers').textContent='Видимые номера '+(numbered.map(b=>'№'+b.id+(b.done?' ✓':'')).join(' · ')||'—');
@@ -130,13 +135,15 @@ function paint(mediaTime){
     }
   }
   if(numbered.length){
-    const masks=!contrast&&el('Masks').checked?(numbered[0].runs?analysisMaskOwners(numbered):parcelMasks(pixels,w,h,numbered)):null;
+    const masks=!contrast&&el('Masks').checked?(numbered[0].runs?analysisMaskOwners(numbered):parcelMasks(pixels(),w,h,numbered)):null;
     const contours=masks?parcelContours(masks,w,h,numbered,ox,oy,dw/w,dh/h):[];
     const items=numbered.map((box,i)=>{
       const state=Math.min(2,Math.floor(3*(box.x+box.w/2)/w));
-      const corners=!contrast&&(masks||el('Volume').checked)?cartonFaces(pixels,w,h,box,4,masks,i+1):null;
+      const volume=el('Volume').checked;
+      const segment=clusterMode()&&!!contours[i];
+      const corners=!contrast&&(volume||(masks&&!segment))?cartonFaces(pixels(),w,h,box,4,masks,i+1):null;
       const faces=corners?.map(([x,y])=>[ox+x*dw/w,oy+y*dh/h]);
-      return {faces,exactMask:active()&&Array.isArray(box.runs),segment:clusterMode()&&!!contours[i],volume:el('Volume').checked,contour:contours[i],id:box.id,done:box.done,text:states[state],color:colors[state],
+      return {faces,exactMask:active()&&Array.isArray(box.runs),segment,volume,contour:contours[i],id:box.id,done:box.done,text:states[state],color:colors[state],
         x:ox+box.x*dw/w,y:oy+box.y*dh/h,w:box.w*dw/w,h:box.h*dh/h};
     });
     const visible=contrast||video.seeking?items:overlay.frame(items,ms,dw,states,colors,ox);
@@ -147,7 +154,7 @@ function paint(mediaTime){
   el('Count').textContent=(dense?'Оценка: ':'В кадре: ')+count+
     (cal?.value!=null?(cal.method==='boxes'?' · Резерв по рамкам: ':' · После калибровки: ')+cal.value:'');
   if(contrast)return;
-  review(count,!dense&&!clusterMode()&&video.paused&&!video.seeking?parcelLightCount(pixels,w,h,4,count):count,cal);
+  review(count,!dense&&!clusterMode()&&video.paused&&!video.seeking?parcelLightCount(pixels(),w,h,4,count):count,cal);
   seek.value=video.currentTime;el('Time').textContent=clock(video.currentTime)+' / '+clock(video.duration);
 }
 function tick(_,info){
