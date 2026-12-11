@@ -69,6 +69,29 @@
         "surface_ms": 0.024,
         "p95_ms": 395.88
       }
+    },
+    "inventory_8": {
+      "identical_frames": 45,
+      "batch_context": true,
+      "candidate_batch_size": 8,
+      "frames": 45,
+      "video_sha256": "853814864a0244cb326f9add1816c9117c629272f1dd4bd28a1ab98118da989c",
+      "baseline": {
+        "masks": 103,
+        "fps": 5.09,
+        "proposal_ms": 134.163,
+        "classifier_ms": 62.247,
+        "surface_ms": 0.016,
+        "p95_ms": 252.44
+      },
+      "candidate": {
+        "masks": 103,
+        "fps": 4.76,
+        "proposal_ms": 138.433,
+        "classifier_ms": 71.484,
+        "surface_ms": 0.017,
+        "p95_ms": 267.67
+      }
     }
   }
 }
