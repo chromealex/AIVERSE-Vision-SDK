@@ -302,3 +302,25 @@ node tests/native/score_parcels.cjs "$D" corroborated.jsonl --pairs
 ```
 
 Replace two.jsonl with tiles.jsonl for the crop check or pass both witness files. The reflection check yielded 175 matched / 36 unmatched / 6 complete touching pairs on development and 351 / 88 / 28 on test. Crops yielded 169 / 36 / 6 and 341 / 89 / 27. Either witness yielded 175 / 37 / 6 and 352 / 91 / 28. All three kept the baseline counts on Parcel2D, sorting and the empty controls. The additional false positives on populated scenes exclude these checks from the default runtime.
+
+### Fine-tuning the native detector for small parcels
+
+Use the train-hard directory from prepare_tile_training.py. The experiment freezes the quantized feature extractor, refits its final convolution for 12 epochs, and requantizes only that layer. It uses the original soft-center and box targets. Training includes 678 distinct training images with 2,601 parcel annotations. A total of 1,482 have a short side below 32 pixels using polygon extents at 304 square. Only 151 training images have at least four such annotations, compared with 145 of 147 development images and 192 of 292 test images.
+
+In an isolated SDK checkout, generate a fresh dense-parcel-weights.js outside the warehouse directory, then copy it to warehouse/dense-parcel-weights.js in that checkout. Run generate_parcel_weights.py and rebuild parcel_rasters and parcel_proposal_trace. Replay the same ordered RGB streams with the default native thresholds. The training code reads only the training directory and the original shipped model.
+
+```sh
+python tests/native/train_small_parcel_head.py "$TRAIN" /tmp/small-head.js --small-weight 3
+```
+
+For the matched training control, start again with the shipped model and use --small-weight 1. Weight 3 increases the classification and regression loss on positive cells associated with a narrow parcel, leaving background cells at weight 1. The table gives matched masks / unmatched masks / fully matched touching pairs.
+
+| Dataset | Shipped | Refit, weight 1 | Refit, weight 3 |
+| --- | ---: | ---: | ---: |
+| Package-Seg development | 168 / 35 / 6 | 131 / 13 / 3 | 160 / 25 / 7 |
+| Package-Seg test | 338 / 85 / 27 | 248 / 43 / 14 | 301 / 69 / 24 |
+| Parcel2D Real | 21 / 17 / 0 | 14 / 7 / 0 | 16 / 11 / 0 |
+| Sorting groups | 2 / 0 / 0 | 0 / 0 / 0 | 1 / 0 / 0 |
+| Negative controls | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+
+At the raw box stage on test, weight 3 covered 305 of 1,457 references below 32 pixels (shipped 302, equal-weight refit 252). On development it covered 104 of 1,110 (shipped 128, equal-weight refit 87). Agreement between the weighted model and the low-cutoff native masks, using corroborate_parcels.py as above, recovered two test matches but added two false positives, with zero extra complete test pairs. These results rule out replacing the shipped layer with either refit.
