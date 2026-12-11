@@ -4,9 +4,11 @@ const {execFileSync} = require('node:child_process');
 const {consistentCartonPatch, cartonPatchScore} = require('../belts/dense-model.cjs');
 const rows = JSON.parse(fs.readFileSync(0, 'utf8'));
 const select = rows.map(row => 'eq(n\\,'+row.frame+')').join('+');
+const fps = process.argv[3] ?? '25';
+if (!['25','50'].includes(fps)) throw Error('Expected 25 or 50 Hz');
 const stride = 304*304*3;
 const raw = execFileSync('ffmpeg', ['-v','error','-i',process.argv[2],'-map','0:v:0','-vf',
-  'fps=25,select='+select+',scale=304:304','-fps_mode','passthrough','-pix_fmt','rgb24','-f','rawvideo','-'],
+  'fps='+fps+',select='+select+',scale=304:304','-fps_mode','passthrough','-pix_fmt','rgb24','-f','rawvideo','-'],
   {maxBuffer:stride*(rows.length+1)});
 if (raw.length !== rows.length*stride) throw Error('Missing verifier frame');
 for (const [i,row] of rows.entries()) {

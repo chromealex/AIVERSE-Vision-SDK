@@ -1250,3 +1250,24 @@ All resizing and centered black padding occur before inference.
 For normal input, bypassing the frame gate alone cannot recover any
 labelled carton from the dense proposals. Changing scale affects the gate
 and candidate localization, but none of the final predictions matched.
+
+### Large carton segmentation proposals on the moving conveyor
+
+Run `python tests/native/moving_carton_masks.py FastSAM-s.pt cartons.mp4 motion-control.ogv`.
+Use the checkpoint and empty conveyor already pinned above. Decode the first
+375 frames at 50 Hz and score frames 24, 74, ..., 374 at 360 × 202. The eight
+carton frames carry 14 manual boxes. Greedily match boxes one-to-one at IoU
+≥ 0.50. These references measure localization, not pixel boundary accuracy.
+
+| Method | Carton matches / unmatched | Unmatched on eight empty conveyor frames |
+| --- | ---: | ---: |
+| MOG2 foreground components | 0 / 142 | 31 |
+| FastSAM-s masks, scored by their boxes | 13 / 180 | 221 |
+| FastSAM-s, at least half the mask moving | 0 / 3 | 58 |
+| FastSAM-s, Studio carton patch verifier | 0 / 0 | 3 |
+
+MOG2 used a five-second history, threshold 16 and shadow exclusion. Both
+recordings used the same parameters and whole-frame segmentation. FastSAM-s
+found candidate regions for nearly all cartons, but the motion fraction
+and existing appearance verifier each discarded every matching proposal.
+FFmpeg reported a demux warning on the OGV; all required frames were read.
