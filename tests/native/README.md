@@ -2073,3 +2073,15 @@ versus 812 and 491 at 640. Both members were found in 106 of 1,039 touching
 pairs at 512 versus 97 at 640. At 512 the 174 empty controls yielded 223
 detections on 88 frames, including 177 across all 57 Heathrow frames.
 This is an experimental throughput comparison; release quality is still unmet.
+
+For a sequential video measurement on the pinned SLAM-2 recording, run
+`python tests/belts/slam2_video_benchmark.py SLAM-2.webm "$MIX/fit/weights/last.pt" preview.mp4 --size 512`.
+Use a fresh output path. This produces a constant-rate preview of the first
+120 decoded frames with predicted parcel pixels tinted yellow. Timings
+include OpenCV decoding and serial overlay/export after model warmup.
+At size 512 this run averaged 16.45 FPS. Mean times were 15.59 ms for decode
+and input resize, 38.61 ms for inference and run encoding, and 6.46 ms for
+preview rendering and encoding submission. All 120 frames exceeded 40 ms,
+with 95th percentile 64.36 ms. Of six partially labelled parcels in four
+frames, one matched at IoU 0.5. The 120 masks across the clip include repeat
+observations. The timing measures offline export outside Studio.
