@@ -11,17 +11,38 @@ from PIL import Image, ImageOps
 
 from backend import load
 from mall_review import assign
-from tile_review import same
+from tile_review import geom, same
 
 # Selected from val2017 captions before inference. Includes indoor and outdoor retail.
 IMAGES = (69356, 90891, 125936, 136633, 210230, 213547, 231125, 245311, 293794,
           303566, 313562, 323263, 356428, 376307, 378515, 388903, 397303, 411817,
           450399, 453708, 479155, 488592, 527029, 529122, 571718)
+# Manually reviewed negative region on the left display pedestal, in original JPEG pixels.
+# Used after inference only. This is a regression case for printed people in retail scenes.
+PRINTED_PEOPLE = {411817: ((28, 311, 129, 452),)}
 GROUPS = ('shoulder', 'elbow', 'wrist', 'hip', 'knee', 'ankle')
 
 
-def assess(refs, poses, y_scale):
+def unmatched_locations(predictions, eligible, ignored, crowds):
+    """Classify unpaired pose centres; annotation proximity is not a truth label."""
+    counts = Counter()
+    for pose in predictions:
+        x, y, _ = geom(pose)
+        def inside(box):
+            left, top, right, bottom = box
+            return left <= x <= right and top <= y <= bottom
+        hits = [label for label, boxes in [('eligible', eligible), ('no_visible_body_joint', ignored),
+                                            ('crowd', crowds)] if any(inside(box) for box in boxes)]
+        counts['+'.join(hits) if hits else 'outside_person_boxes'] += 1
+    return counts
+
+
+def assess(refs, poses, y_scale, *, ignored=(), crowds=(), locations=None):
     pairs = assign(refs, poses)
+    if locations is not None:
+        used = set(pairs.values())
+        locations.update(unmatched_locations([p for i, p in enumerate(poses) if i not in used],
+                                             [r['box'] for r in refs], ignored, crowds))
     counts = Counter(photos=1, references=len(refs), predictions=len(poses), matched=len(pairs),
                      unpaired=len(poses)-len(pairs))
     joints = defaultdict(Counter)
@@ -61,21 +82,27 @@ def evaluate(images, annotations, runtime):
     with ZipFile(annotations) as z:
         data = json.loads(z.read('annotations/person_keypoints_val2017.json'))
     sizes = {r['id']:(r['width'], r['height']) for r in data['images']}
-    labels = defaultdict(list)
+    labels, ignored, crowds = defaultdict(list), defaultdict(list), defaultdict(list)
     for r in data['annotations']:
-        if r['image_id'] not in IMAGES or r['iscrowd']:
+        if r['image_id'] not in IMAGES or r['category_id'] != 1:
+            continue
+        x, y, w, h = r['bbox']
+        box = [x, y, x+w, y+h]
+        if r['iscrowd']:
+            crowds[r['image_id']].append(box)
             continue
         coords = r['keypoints']
         visible = {j:tuple(coords[3*j:3*j+2]) for j in range(5, 17) if coords[3*j+2] == 2}
         if visible:
-            x, y, w, h = r['bbox']
-            labels[r['image_id']].append(dict(box=[x,y,x+w,y+h], visible=visible))
+            labels[r['image_id']].append(dict(box=box, visible=visible))
+        else:
+            ignored[r['image_id']].append(box)
     assets = json.loads(Path(__file__).with_name('assets.json').read_text())
     for name in ('rtm.zip', 'rtmo.zip'):
         if hashlib.sha256((runtime/name).read_bytes()).hexdigest() != assets['Runtime/'+name]:
             raise ValueError('Unexpected model archive: '+name)
     infer = load(runtime)
-    modes = {k:{'people':Counter(), 'joints':defaultdict(Counter), 'heights':defaultdict(Counter)} for k in ('default','agreement','detail')}
+    modes = {k:{'people':Counter(), 'unpairedLocations':Counter(), 'joints':defaultdict(Counter), 'heights':defaultdict(Counter)} for k in ('default','agreement','detail')}
     for image_id in IMAGES:
         with Image.open(images/f'{image_id:012}.jpg') as src:
             if src.size != sizes[image_id]:
@@ -90,7 +117,15 @@ def evaluate(images, annotations, runtime):
             w, h = sizes[image_id]
             poses = [{j:((x-offset[0]+.5)*w/rgb.width-.5, (y-offset[1]+.5)*h/rgb.height-.5)
                       for j,(x,y) in pose.items()} for pose in predictions]
-            people, joints, heights = assess(labels[image_id], poses, rgb.height/h)
+            people, joints, heights = assess(labels[image_id], poses, rgb.height/h,
+                                           ignored=ignored[image_id], crowds=crowds[image_id],
+                                           locations=modes[key]['unpairedLocations'])
+            if image_id in PRINTED_PEOPLE:
+                total = 0
+                for pose in poses:
+                    x, y, _ = geom(pose)
+                    total += any(l <= x <= r and t <= y <= b for l,t,r,b in PRINTED_PEOPLE[image_id])
+                modes[key]['printedDisplay'] = dict(image=image_id, poses=total)
             modes[key]['people'].update(people)
             for group, count in heights.items():
                 modes[key]['heights'][group].update(count)

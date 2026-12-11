@@ -455,3 +455,17 @@ elbow, wrist, hip, knee and ankle hits were respectively 152/179, 104/118, 86/10
 110/121, 58/66 and 33/39. Mirror agreement gave the same aggregate results.
 An exploratory four-view scan produced 90 matched people, nine unpaired predictions
 and 544 correct joints. It added no matches in the two smaller height groups.
+
+The same command now reports where unpaired pose centres fall in the original COCO
+person boxes. The default and mirror modes each produced three inside an eligible
+box, one in a crowd box and three outside all annotated person boxes. The detail
+scan yielded three inside eligible boxes, one inside an excluded person's box,
+two inside crowd boxes and three outside. Box membership alone cannot distinguish
+a duplicate from an unannotated real person. Mixed memberships have their own key.
+
+Visual review of photo 411817 confirmed that two outputs in each mode came from
+the blue printed photograph on the left Wii display pedestal. The printedDisplay
+field counts pose centres inside that reviewed panel in original JPEG coordinates,
+after inference. For in-store occupancy these two displayed people are definite
+false positives. The region is an evaluation annotation and is never passed to
+the model. This single scene is a regression case for future recognition changes.

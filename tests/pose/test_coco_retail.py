@@ -15,3 +15,14 @@ class RetailAccuracyTests(TestCase):
         self.assertEqual(joints['elbow'], dict(visible=1, returned=1, hit=1))
         self.assertEqual(heights['under_64'], dict(references=1, matched=0))
         self.assertEqual(heights['64_to_127'], dict(references=1, matched=1))
+
+    def test_unpaired_locations_keep_overlaps_and_exclude_matched_poses(self):
+        from collections import Counter
+        refs = [dict(box=[0,0,10,20], visible={5:(5,10)})]
+        poses = [{5:(5,10)}, {5:(8,10)}, {5:(20,10)}, {5:(40,10)}, {5:(60,10)}]
+        locations = Counter()
+        people, _, _ = assess(refs, poses, 1, ignored=[[7,0,25,20]], crowds=[[30,0,50,20]],
+                              locations=locations)
+        self.assertEqual(people['unpaired'], sum(locations.values()))
+        self.assertEqual(dict(locations), {'eligible+no_visible_body_joint':1,
+                         'no_visible_body_joint':1, 'crowd':1, 'outside_person_boxes':1})
