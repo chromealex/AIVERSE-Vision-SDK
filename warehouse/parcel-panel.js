@@ -136,7 +136,7 @@ function paint(mediaTime){
       const state=Math.min(2,Math.floor(3*(box.x+box.w/2)/w));
       const corners=!contrast&&(masks||el('Volume').checked)?cartonFaces(pixels,w,h,box,4,masks,i+1):null;
       const faces=corners?.map(([x,y])=>[ox+x*dw/w,oy+y*dh/h]);
-      return {faces,segment:clusterMode()&&!!contours[i],volume:el('Volume').checked,contour:contours[i],id:box.id,done:box.done,text:states[state],color:colors[state],
+      return {faces,exactMask:active()&&Array.isArray(box.runs),segment:clusterMode()&&!!contours[i],volume:el('Volume').checked,contour:contours[i],id:box.id,done:box.done,text:states[state],color:colors[state],
         x:ox+box.x*dw/w,y:oy+box.y*dh/h,w:box.w*dw/w,h:box.h*dh/h};
     });
     const visible=contrast||video.seeking?items:overlay.frame(items,ms,dw,states,colors,ox);

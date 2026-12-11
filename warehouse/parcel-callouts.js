@@ -103,7 +103,7 @@ function parcelOverlay(){
         const size=still?0:Math.max(.22,Math.min(1,shape*1.6));
         b.w=a.w+(b.w-a.w)*size;b.h=a.h+(b.h-a.h)*size;
         b.x=a.x+(a.w-b.w)/2+dx*gain;b.y=a.y+(a.h-b.h)/2+dy*gain;
-        if(still&&b.contour&&a.contour)b.contour=a.contour;
+        if(still&&!b.exactMask&&b.contour&&a.contour)b.contour=a.contour;
         if(ms!==p.ms)p.hits=b.faces?Math.min(3,p.hits+1):Math.max(0,p.hits-1);
         if(a.faces&&(p.hits||still&&b.contour)&&motion<.25&&shape<.3){
           b.faces=a.faces.map((v,i)=>v.map((q,j)=>{

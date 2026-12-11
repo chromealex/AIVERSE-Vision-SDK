@@ -48,6 +48,39 @@ const data=JSON.parse(fs.readFileSync(json));
    assert.ok(i>0,'Expected a second parcel count for seeking');
    await checkFrame(i,data.frames[i].length);
   }
+  if(process.argv.includes('--check-mask-pixels')){
+   assert.ok(data.masks,'Expected a mask-bearing analysis');
+   const maskToggle=panel.locator('#beltMasks');
+   const original=await maskToggle.isChecked();
+   const labels=panel.locator('#beltOverlay'),volume=panel.locator('#beltVolume');
+   const hadLabels=await labels.isChecked(),hadVolume=await volume.isChecked();
+   await labels.uncheck();await volume.uncheck();
+   // Sample well inside wide horizontal mask runs on two different video frames.
+   const examples=[];
+   for(let i=1;i<data.masks.length;i++){
+    let best=null;
+    for(const runs of data.masks[i])for(let k=0;k<runs.length;k+=2){
+     const n=runs[k+1],start=runs[k];
+     if(n>=8&&(!best||n>best.n))best={n,x:start%304+Math.floor(n/2),y:Math.floor(start/304)};
+    }
+    if(best)examples.push({i,...best});
+   }
+   assert.ok(examples.length>=2,'Expected two frames with visible mask interiors');
+   for(const sample of [examples[0],examples.at(-1),examples[0]]){
+    await checkFrame(sample.i,data.frames[sample.i].length);
+    const pixel=()=>panel.evaluate(({x,y})=>{
+     const c=document.querySelector('#beltScreen'),v=document.querySelector('#beltVideo');
+     const w=Math.min(c.width,c.height*v.videoWidth/v.videoHeight),h=w*v.videoHeight/v.videoWidth;
+     return Array.from(c.getContext('2d').getImageData((c.width-w)/2+(x+.5)*w/304,
+       (c.height-h)/2+(y+.5)*h/304,1,1).data);
+    },sample);
+    await maskToggle.uncheck();
+    const bare=await pixel();
+    await maskToggle.check();
+    assert.notDeepEqual(await pixel(),bare,'Mask toggle must repaint the selected parcel');
+   }
+   await maskToggle.setChecked(original);await labels.setChecked(hadLabels);await volume.setChecked(hadVolume);
+  }
   // Some sorting clips are continuously occupied. Exercise zero separately
   // without changing the saved analysis or claiming an observed empty frame.
   if(empty<0){

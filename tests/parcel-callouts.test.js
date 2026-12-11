@@ -65,6 +65,13 @@ test('Display anchors survive crowding, changed order and zone flicker without m
   assert.equal(display(o,[parcel(1,315)],66)[0].x,315);
   assert.equal(display(o,[parcel(1,315)],99)[0].text,'C');
 });
+test('Imported mask contours follow the current frame at a stationary box',()=>{
+  const overlay=parcelOverlay();
+  const first={...parcel(1,269),exactMask:true};
+  const next={...parcel(1,269),exactMask:true};
+  display(overlay,[first],0);
+  assert.equal(display(overlay,[next],33)[0].contour,next.contour);
+});
 test('No ghost parcels, stale slots or motion trails after seek and reset',()=>{
   const o=parcelOverlay();
   slots(display(o,[parcel(4,240)],100));
