@@ -4,12 +4,13 @@ const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const {raster, evaluate} = require('../belts/mask-metrics.cjs');
-const {countTouchingPairs} = require('./touching_pairs.cjs');
+const {countTouchingPairs, countMergeEvidence} = require('./touching_pairs.cjs');
 const [dataset, results, mode] = process.argv.slice(2);
 const polygons = JSON.parse(fs.readFileSync(path.join(dataset, 'polygons.json')));
 const frames = fs.readFileSync(results, 'utf8').trim().split('\n').map(line => JSON.parse(line));
 assert.equal(frames.length, polygons.length);
-assert.ok(mode === undefined || mode === '--pairs');
+assert.ok(mode === undefined || mode === '--pairs' || mode === '--merges');
+const merges = {oneMatched: {pairs: 0, sharedMask: 0}, neitherMatched: {pairs: 0, sharedMask: 0}};
 const pairs = {neither: 0, one: 0, both: 0};
 let expected = 0, predicted = 0, matched = 0, emptyMasks = 0;
 for (const [i, frame] of frames.entries()) {
@@ -27,7 +28,9 @@ for (const [i, frame] of frames.entries()) {
   const detected = reference.map(() => false);
   matched += evaluate(reference, items, detected).filter(iou => iou >= .5).length;
   if (mode === '--pairs') countTouchingPairs(reference, detected, pairs);
+  if (mode === '--merges') countMergeEvidence(reference, items, detected, merges);
   emptyMasks += items.filter(item => !item.size).length;
 }
 console.log(JSON.stringify({frames: frames.length, expected, predicted, matched,
-  missed: expected - matched, unmatched: predicted - matched, emptyMasks, touchingPairs: mode ? pairs : undefined}));
+  missed: expected - matched, unmatched: predicted - matched, emptyMasks, touchingPairs: mode === '--pairs' ? pairs : undefined,
+  mergeEvidence: mode === '--merges' ? merges : undefined}));

@@ -434,3 +434,22 @@ The optional printedCartons mode executes the same 224-pixel sorting proposal pa
 To exercise the C++ and Lua bridge on a printed-positive fixture, set VISION_PRINTED_RGB_BASE64 to a file containing standard base64 of the first frame from the early sorting sample (file-004, frame 180). The integration test checks an empty default result, three optional boxes with owned pixels, and rejection of a numeric printedCartons flag. RGB and RGBA with variable alpha produced identical optional boxes and owners on the four early frames.
 
 On the 300-frame file-004 excerpt, complete four-worker export took 1.668 s with printed cartons and 0.958 s at baseline (median of three runs per mode, arm64 Clang -O3). The Studio reader returned all 368 optional masks at the correct timestamps against a separate serial replay. This checks export fidelity; the clip has sparse manual labels.
+
+### Shared output masks on adjacent parcels
+
+Replay the default native segmenter on each ordered Package-Seg RGB stream and run
+`node tests/native/score_parcels.cjs DATASET native.jsonl --merges`.
+For a touching pair missing at least one separate match, a shared output mask must
+cover at least half the exclusive raster pixels of each reference parcel, and at
+least half the prediction must lie inside their union. Both references need
+nonempty exclusive regions. A single mask may contribute to several pairs.
+This geometry check can miss partial merges and does not establish their cause.
+
+| Package-Seg split | Frames | Only one matched, with shared mask / pairs | Neither matched, with shared mask / pairs |
+| --- | ---: | ---: | ---: |
+| Development | 147 | 0 / 30 | 0 / 360 |
+| Test | 292 | 11 / 130 | 5 / 882 |
+
+A postprocessor that only splits these shared output masks could address at
+most 16 of the 1,012 unsuccessful test pairs under this definition. The 996
+remaining pairs require examination of absent or poorly localized instances.

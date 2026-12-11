@@ -26,4 +26,33 @@ function countTouchingPairs(reference, detected, counts) {
     else counts.neither++;
   }
 }
-module.exports = {touchingPairs, countTouchingPairs};
+// A merged prediction must cover distinct visible pixels from each neighbor.
+// The purity check excludes broad foreground covering unrelated areas.
+function coversBoth(mask, first, second) {
+  function exclusiveCoverage(source, other) {
+    let area = 0, hits = 0;
+    for (const pixel of source) {
+      if (other.has(pixel)) continue;
+      area++;
+      if (mask.has(pixel)) hits++;
+    }
+    return area > 0 && hits * 2 >= area;
+  }
+  if (!exclusiveCoverage(first, second) || !exclusiveCoverage(second, first)) return false;
+  let inside = 0;
+  for (const pixel of mask) if (first.has(pixel) || second.has(pixel)) inside++;
+  return inside * 2 >= mask.size;
+}
+
+function countMergeEvidence(reference, masks, detected, counts) {
+  const regions = reference.map(pixels => new Set(pixels));
+  for (const [a, b] of touchingPairs(reference)) {
+    if (detected[a] && detected[b]) continue;
+    const outcome = detected[a] || detected[b] ? 'oneMatched' : 'neitherMatched';
+    counts[outcome].pairs++;
+    if (masks.some(mask => coversBoth(mask, regions[a], regions[b]))) {
+      counts[outcome].sharedMask++;
+    }
+  }
+}
+module.exports = {touchingPairs, countTouchingPairs, countMergeEvidence, coversBoth};
