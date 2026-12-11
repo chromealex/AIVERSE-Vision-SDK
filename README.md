@@ -389,6 +389,8 @@ node tests/belts/mirror-score.cjs "$P" studio-baseline.json filtered.jsonl .85
 
 On the dense-mosaic checkpoint the audit reduced false masks from 39 to eight across 174 parcel-negative samples. Five remained at Heathrow and three at Krispy Kreme. Every final mask was pixel-identical before and after the filter on 147 Package-Seg validation, 292 Package-Seg test, 294 Parcel2D test and six sorting images. Package-Seg test recall remained 457/2,389. Heathrow informed the choice of the suitcase label. Specificity on unfamiliar baggage footage and end-to-end video throughput require separate checks.
 
+On a separate 22-second recording of baggage handling equipment by Z22 (see tests/belts/SOURCES.txt), we reviewed 22 one-second samples. The supplemental model produced zero proposals above 0.85, so the suitcase filter never ran. The Studio multi-size detector independently outlined a stationary component on 18 samples. Reproduce this control with `node tests/belts/baggage-control.cjs Baggage_handling_system_in_operation.webm`. Across three warm CPU runs on the original 174 controls, processing the cached proposals through the filter took 1.90–2.01 seconds. The second model ran on 35 frames with median inference time of 53–56 ms. These timings exclude video decoding, primary detection and display.
+
 For a separate contour experiment, export raw masks at 0.25 as above, then run the following commands with the official [FastSAM-s checkpoint](https://github.com/ultralytics/assets/releases/download/v8.3.0/FastSAM-s.pt). The script checks the checkpoint digest. It uses only image pixels and model predictions. Use the same input directory and scorer before and after refinement.
 
 ```sh
