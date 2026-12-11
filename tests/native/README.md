@@ -33,7 +33,7 @@ For a performance comparison, compile parcel_rasters from both revisions with th
 python3 tests/native/compare_replay_speed.py before/parcel_rasters after/parcel_rasters "$D/test.rgb"
 ```
 
-On an Apple M3 Ultra with native arm64 Clang -O3, grouping four output channels in each convolution reduced the median for 292 Package-Seg frames from 7.209 to 4.296 seconds. Boxes and mask runs retained the replay digest above. On the separate 174 empty control frames, both builds returned identical output.
+On an Apple M3 Ultra with native arm64 Clang -O3, grouping four output channels in each convolution reduced the median for 292 Package-Seg frames from 7.209 to 4.296 seconds. Boxes and mask runs retained the replay digest above. On the separate 174 parcel-free control frames, both builds returned identical output.
 
 ## Locate missed instances
 
@@ -59,7 +59,7 @@ The audit first records the actual one-to-one mask matches at IoU ≥ 0.50. For 
 | Aligned proposal but no aligned box survived foreground filtering | 241 | 160 |
 | Aligned final box but no mask match | 17 | 4 |
 
-In a separate experiment the dense input size was changed from 224 to 288, keeping the 304-square source, weights and all thresholds fixed. Test matches increased from 338 to 414, while unmatched predictions increased from 85 to 241. Development matches fell from 168 to 162 and unmatched predictions increased from 35 to 82. The 174 empty controls remained clear at both sizes. The plugin continues to use the 224-pixel input.
+In a separate experiment the dense input size was changed from 224 to 288, keeping the 304-square source, weights and all thresholds fixed. Test matches increased from 338 to 414, while unmatched predictions increased from 85 to 241. Development matches fell from 168 to 162 and unmatched predictions increased from 35 to 82. The 174 parcel-free controls remained clear at both sizes. The plugin continues to use the 224-pixel input.
 
 Relaxing overlap suppression from 0.40 to 0.65 recovered one additional test match and added four unmatched predictions. The development result was unchanged. Lowering the dense score cutoff from −0.25 to −1.5 with default suppression produced the following results. Each cell gives matched / unmatched predictions at mask IoU ≥ 0.50.
 
@@ -69,7 +69,7 @@ Relaxing overlap suppression from 0.40 to 0.65 recovered one additional test mat
 | Package-Seg development (147 frames) | 168 / 35 | 183 / 40 |
 | Parcel2D (294 frames) | 21 / 17 | 21 / 19 |
 | Sorting sample (6 frames) | 2 / 0 | 2 / 0 |
-| Empty controls (174 frames) | 0 / 0 | 0 / 0 |
+| Parcel-free controls (174 frames) | 0 / 0 | 0 / 0 |
 
 Neither threshold change was adopted. The lower cutoff recovered additional Package-Seg instances but increased unmatched predictions on Parcel2D without recovering a parcel there. The pre-suppression alignment counts point to the scored box candidates as the first stage to improve.
 
@@ -83,7 +83,7 @@ Run `python3 tests/belts/fit_dense_head.py package-seg.zip candidate.js` in the 
 | Package-Seg test | 338 / 85 | 280 / 54 |
 | Parcel2D | 21 / 17 | 14 / 10 |
 | Sorting sample | 2 / 0 | 1 / 0 |
-| Empty controls | 0 / 0 | 0 / 0 |
+| Parcel-free controls | 0 / 0 | 0 / 0 |
 
 Fitting only the last layer with the original objective reduced both false positives and recall. The candidate is excluded from distribution.
 
@@ -96,7 +96,7 @@ Pass `--pairs` after the replay JSONL in score_parcels.cjs. A reference pair cou
 | Package-Seg development, 396 touching pairs | 6 | 4 | 5 |
 | Package-Seg test, 1,039 touching pairs | 27 | 15 | 15 |
 
-The last candidate uses the same training command with `--adapt-features`. Its native replay produced 271 matched / 48 unmatched predictions on Package-Seg test, 137 / 19 on development, 20 / 12 on Parcel2D, 1 / 0 on the sorting sample and 0 / 0 on empty controls. With the shipped weights, 130 test pairs had one member detected and 882 had neither detected. A count of missed pairs alone does not distinguish merging from missing detections. Neither refit was adopted.
+The last candidate uses the same training command with `--adapt-features`. Its native replay produced 271 matched / 48 unmatched predictions on Package-Seg test, 137 / 19 on development, 20 / 12 on Parcel2D, 1 / 0 on the sorting sample and 0 / 0 on parcel-free controls. With the shipped weights, 130 test pairs had one member detected and 882 had neither detected. A count of missed pairs alone does not distinguish merging from missing detections. Neither refit was adopted.
 
 ### Supplementary offline parcel masks
 
@@ -117,6 +117,18 @@ Combination preserves native masks, accepts extra masks only on a frame with a n
 | Package-Seg development | 168 / 35 | 243 / 55 | 263 / 70 |
 | Parcel2D | 21 / 17 | 220 / 23 | 34 / 17 |
 | Sorting sample | 2 / 0 | 1 / 3 | 2 / 0 |
-| Empty controls | 0 / 0 | 0 / 81 | 0 / 0 |
+| Parcel-free controls | 0 / 0 | 0 / 81 | 0 / 0 |
 
-On the 1,039 contacting test pairs, both instances matched in 27 native, 53 offline and 47 combined cases. On the 396 development pairs the corresponding counts were 6, 14 and 15. The frame condition cleared all 64 affected empty frames but excluded many true Parcel2D predictions. The combined experiment also increased false positives on populated Package-Seg frames, so it remains outside the runtime.
+On the 1,039 contacting test pairs, both instances matched in 27 native, 53 offline and 47 combined cases. On the 396 development pairs the corresponding counts were 6, 14 and 15. The frame condition cleared all 64 affected parcel-free frames but excluded many true Parcel2D predictions. The combined experiment also increased false positives on populated Package-Seg frames, so it remains outside the runtime.
+
+Pass the dataset folder after the two replay paths to check each non-overlapping supplementary mask with the existing Studio carton crop classifier. This can add a parcel even if the native frame has no detections. Add `--stable` to also require agreement of the independent Studio refinement masks at three crop sizes. The RGB frames are matched to the offline prediction names; the native input must come from the same sequence. Inference reads no annotation polygons.
+
+| Set | Checked crop, matched / unmatched | Checked crop plus mask stability, matched / unmatched |
+| --- | ---: | ---: |
+| Package-Seg test | 383 / 91 | 366 / 88 |
+| Package-Seg development | 195 / 43 | 185 / 40 |
+| Parcel2D | 91 / 24 | 36 / 18 |
+| Sorting sample | 2 / 0 | 2 / 0 |
+| Parcel-free controls | 0 / 5 | 0 / 1 |
+
+On Package-Seg test, both members matched in 30 contacting pairs with the crop check and 28 with stability (27 native). The 174 controls contain zero labelled parcels but may show other objects on a moving belt. All five crop-only control errors occurred on the Heathrow baggage carousel. The surviving stability error at 21.5 seconds covers a tan piece of luggage. Stability reduced false positives but also removed 55 correct Parcel2D masks compared with the crop check alone. Both configurations remain experimental.
