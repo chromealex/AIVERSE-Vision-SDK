@@ -168,3 +168,14 @@ No tested threshold reached 95% validation precision. The fallback selected 0.55
 | Second LSCD sample | 286 / 145 | 168 / 22 | 166 / 514 |
 
 At 0.55 the model produced false parcels on 86 of 174 negative frames. On Package-Seg it missed 1,742 of 2,389 labels. A global confidence change alone does not meet the precision, recall and empty-belt release criteria.
+
+### Three-frame check on the Studio sorting demo
+
+The three-second sorting demo contains 90 frames. In the source video, frames 0, 45 and 89 each show four parcels, including a partly visible box behind a gripper at frame 45. Approximate polygons trace visible portions in the 304-square analysis grid. These are twelve appearances of four physical parcels in one scene. The sample is a development check, with no independent camera or full-video accuracy claim.
+
+Use the exported sidecar for sorting-3s.mp4 and run `node tests/belts/sorting-demo-score.cjs sorting-3s.mp4.parcels.json`. The reader verifies the source hash stored in the sidecar, validates the masks and selects rows using presentation timestamps. The scorer matches each reference to at most one prediction at mask IoU ≥ 0.50.
+
+| Dense continuation at size 480 | Matches / 12 | Unmatched predictions | Misses | Frames with exact count / 3 |
+| --- | ---: | ---: | ---: | ---: |
+| Confidence 0.25 | 11 | 18 | 1 | 0 |
+| Confidence 0.55, selected on separate validation data | 8 | 3 | 4 | 0 |
