@@ -7,14 +7,15 @@ from pathlib import Path
 from PIL import Image, ImageOps
 
 
-def prepare(annotations, images, output):
+def prepare(annotations, images, output, second_sample=False):
     raw = annotations.read_bytes()
     if hashlib.sha256(raw).hexdigest() != '0ca132ab3601d764ef249f6adb5d09cf58f8820fee9fc1d9d8b1fcf051a48a28':
         raise ValueError('Unexpected LSCD one-class validation annotation digest')
     data = json.loads(raw)
     if data['categories'] != [{'id': 1, 'name': 'Carton'}] or len(data['images']) != 1000:
         raise ValueError('Expected the one-class LSCD validation annotations')
-    selected = sorted(data['images'], key=lambda row: hashlib.sha256(str(row['id']).encode()).digest())[:40]
+    ordered = sorted(data['images'], key=lambda row: hashlib.sha256(str(row['id']).encode()).digest())
+    selected = ordered[40:80] if second_sample else ordered[:40]
     labels = {row['id']: [] for row in selected}
     for obj in data['annotations']:
         if obj['image_id'] not in labels:
@@ -42,4 +43,5 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('annotations', 'images', 'output'):
         parser.add_argument(name, type=Path)
+    parser.add_argument('--second-sample', action='store_true', help='Use ranks 41 to 80 of the same ID ordering')
     prepare(**vars(parser.parse_args()))

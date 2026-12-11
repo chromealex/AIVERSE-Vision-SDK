@@ -46,3 +46,20 @@ LSCD_TRAIN contains instances_train2017.json and images/ with the training JPEGs
 | Four negative clips, 174 frames | 0 | 0 / 617 | 0 / 142 |
 
 The specialist reached 55.5% mask recall on the stacks and returned a correct count on 6/40 frames. It lost recall on all three earlier positive sets. On the negative recordings, 86/174 frames still had a false positive. Keep this checkpoint experimental. The Studio and native defaults use their existing models. See [the full metrics and checkpoint digest](stacked-carton-transfer.json).
+
+## Second validation sample and touching pairs
+
+A second sample uses ranks 41–80 of the same deterministic image-ID ordering, chosen before scoring the frozen models. All 40 JPEG digests were distinct from the first 40 photos and from the 128 LSCD training JPEGs used for the specialist. Both samples come from the same validation collection; different warehouse sites have not been established. The second sample contains 412 labelled cartons and 514 touching reference pairs.
+
+Use `--second-sample` with stacked-carton-prepare.py. Append `--separation` to any stacked-carton-score.cjs invocation to count touching pairs and segmentation errors. The scorer unites all polygons belonging to the same annotated carton before testing contact at 304 square. Contact includes overlap, edge and corner adjacency. A pair counts as complete only when both references have distinct mask matches. Mixed masks have at least 20% of their pixels uniquely attributable to each of two or more references. The fragmentation count uses the existing mask-coverage criteria. These counts describe the returned masks and must be read alongside misses.
+
+| Sample and model | Matched / labelled | Unmatched masks | Complete touching pairs | Mixed masks | Fragmented references |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| First, native default or printed option | 1 / 541 | 9 | 0 / 682 | 2 | 1 |
+| First, offline specialist at 0.25 | 300 / 541 | 196 | 286 / 682 | 9 | 57 |
+| First, offline specialist at 0.50 | 105 / 541 | 15 | 78 / 682 | 0 | 7 |
+| Second, native default or printed option | 2 / 412 | 11 | 0 / 514 | 0 | 0 |
+| Second, offline specialist at 0.25 | 244 / 412 | 190 | 265 / 514 | 4 | 38 |
+| Second, offline specialist at 0.50 | 94 / 412 | 29 | 71 / 514 | 0 | 2 |
+
+Run parcel_rasters with `--printed-cartons` to evaluate the optional pass. For the offline specialist use the same last.pt checkpoint as in the transfer experiment and pass `--confidence .50` to stacked-carton-infer.py for the stricter threshold. The specialist uses a 640-pixel resize of the original photo. The native plugin consumes 304-square RGB. On the second sample the native modes returned byte-identical results and both returned zero masks on 33 of the 40 photos. Their main failure on these scenes is missed cartons. Raising the specialist threshold removed 161 unmatched predictions but lost 150 matched cartons and 194 complete touching pairs.

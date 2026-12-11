@@ -6,8 +6,15 @@ const {multiSizeParcelBoxes, parcelMasks} = require('./dense-model.cjs');
 const {raster, evaluate} = require('./mask-metrics.cjs');
 const {assess} = require('./parcel-release.cjs');
 
-const {decode} = require('./mask-coverage.cjs');
-const [input, output, predictions, format] = process.argv.slice(2);
+const {decode, mixedMasks} = require('./mask-coverage.cjs');
+const {countTouchingPairs} = require('../native/touching_pairs.cjs');
+const args = process.argv.slice(2);
+const separation = args[args.length-1] === '--separation';
+if (separation) args.pop();
+const [input, output, predictions, format] = args;
+assert.ok(args.length >= 2 && args.length <= 4);
+const pairs = {both:0, one:0, neither:0};
+const errors = {mixedMasks:0, absorbedNeighbours:0, fragmentedReferences:0};
 const rows = predictions ? fs.readFileSync(predictions,'utf8').trimEnd().split('\n').map(line => JSON.parse(line)) : null;
 assert.ok(!format || (predictions && format === '--native'));
 function nativeMasks(row) {
@@ -52,8 +59,18 @@ const frames = records.map(({file_name:image, width, height, instances}, index) 
     }
     return [...union];
   });
-  return {image, expected: truth.length, mask: evaluate(truth,masks)};
+  const detected = truth.map(()=>false);
+  const mask = evaluate(truth, masks, detected);
+  if (separation) {
+    countTouchingPairs(truth, detected, pairs);
+    const absorbed = [], fragments = [];
+    errors.mixedMasks += mixedMasks(truth, masks, mask, {absorbed, fragments}).length;
+    errors.absorbedNeighbours += absorbed.length;
+    errors.fragmentedReferences += fragments.length;
+  }
+  return {image, expected: truth.length, mask};
 });
 const metrics = assess(frames);
-fs.writeFileSync(output, JSON.stringify({metrics,frames}, null, 2)+'\n');
+fs.writeFileSync(output, JSON.stringify({metrics,frames,...(separation ? {pairs,errors} : {})}, null, 2)+'\n');
 console.log(metrics);
+if (separation) console.log({pairs, errors});
