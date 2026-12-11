@@ -556,3 +556,13 @@ wide-review stills have 16 annotated appearances. Before and after filtering,
 both runs. Neither mode produced a skeleton on the 18 empty frames. Matching
 uses figure location; these counts do not measure joint accuracy. The audit
 uses the CPU and does not change the default exporter.
+
+Cross-check the same automatic proposals against sided COCO body joints:
+python tests/pose/proposal_joint_review.py RETAIL_JPEGS annotations.zip yolo11s.pt yolo11m-pose.pt
+The 25-photo retail sample includes 98 people with at least two visible body
+joints. Match each person and each prediction at most once. At least half the
+visible joints (minimum two) must land within 10% of annotated figure height.
+The filter reduced 167 skeletons to 123. Both modes matched the same 89 people
+with 562 correct joints across the qualifying pairs. The separate centre-based
+figure count differs on these photos; this joint audit does not establish that
+every removed prediction is a duplicate or validate each retained skeleton.
