@@ -2056,3 +2056,20 @@ threads (the backend default here) delivered 17.42 FPS at the start and
 17.20 FPS. Four threads gave 17.02 and 16.12 FPS. Six gave 17.40 and
 13.93 FPS. Two gave 13.50 and 8.70 FPS. The baseline drift limits timing
 comparisons; none of these measurements reached 25 FPS.
+
+#### CPU parcel segmentation at network size 512
+
+The CPU benchmark also accepts `--image-size 512`. The two-epoch refit at
+confidence 0.35 processed 48 evenly spaced development images one at a time
+in 25.66 and 25.32 FPS at 512, bracketed by 14.50 and 19.48 FPS at 640.
+These warmed runs exclude decoding, display and startup. They measure
+throughput on prepared photos rather than live camera latency.
+
+For quality, pass `--image-size 512 --confidence .35` to parcel_instance_masks.py
+and score the output with full-frame-mask-score.cjs and `--pairs`.
+Development matched 441 of 1,538 labels with 197 unmatched masks. On the
+292 test photos, 512 matched 801 of 2,389 parcels with 504 unmatched masks,
+versus 812 and 491 at 640. Both members were found in 106 of 1,039 touching
+pairs at 512 versus 97 at 640. At 512 the 174 empty controls yielded 223
+detections on 88 frames, including 177 across all 57 Heathrow frames.
+This is an experimental throughput comparison; release quality is still unmet.
