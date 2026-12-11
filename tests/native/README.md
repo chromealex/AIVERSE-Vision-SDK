@@ -2986,3 +2986,12 @@ It yielded 1/26/11/6 proposals and zero mask matches at IoU 0.5 for the six
 labelled appearances. These 44 proposals cannot all be scored as false
 positives because only part of the scene was labelled. No motion-only fallback
 was enabled in the plugin.
+
+For the panel model, run `node tests/belts/slam2-aspect-proposals.cjs clip.webm`
+to compare two overlapping square views covering the full 540 × 304 frame.
+Each view keeps the source aspect ratio to rounding. On frames 5/35/65/95
+there were 98/109/103/138 single-scale candidate rectangles across both views.
+None reached 0.5 IoU against a labelled polygon. After multi-scale inference
+and reprojection, zero of six labelled appearances matched the five returned
+masks. Tiles may produce duplicates; outputs on unlabelled regions cannot be
+classified as errors from these annotations. This experiment runs offline.
