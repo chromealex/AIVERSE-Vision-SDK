@@ -235,3 +235,24 @@ For the combined check, substitute shape.jsonl for verified.jsonl in the second 
 | Negative controls | 0 / 0 | 0 / 7 | 0 / 0 | 0 / 0 |
 
 All seven false outline detections occurred on the Heathrow baggage carousel. The appearance check removed all control errors but retained only two of the contour check's 127 additional Parcel2D matches. Requiring both checks recovered zero additional test instances in either positive test set. This experiment provides no basis for enabling these filters by default.
+
+### Extra native passes on enlarged crops
+
+Run the same C++ segmenter on the complete 304 × 304 image and four corner crops at each of two sizes (208 and 240). Enlarge crops to model input size with bilinear interpolation; project integer owners back using nearest-neighbour sampling. Reject masks within two pixels of an artificial crop edge and masks that intersect any accepted instance. Preserve the full-frame boxes and original owned pixels first. All five splits use identical parameters.
+
+```sh
+python tests/native/tiled_parcels.py build/parcel_rasters "$D/test.rgb" "$OUT"
+node tests/native/score_parcels.cjs "$D" "$OUT/confirmed.jsonl" --pairs
+```
+
+The tiles output accepts disjoint 208-crop masks. The confirmed output also requires mask IoU ≥ 0.65 with an independent 240-crop result from the same model. The neighbors output additionally requires contact with an original mask within one horizontal, vertical or diagonal pixel. The table shows matches / unmatched predictions / fully detected touching pairs, using the existing one-to-one mask evaluation.
+
+| Split | Full frame | Enlarged crops | Both crop sizes agree | Agreement and contact |
+| --- | ---: | ---: | ---: | ---: |
+| Package-Seg development | 168 / 35 / 6 | 192 / 153 / 7 | 182 / 58 / 7 | 168 / 35 / 6 |
+| Package-Seg test | 338 / 85 / 27 | 418 / 273 / 34 | 388 / 153 / 31 | 338 / 86 / 27 |
+| Parcel2D Real | 21 / 17 / 0 | 25 / 22 / 0 | 25 / 18 / 0 | 21 / 17 / 0 |
+| Sorting groups | 2 / 0 / 0 | 2 / 2 / 0 | 2 / 0 / 0 | 2 / 0 / 0 |
+| Negative control frames | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+
+All 913 frames were replayed twice. The single-size and cross-size outputs were byte-identical across repeats. On Package-Seg test the cross-size rule retained all previously matched reference indices and added 50 matches. Of the 68 added unmatched masks, 36 covered no annotated parcel pixels and 32 intersected an annotation below mask IoU 0.50. None qualified as a second mask at IoU ≥ 0.50 on an already matched parcel. Requiring D-FINE box support (0.80 score and 0.65 box IoU) plus the existing RGB contour check on these additions yielded 340 matches, 86 unmatched and 27 fully detected pairs. The enlarged-crop passes remain offline because of the regressions on positive scenes.
