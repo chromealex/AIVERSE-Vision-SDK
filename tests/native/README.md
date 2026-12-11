@@ -280,3 +280,25 @@ Here baseline.jsonl uses the Studio evaluator's image/runs representation for th
 | Negative control frames | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
 
 At 0.90 the single-size verifier retained every baseline reference match on Package-Seg test and added 14. It introduced seven unmatched masks and recovered only two more complete pairs. At the same threshold two-size agreement recovered no additional complete pairs. The verifier remains an offline experiment. The observed proposal coverage and false positives do not support release.
+
+### Proposal coverage by parcel size and agreement across views
+
+Run `node tests/native/proposal_size_audit.cjs "$D" stages.jsonl` using the trace command above. For each nonempty reference raster this counts whether any dense candidate before suppression covers its box at IoU ≥ 0.50. Candidates may support more than one reference. Sizes below are the shorter side of the reference bounding box in 304-square source pixels. The two counts per split use identical input and weights with dense score cutoffs of −0.25 and −1.5 respectively.
+
+| Short side | Development, aligned / aligned at lower cutoff / total | Test, aligned / aligned at lower cutoff / total |
+| --- | ---: | ---: |
+| <16 | 30 / 77 / 331 | 19 / 92 / 345 |
+| 16–31 | 98 / 195 / 779 | 283 / 603 / 1112 |
+| 32–63 | 187 / 335 / 366 | 290 / 649 / 817 |
+| 64+ | 15 / 44 / 62 | 15 / 63 / 114 |
+
+One test annotation has no rasterized pixels. Below 32 pixels, 838 of 1,110 development references and 762 of 1,457 test references still lack an aligned candidate at the lower cutoff. Among the remaining development references, only 49 of 428 lack one. This points to small-instance proposal training as a priority.
+
+For an end-to-end replay, run parcel_rasters with each cutoff, then append only disjoint low-cutoff masks supported by a horizontal reflection, enlarged crops, or either. The supporting mask must reach mask IoU 0.65 individually. Provide the streams from the same RGB sequence in the same order.
+
+```sh
+python tests/native/corroborate_parcels.py native.jsonl weak.jsonl two.jsonl > corroborated.jsonl
+node tests/native/score_parcels.cjs "$D" corroborated.jsonl --pairs
+```
+
+Replace two.jsonl with tiles.jsonl for the crop check or pass both witness files. The reflection check yielded 175 matched / 36 unmatched / 6 complete touching pairs on development and 351 / 88 / 28 on test. Crops yielded 169 / 36 / 6 and 341 / 89 / 27. Either witness yielded 175 / 37 / 6 and 352 / 91 / 28. All three kept the baseline counts on Parcel2D, sorting and the empty controls. The additional false positives on populated scenes exclude these checks from the default runtime.
