@@ -646,3 +646,27 @@ in-window events. Its two out-of-window events occurred 30 and 140 ms after
 their nearest windows. Only one crossing carton per time window is annotated,
 so this audit cannot assign object identity to those events or measure
 precision for every predicted box on the populated recording.
+
+### Which cartons triggered the reported crossings?
+
+A post-run visual audit of the event frames resolves the two out-of-window
+events above. On the original 25 fps frames, mark the visible extent of the
+crossing carton before comparing the emitted track rectangle. The four
+approximate boxes are stored in score_scale_count.cjs. Run the same
+conveyor_scale_count.py command to see event frame, local track ID and box IoU.
+Consecutive source frames 50–57, 194–201 and 222–229 show each of the three
+cartons traveling across the midpoint from right to left.
+
+| Combined event | Original frame | Visible carton | Event box IoU | Fixed time window |
+| --- | ---: | --- | ---: | --- |
+| 2.28 s | 57 | Blue parcel | 0.818 | 30 ms after window 2 |
+| 8.04 s | 201 | Brown carton | 0.927 | 140 ms after window 6 |
+| 9.08 s | 227 | Smaller brown carton | 0.881 | Inside window 7 |
+
+The combined counter fired on three distinct physical parcels among seven.
+Four passages produced no event. All three triggers are accounted for.
+The 304-only run counted two distinct parcels and the 640-only run counted
+one. The previously published strict temporal scores still apply; the 30 and
+140 ms offsets are relative to the annotated window ends rather than measured
+latencies from exact physical crossing times. This additional check concerns
+the observed events on one recording, with targets annotated after the run.
