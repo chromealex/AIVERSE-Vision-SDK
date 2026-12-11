@@ -1,5 +1,9 @@
 """Audit supplemental instance masks that agree under horizontal reflection."""
 import argparse
+from contextlib import nullcontext
+from zipfile import ZipFile
+
+import cv2
 import json
 from pathlib import Path
 
@@ -32,17 +36,51 @@ def proposals(original, reflected):
     return sorted(paired, key=lambda pair: pair[0], reverse=True)
 
 
-def export(weights, dataset, output):
+def frame_proposals(model, image, tiles, input_size=320):
+    height, width = image.shape[:2]
+    side = round(width * 192/304) if tiles else width
+    origins = [(x, y) for y in sorted({0, height-side}) for x in sorted({0, width-side})]
+    views = []
+    for x, y in origins:
+        crop = image[y:y+side, x:x+side]
+        views.extend(np.ascontiguousarray(view[..., ::-1]) for view in (crop, crop[:, ::-1]))
+    results = model.predict(views, imgsz=input_size, conf=.5, retina_masks=True, device='cpu', verbose=False)
+    candidates = []
+    for (x, y), a, b in zip(origins, results[::2], results[1::2], strict=True):
+        for score, mask in proposals(predictions(a, False), predictions(b, True)):
+            if tiles:
+                # A cut through an object can produce a confident but incomplete instance.
+                if ((x and mask[:, 0].any()) or (y and mask[0].any())
+                        or (x+side < width and mask[:, -1].any())
+                        or (y+side < height and mask[-1].any())):
+                    continue
+                full = np.zeros((height, width), dtype=bool)
+                full[y:y+side, x:x+side] = mask
+                mask = full
+            candidates.append((score, mask))
+    return sorted(candidates, key=lambda pair: pair[0], reverse=True)
+
+
+def export(weights, dataset, output, tiles=False, native_archive=None):
     model = load_model(weights)
     names = json.loads((dataset / 'names.json').read_text())
     images = np.memmap(dataset / 'test.rgb', mode='r', dtype=np.uint8).reshape(len(names), 304, 304, 3)
-    with output.open('w') as stream:
+    with (ZipFile(native_archive) if native_archive else nullcontext()) as archive, output.open('w') as stream:
         for name, image in zip(names, images):
-            views = [np.ascontiguousarray(view[..., ::-1]) for view in (image, image[:, ::-1])]
-            a, b = model.predict(views, imgsz=320, conf=.5, retina_masks=True, device='cpu', verbose=False)
-            candidates = proposals(predictions(a, False), predictions(b, True))
-            extra = [dict(score=score, runs=encode_instances(mask[None], np.array([score]))[0])
-                     for score, mask in candidates]
+            if archive:
+                encoded = np.frombuffer(archive.read(name), dtype=np.uint8)
+                bgr = cv2.imdecode(encoded, cv2.IMREAD_COLOR)
+                if bgr is None or bgr.shape != (640, 640, 3):
+                    raise ValueError(f'Unexpected Package-Seg image: {name}')
+                image = bgr[:, :, ::-1]
+            candidates = frame_proposals(model, image, tiles, input_size=640 if archive else 320)
+            extra = []
+            for score, mask in candidates:
+                if archive:
+                    mask = cv2.resize(mask.astype(np.uint8), (304, 304),
+                                      interpolation=cv2.INTER_NEAREST_EXACT).astype(bool)
+                runs = encode_instances(mask[None], np.array([score]))[0]
+                extra.append(dict(score=score, runs=runs))
             stream.write(json.dumps(dict(image=name, extra=extra)) + '\n')
 
 
@@ -50,4 +88,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('weights', 'dataset', 'output'):
         parser.add_argument(name, type=Path)
+    parser.add_argument('--tiles', action='store_true', help='Process four overlapping 192-pixel crops')
+    parser.add_argument('--native-archive', type=Path, help='Use original 640px Package-Seg JPEGs')
     export(**vars(parser.parse_args()))
