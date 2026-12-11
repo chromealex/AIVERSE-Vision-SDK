@@ -2680,3 +2680,33 @@ predictions with zero remaining owned pixels. Across the 22 baggage frames
 the two models returned 1,793 and 1,231 false predictions. Thus threshold
 reduction alone did not recover most wrist labels. This check does not
 evaluate proposals suppressed by NMS.
+
+#### Training on clipped parcel contours
+
+Run `prepare_parcel_edge_crops.py SOURCE OUTPUT` from tests/belts with the
+extracted Package-Seg YOLO tree. This selects 48 distinct training stems
+and writes one cropped image per stem with at least one mask touching
+a border. Regenerating the set reproduced every training JPEG and label
+byte for byte. The training stems had no overlap with the validation stems.
+
+Starting from the 678-source last checkpoint, use the generated images/train
+for training and the original images/val for trainer validation. Fit three
+epochs on CPU with AdamW, lr0=0.0002, warmup_epochs=0, batch=4, nbs=4,
+imgsz=320, seed=411, workers=0, amp=False, mosaic=0, scale=0, translate=0,
+plots=False, val=False. Score the final checkpoint at size 640, confidence
+0.45. A preliminary one-epoch attempt with nbs=64 had only twelve batches
+and accumulated sixteen before an optimizer step: every saved state tensor
+was identical to the parent. The three-epoch run changed 468 of 561 state
+tensors (checkpoint SHA-256 c608ac41e45fb995a144e743acf2b8693dd47f78cf0584f2e065f849b5dfeb6d).
+
+| Measure | Parent | Edge-crop refit |
+| --- | ---: | ---: |
+| Wrist matches / unmatched predictions, 12 labels | 0 / 6 | 1 / 8 |
+| False baggage masks / affected frames, 22 empty frames | 26 / 20 | 14 / 11 |
+| Two sorting clips, matches / unmatched, 22 labels | 12 / 17 | 2 / 9 |
+| Package-Seg development matches / unmatched, 1,538 labels | 395 / 263 | 227 / 134 |
+| Complete touching development pairs, of 396 | 22 | 8 |
+
+Edge-only updates recovered one wrist parcel and reduced empty-line alarms,
+but lost coverage on the sorting videos and development photos. The model
+remains experimental.
