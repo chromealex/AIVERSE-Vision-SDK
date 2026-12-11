@@ -743,3 +743,21 @@ supplemental-sources.json), the same estimator produced zero poses across
 5/9 boxes (5 returned poses). The second matched 0/12 (1 returned pose).
 These are the supplemental clips and partial dock references. The shop
 result does not establish readiness on warehouse footage.
+
+For the paired supplemental-clip resolution replay, run
+python tests/pose/compare_crop_resolution.py RUNTIME_VIDEOS yolo11s.pt rtm.zip
+using the five input hashes in five-scene-regression/results.json. The script
+compares 640 and 1280 detector inputs with confidence .30, the same partial
+RTMPose estimator, and all 18 frames of the empty control. It scores frame-local
+reference identities at both sizes and scores separately annotated joints.
+
+At dock-1 the larger input increased matched boxes from 5 to 9 of 9 and
+matched skeletons from 5 to 8. At dock-2 both box and skeleton coverage
+rose from 0 to 1 of 12. None of the previously matched labels was lost.
+Both sizes matched 15/15 annotated shop appearances and 9/9 baggage-scene
+appearances and drew no skeleton in the empty clip. These positive box
+references are partial. Across separately labeled joints 640 matched 54/57
+within 10% of annotated height and 1280 matched 55/57; dock-2 has no joint
+labels. Model-call time over the 33 box-check frames gave 13.0 versus 6.4
+frames/s in one CPU run. Eighteen of those frames are empty. This excludes
+decoding, rendering and packaging and is not a live Studio measurement.
