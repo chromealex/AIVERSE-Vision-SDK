@@ -10,6 +10,15 @@
 
 using namespace aiverse::vision;
 
+#ifdef VISION_WEAK_PARCEL_REVIEW
+namespace aiverse::vision {
+ParcelFrame segmentWeakParcels(const uint8_t*, size_t, int, bool);
+}
+constexpr auto replayFrame = segmentWeakParcels;
+#else
+constexpr auto replayFrame = static_cast<ParcelFrame(*)(const uint8_t*, size_t, int, bool)>(segmentParcels);
+#endif
+
 static void emit(const ParcelFrame& frame) {
     std::printf("{\"objects\":[");
     bool comma = false;
@@ -62,15 +71,15 @@ int main(int argc, char** argv) {
         if (n != bytes) return 1;
         if (timing) {
             const auto start = std::chrono::steady_clock::now();
-            auto frame = segmentParcels(pixels.data(), bytes, 3, printed);
+            auto frame = replayFrame(pixels.data(), bytes, 3, printed);
             const auto elapsed = std::chrono::steady_clock::now() - start;
             std::fprintf(stderr, "%.6f\n", std::chrono::duration<double, std::milli>(elapsed).count());
             emit(frame);
         } else if (workers == 1) {
-            emit(segmentParcels(pixels.data(), bytes, 3, printed));
+            emit(replayFrame(pixels.data(), bytes, 3, printed));
         } else {
             pending.push_back(std::async(std::launch::async, [frame = std::move(pixels), printed] {
-                return segmentParcels(frame.data(), frame.size(), 3, printed);
+                return replayFrame(frame.data(), frame.size(), 3, printed);
             }));
             if (pending.size() == workers) emitOldest();
             pixels.resize(bytes);

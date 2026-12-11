@@ -1832,3 +1832,32 @@ visible bounding box. The fixed seed and input order determine all placements.
 native build and scoring options. The training probe scores one composite per
 source photo before and after the frame gate. Its boxes measure fit on seen
 examples. The real-video and validation-photo rows use separate source images.
+
+### Additional low-confidence parcel proposals
+
+Build the isolated experiment and use the same video exporter or native replay commands:
+
+```sh
+c++ -O3 -std=c++20 -DVISION_WEAK_PARCEL_REVIEW tests/native/weak_parcel_review.cpp tests/native/parcel_rasters.cpp -o /tmp/weak-parcel-review
+/tmp/weak-parcel-review --printed-cartons < "$D/test.rgb" > weak.jsonl
+node tests/native/score_parcels.cjs "$D" weak.jsonl --pairs
+```
+
+This replay keeps the existing native results. After the frame gate, additional
+224-pixel proposals with scores from -1.5 to below -0.25 must pass the existing
+mask core test and have no occupied mask pixels. The two-view experiment
+required box IoU of 0.65 in a reflected 224-pixel view. The included three-view
+experiment requires 0.75 in that view and 0.75 in a 256-pixel unreflected view
+at the normal proposal threshold. All rows used printed-carton mode.
+
+| Result | Existing | Two views | Three views |
+|---|---:|---:|---:|
+| Package-Seg validation, matched / unmatched | 168 / 35 | 183 / 40 | 172 / 37 |
+| Package-Seg test, matched / unmatched | 338 / 85 | 394 / 93 | 346 / 88 |
+| Predictions on 174 empty controls | 0 | 0 | 0 |
+| Sorting frames with exact count out of 90 | 33 | 30 | 33 |
+
+Three-view sorting output was byte-identical to the existing export. On the
+test set, complete touching pairs stayed at 27 of 1,039. The extra matches did
+not recover both members of any additional touching pair. The candidate is
+limited to the replay tool because unmatched predictions still increased.
