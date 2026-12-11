@@ -1904,3 +1904,20 @@ Neither candidate reduced the total number of matches on any test stem.
 The two-view change also improved recall on development (12.71% to 13.85%)
 but precision fell (86.78% to 86.38%). Reference variants and repeated
 experiments with this dataset limit generalization to new conveyor videos.
+
+### Cross-split photo overlap audit
+
+Run `python tests/belts/package_image_overlap.py PACKAGE_ARCHIVE.zip` with
+NumPy and OpenCV. Across 1,638 training, 267 validation and 292 test JPEGs,
+no decoded color image shared its dimensions and SHA-256 pixel digest with
+another split. The archive is treated as supplied, including augmentation.
+
+The second check compares 32-square grayscale thumbnails using the 63 low
+frequency DCT coefficients after dropping DC, across quarter turns and
+reflections. At Hamming distance ≤ 8, five of 993,606 cross-split pairs
+qualified for inspection. Viewed side by side, all five had different belt
+layouts or equipment. The same threshold shortlisted only 1 of 1,443 known
+same-stem training pairs, 0 of 231 validation pairs, and 0 of 252 test pairs.
+The screen has insufficient sensitivity to rule out transformed copies. Only
+the exact decoded duplicate check is exhaustive; this does not establish
+independent camera sites, acquisition sessions, or unseen deployment footage.
