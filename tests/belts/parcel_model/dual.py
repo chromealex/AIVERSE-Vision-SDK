@@ -1,6 +1,7 @@
 """Cross-check full-frame parcel proposals at two patch resolutions."""
 from pathlib import Path
 from extract import Frozen
+from zoom import retry_zoom
 from equipment import EquipmentFilter
 from head import torch, parcel_head
 from score import candidates
@@ -195,11 +196,12 @@ def retry_reduced(batch, base, detect):
 
 
 class DualDetector:
-    def __init__(self, backbone, device, refine=True, neighbours=True, geometry=True, equipment=True, appearance=True, retry=False, parcel_weights=None, reduced=False, gaps=False):
+    def __init__(self, backbone, device, refine=True, neighbours=True, geometry=True, equipment=True, appearance=True, retry=False, parcel_weights=None, reduced=False, gaps=False, zoom=False):
         self.equipment = EquipmentFilter() if equipment and geometry and neighbours and refine else None
         self.retry = retry
         self.reduced = reduced
         self.gaps = gaps
+        self.zoom = zoom
         self.geometry = geometry
         self.appearance = appearance and self.equipment is not None
         self.neighbours = neighbours and refine
@@ -214,15 +216,21 @@ class DualDetector:
 
     @torch.inference_mode()
     def __call__(self, batch):
-        proposals = [[] for _ in batch] if self.gaps else None
-        result = self.detect(batch, proposals) if self.gaps else self.detect(batch)
+        proposals = [[] for _ in batch] if self.gaps or self.zoom else None
+        vetoes = [[] for _ in batch] if self.zoom else None
+        if self.zoom:
+            result = self.detect(batch, proposals, vetoes)
+        else:
+            result = self.detect(batch, proposals) if proposals is not None else self.detect(batch)
         if self.retry:
             result = retry_empty(batch, result, self.detect)
         if self.reduced:
             result = retry_reduced(batch, result, self.detect)
-        return retry_gaps(batch, result, self.detect, proposals) if self.gaps else result
+        if self.gaps:
+            result = retry_gaps(batch, result, self.detect, proposals)
+        return retry_zoom(batch, result, proposals, self.detect, vetoes) if self.zoom else result
 
-    def detect(self, batch, evidence=None):
+    def detect(self, batch, evidence=None, vetoes=None):
         def run(index, data):
             encoder, model = self.models[index]
             features = encoder(data).half().float()
@@ -256,6 +264,9 @@ class DualDetector:
                         result[i] = recover(result[i], split, raw, verified, geometry=self.geometry)
             if self.equipment is not None:
                 filtered = self.equipment(features, [result[i] for i in active])
+                if vetoes is not None:
+                    for i, kept in zip(active, filtered, strict=True):
+                        vetoes[i] = [box for box in result[i] if box not in kept]
                 if self.appearance:
                     filtered = self.equipment.restore(features, filtered, splits, checked)
                 for i, row in zip(active, filtered, strict=True):

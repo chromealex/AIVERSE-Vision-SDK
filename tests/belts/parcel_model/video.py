@@ -24,7 +24,7 @@ def timeline(source):
     return pts
 
 
-def analyze(source, backbone, refine=True, neighbours=True, geometry=True, equipment=True, appearance=True, retry=False, parcel_weights=None, reduced=False, gaps=False, bridge_single=False):
+def analyze(source, backbone, refine=True, neighbours=True, geometry=True, equipment=True, appearance=True, retry=False, parcel_weights=None, reduced=False, gaps=False, bridge_single=False, zoom=False):
     start = time.perf_counter()
     pts = timeline(source)
     digest = hashlib.sha256()
@@ -33,7 +33,7 @@ def analyze(source, backbone, refine=True, neighbours=True, geometry=True, equip
             digest.update(chunk)
     torch.set_num_threads(5)
     device = 'mps' if torch.backends.mps.is_available() else 'cpu'
-    detector = DualDetector(backbone, device, refine=refine, neighbours=neighbours, geometry=geometry, equipment=equipment, appearance=appearance, retry=retry, parcel_weights=parcel_weights, reduced=reduced, gaps=gaps)
+    detector = DualDetector(backbone, device, refine=refine, neighbours=neighbours, geometry=geometry, equipment=equipment, appearance=appearance, retry=retry, parcel_weights=parcel_weights, reduced=reduced, gaps=gaps, zoom=zoom)
     args = ['ffmpeg', '-v', 'error', '-nostdin', '-i', str(source), '-map', '0:v:0',
             '-vf', 'scale=304:304', '-fps_mode', 'passthrough',
             '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-']
@@ -72,6 +72,8 @@ if __name__ == '__main__':
     parser.add_argument('--no-neighbours', action='store_true', help='Use the 0.5.19 refinement without neighbour recovery')
     parser.add_argument('--no-consensus', action='store_true',
                         help='Use the original 0.5.20 neighbour recovery')
+    parser.add_argument('--retry-zoom', action='store_true',
+                        help='Recheck small neighbouring proposals in selected enlarged crops')
     parser.add_argument('--retry-gaps', action='store_true',
                         help='Check crowded frames for missing neighbours at two orientations')
     parser.add_argument('--retry-reduced', action='store_true',
@@ -86,10 +88,12 @@ if __name__ == '__main__':
     parser.add_argument('--bridge-single', action='store_true',
                         help='Recover one-frame dropouts between two matching stationary parcel images')
     args = parser.parse_args()
+    if args.retry_zoom and args.no_refine:
+        parser.error('--retry-zoom requires refinement')
     source = args.video.resolve(strict=True)
     output = source.with_suffix(source.suffix + '.parcels.json')
     data = analyze(source, args.backbone, refine=not args.no_refine, neighbours=not args.no_neighbours,
                    geometry=not args.no_consensus, equipment=not args.no_equipment, appearance=not args.no_appearance,
-                   bridge_single=args.bridge_single, gaps=args.retry_gaps, reduced=args.retry_reduced, retry=args.retry_empty, parcel_weights=args.parcel_weights)
+                   bridge_single=args.bridge_single, gaps=args.retry_gaps, zoom=args.retry_zoom, reduced=args.retry_reduced, retry=args.retry_empty, parcel_weights=args.parcel_weights)
     output.write_text(json.dumps(data, separators=(',', ':')) + '\n')
     print(output)

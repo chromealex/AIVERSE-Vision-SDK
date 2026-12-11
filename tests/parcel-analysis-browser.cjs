@@ -21,13 +21,34 @@ const data=JSON.parse(fs.readFileSync(json));
   assert.ok(await page.locator('#beltUse').isHidden());
   await analysis.setInputFiles(json);
   await page.waitForFunction(()=>document.querySelector('#beltOffline').checked);
-  const indexes=[data.frames.findIndex((r,i)=>i>0&&r.length>=2),data.frames.findIndex((r,i)=>i>0&&!r.length)];
-  assert.ok(indexes.every(i=>i>0));
-  for(const i of [...indexes,indexes[0]]){
+  const group=data.frames.findIndex((r,i)=>i>0&&r.length>=2);
+  assert.ok(group>0,'Expected at least one group of parcels');
+  const empty=data.frames.findIndex((r,i)=>i>0&&!r.length);
+  const different=data.frames.findIndex((r,i)=>i>0&&r.length!==data.frames[group].length);
+  async function checkFrame(i,count){
    const t=(data.us[i]+1000)/1e6;
    await page.evaluate(t=>{document.querySelector('#beltVideo').currentTime=t},t);
    await page.waitForFunction(()=>!document.querySelector('#beltVideo').seeking);
-   assert.equal(await page.innerText('#beltCount'),'В кадре: '+data.frames[i].length);
+   assert.equal(await page.innerText('#beltCount'),'В кадре: '+count);
+  }
+  for(const i of [group,empty>0?empty:different,group]){
+   assert.ok(i>0,'Expected a second parcel count for seeking');
+   await checkFrame(i,data.frames[i].length);
+  }
+  // Some sorting clips are continuously occupied. Exercise zero separately
+  // without changing the saved analysis or claiming an observed empty frame.
+  if(empty<0){
+   const frames=data.frames.slice();
+   frames[different]=[];
+   await page.uncheck('#beltOffline');
+   await analysis.setInputFiles({name:'empty-fixture.json',mimeType:'application/json',
+    buffer:Buffer.from(JSON.stringify({...data,frames}))});
+   await page.waitForFunction(()=>document.querySelector('#beltOffline').checked);
+   await checkFrame(different,0);
+   await page.uncheck('#beltOffline');
+   await analysis.setInputFiles(json);
+   await page.waitForFunction(()=>document.querySelector('#beltOffline').checked);
+   await checkFrame(group,data.frames[group].length);
   }
   await page.check('#beltCluster');
   assert.equal(await page.isChecked('#beltOffline'),false);
@@ -59,7 +80,7 @@ const data=JSON.parse(fs.readFileSync(json));
   await page.evaluate(()=>{document.querySelector('#beltVideo').currentTime=.6});
   await page.waitForFunction(()=>!document.querySelector('#beltVideo').seeking);
   assert.equal(await page.innerText('#beltPasses'),'Прошло: 0');
-  await file.setInputFiles(path.join(path.dirname(video),'SICK.webm'));
+  await file.setInputFiles(process.argv[4]||path.join(path.dirname(video),'SICK.webm'));
   assert.equal(await page.isChecked('#beltOffline'),false);
   assert.ok(await page.locator('#beltUse').isHidden());
   assert.deepEqual(errors,[]);
