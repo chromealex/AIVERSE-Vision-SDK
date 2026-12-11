@@ -15,6 +15,7 @@ function assess(frames){
   assert.ok(Array.isArray(frames)&&frames.length);
   const names=new Set();
   let exactPositive=0,labels=0,predictions=0,matches=0,exact=0,empty=0,error=0,negative=0,falseFrames=0;
+  let completePositiveFrames=0;
   for(const {image,expected,mask} of frames){
     assert.ok(typeof image==='string'&&image.length&&!names.has(image));
     names.add(image);
@@ -26,13 +27,15 @@ function assess(frames){
     error+=Math.abs(expected-mask.length);
     exactPositive+=Number(expected>0&&mask.length===expected);
     exact+=Number(mask.length===expected);
+    if(expected>0 && hits===expected && mask.length===expected) completePositiveFrames++;
     empty+=Number(expected>0&&!mask.length);
     negative+=Number(!expected);
     falseFrames+=Number(!expected&&mask.length>0);
   }
   return {frames:frames.length,labels,predictions,matches,falsePositives:predictions-matches,
     missed:labels-matches,precision:predictions?matches/predictions:0,recall:labels?matches/labels:0,
-    exactCount:exact/frames.length,
+    exactCount:exact/frames.length, completePositiveFrames,
+    correctCountWithWrongMasks:exactPositive-completePositiveFrames,
     positiveExactCount:frames.length>negative?exactPositive/(frames.length-negative):0,
     meanAbsoluteError:error/frames.length,empty,negative,falseFrames};
 }

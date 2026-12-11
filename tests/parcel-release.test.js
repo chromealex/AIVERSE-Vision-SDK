@@ -4,6 +4,8 @@ const frame=(image,expected,...mask)=>({image,expected,mask});
 test('A correct count can hide both a missed and a spurious parcel',()=>{
   const m=assess([frame('a',2,.5,.49),frame('b',0)]);
   assert.equal(m.exactCount,1);
+  assert.equal(m.correctCountWithWrongMasks,1);
+  assert.equal(m.completePositiveFrames,0);
   assert.equal(m.missed,1);assert.equal(m.falsePositives,1);
   assert.equal(m.precision,.5);assert.equal(m.recall,.5);
   assert.equal(checks(m).precision,false);
@@ -33,4 +35,10 @@ test('Detector proposals on control clips are counted even without masks',()=>{
   assert.equal(m.precision,1/3);
   assert.throws(()=>negativeFrames([{...row,expected:1}]));
   assert.throws(()=>negativeFrames([{...row,predicted:0}]));
+});
+test('Complete parcel frames require one passing mask per label and no extra output',()=>{
+  const m=assess([frame('complete',2,.5,.75),frame('extra',1,.9,.1),
+    frame('missing',2,.8),frame('empty',0),frame('control-error',0,.1)]);
+  assert.equal(m.completePositiveFrames,1);
+  assert.equal(m.correctCountWithWrongMasks,0);
 });
