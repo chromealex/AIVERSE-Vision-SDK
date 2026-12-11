@@ -2813,3 +2813,17 @@ matched and all 89 post-initial timestamps were present in each run.
 Comparing cartonFaces on the FFmpeg-decoded 304-square RGB frames with
 native mask ownership returned identical results for 319 box appearances,
 including all 37 accepted prisms and 282 rejected fits.
+
+Add `--live-single` to run the in-panel 224 single-pass detector with box
+quality checks. The adjacent native export supplies reference timestamps and
+comparison counts only in this mode. The report stays outside the browser.
+When the clip hash matches sorting-demo-reference.json the benchmark also
+compares counts to the manually reviewed inventory of four cartons.
+
+On sorting-3s, live 3D with masks and labels covered all 89 post-initial
+frames in two Chrome runs (p95 22.8 and 22.4 ms). Both showed four cartons
+on only 24/89 frames, with counts ranging from zero to five. Imported 3D
+on the same clip covered 89/89 (p95 8.8 ms), with four on 32/89. Live 2D
+covered 87/89 (two decoder drops, p95 21.3 ms), with four on 24/87.
+Count agreement does not establish mask or instance correctness. These
+short-clip browser timings do not establish native Studio performance.

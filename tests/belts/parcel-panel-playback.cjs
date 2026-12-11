@@ -1,5 +1,5 @@
 // Replay one mask-bearing MP4 at normal speed and time the panel's video callbacks.
-// Usage: node parcel-panel-playback.cjs [--volume] video.mp4 panel.html|panel.zip [more panels...]
+// Usage: node parcel-panel-playback.cjs [--volume] [--live-single] video.mp4 panel.html|panel.zip [more panels...]
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -24,7 +24,7 @@ async function openPanel(page, panel) {
   return element.contentFrame();
 }
 
-async function measure(host, panel, video, analysis, volume) {
+async function measure(host, panel, video, analysis, volume, liveSingle, inventory) {
   const page = await openPanel(host, panel);
   await page.locator('#beltVideo').waitFor({state: 'attached'});
   await page.evaluate(() => {
@@ -33,8 +33,14 @@ async function measure(host, panel, video, analysis, volume) {
   });
   await page.locator('#beltFile').setInputFiles(video);
   await page.waitForFunction(() => document.querySelector('#beltVideo').readyState >= 2);
-  await page.locator('#beltAnalysis').setInputFiles(video + '.parcels.json');
-  await page.waitForFunction(() => document.querySelector('#beltOffline').checked);
+  if (liveSingle) {
+    await page.check('#beltSingle');
+    await page.check('#beltQuality');
+    assert.equal(await page.isChecked('#beltOffline'), false);
+  } else {
+    await page.locator('#beltAnalysis').setInputFiles(video + '.parcels.json');
+    await page.waitForFunction(() => document.querySelector('#beltOffline').checked);
+  }
   await page.check('#beltMasks');
   await page.setChecked('#beltVolume', volume);
   await page.check('#beltOverlay');
@@ -63,29 +69,41 @@ async function measure(host, panel, video, analysis, volume) {
   const expected = new Set(analysis.us);
   assert.ok(result.times.length && result.times.every(t => expected.has(t)), 'Unexpected media timestamps');
   const countsByTime = new Map(analysis.us.map((t, i) => [t, analysis.frames[i].length]));
-  result.times.forEach((t, i) => assert.equal(result.counts[i], 'В кадре: ' + countsByTime.get(t),
-    'Parcel count at ' + t + ' microseconds'));
+  const counts = result.counts.map(label => {
+    assert.match(label, /^В кадре: \d+$/);
+    return Number(label.split(': ')[1]);
+  });
+  const matchingExport = result.times.filter((t, i) => counts[i] === countsByTime.get(t)).length;
+  if (!liveSingle) assert.equal(matchingExport, result.times.length, 'Mismatch with imported parcel count');
   const covered = new Set(result.times);
   const costs = result.costs.sort((a,b) => a-b);
-  console.log(JSON.stringify({panel, volume, sourceFrames: expected.size, callbackFrames: covered.size,
+  console.log(JSON.stringify({panel, volume, liveSingle, matchingExport,
+    matchingInventory: inventory ? counts.filter(n => n === inventory.cartons).length : undefined,
+    displayedCounts: [...new Set(counts)].sort((a,b) => a-b), sourceFrames: expected.size, callbackFrames: covered.size,
     missedAfterFirst: analysis.us.slice(1).filter(t => !covered.has(t)).length,
     decoderDrops: result.dropped, callbackP95ms: costs[Math.ceil(.95 * costs.length)-1]}));
 }
 
 async function main() {
   const args = process.argv.slice(2);
-  const volume = args[0] === '--volume';
-  if (volume) args.shift();
-  const [clip, ...panels] = args;
+  const volume = args.includes('--volume');
+  const liveSingle = args.includes('--live-single');
+  const [clip, ...panels] = args.filter(arg => arg !== '--volume' && arg !== '--live-single');
   assert.ok(clip && panels.length);
   const video = path.resolve(clip);
   const analysis = JSON.parse(fs.readFileSync(video + '.parcels.json'));
   assert.ok(analysis.masks?.some(row => row.some(runs => runs.length)), 'Expected parcel masks');
+  const reference = require('./sorting-demo-reference.json');
+  const digest = require('node:crypto').createHash('sha256');
+  for await (const chunk of fs.createReadStream(video)) digest.update(chunk);
+  const clipHash = digest.digest('hex');
+  assert.equal(analysis.sha256, clipHash, 'Review belongs to another video');
+  const inventory = reference.sha256 === clipHash ? reference.inventory : null;
   const browser = await chromium.launch({channel: 'chrome'});
   try {
     for (const panel of panels) {
       const page = await browser.newPage();
-      await measure(page, path.resolve(panel), video, analysis, volume);
+      await measure(page, path.resolve(panel), video, analysis, volume, liveSingle, inventory);
       await page.close();
     }
   } finally {
