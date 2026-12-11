@@ -2710,3 +2710,38 @@ tensors (checkpoint SHA-256 c608ac41e45fb995a144e743acf2b8693dd47f78cf0584f2e065
 Edge-only updates recovered one wrist parcel and reduced empty-line alarms,
 but lost coverage on the sorting videos and development photos. The model
 remains experimental.
+
+#### Mixing edge crops with full training images
+
+Repeat from the 678-source parent with the 48 crops above, 80 labeled
+images from its background-swap mix and 16 of that mix's empty video
+frames. To reproduce the selection, traverse the mix images in filename
+order, excluding stems before ".rf." used by any crop. Use Python
+random.Random(411).sample on the nonempty-label pool for 80 entries,
+then on the empty-label pool with filename prefix "empty-" for 16.
+Prefix the crop filenames with "edge-" and the mix entries with "base-".
+The 128 photo stems had zero overlap with the development photo stems.
+Use the edge-crop training settings above for one epoch of 36 updates,
+with training images as the trainer validation set. Measure on external
+replays only. The mixed checkpoint SHA-256 was
+d830fb04dc9f996d237c9c31fa82879cdca9b9e89a428b56e5b0fc033965ac4c.
+
+The third column of model results below restores the parent running mean
+and variance in every BatchNorm2d module of the mixed checkpoint. After
+reload, the only differences from the mixed checkpoint were these 180
+buffers. All three models use size 640 and confidence 0.45.
+
+| Measure | Parent | Mixed | Mixed with parent statistics |
+| --- | ---: | ---: | ---: |
+| Wrist matches / unmatched, 12 labels | 0 / 6 | 1 / 7 | 1 / 6 |
+| Baggage false masks / affected frames, 22 controls | 26 / 20 | 12 / 6 | 34 / 21 |
+| Sorting matches / unmatched, 22 labels | 12 / 17 | 8 / 20 | 4 / 27 |
+| Development matches / unmatched, 1,538 labels | 395 / 263 | 191 / 307 | 152 / 587 |
+| Complete touching development pairs, of 396 | 22 | 5 | 4 |
+| False masks / affected frames, separate 174 controls | 143 / 80 | 262 / 107 | 382 / 124 |
+
+Of the parent's 395 individual development matches, mixed training kept
+145 and lost 250, while gaining 46 others. Of 22 previously resolved pairs
+it retained three and gained two. Lower false counts on the baggage recording
+did not generalize to the other empty-line replays. Neither candidate was
+promoted.
