@@ -14,10 +14,16 @@ def encode_instances(masks, confidence):
         visible = masks[index] & ~occupied
         occupied |= visible
         # The SDK represents one owner per pixel. Keep empty predictions in the audit.
-        edges = np.diff(np.pad(visible, ((0, 0), (1, 1))).astype(np.int8), axis=1)
-        rows, starts = np.nonzero(edges == 1)
-        ends = np.nonzero(edges == -1)[1]
-        runs = np.column_stack((rows * visible.shape[1] + starts, ends - starts))
+        # Each row has an extra edge at its right boundary. Its transitions
+        # alternate start/end, including runs that cover an entire row.
+        height, width = visible.shape
+        edges = np.empty((height, width + 1), dtype=bool)
+        edges[:, 0] = visible[:, 0]
+        np.not_equal(visible[:, :-1], visible[:, 1:], out=edges[:, 1:-1])
+        edges[:, -1] = visible[:, -1]
+        transitions = np.flatnonzero(edges)
+        starts, ends = transitions[::2], transitions[1::2]
+        runs = np.column_stack((starts - starts // (width + 1), ends - starts))
         instances.append(runs.ravel().tolist())
     return instances
 
