@@ -2328,3 +2328,47 @@ At the frozen cutoff, complete small pairs on test increased from 67 to
 83 of 843 with dense sampling. Complete pairs with two larger members
 fell from 56 to 37 of 196. These totals reconcile with the full-frame
 scorer's 123 and 120 complete pairs; contacts are measured per image.
+
+#### Single-pass midpoint of the two density refits
+
+Use the last checkpoints of the original and density-selected 96-source
+background swap runs. Both started from the same pilot. This offline trial
+uses one network at inference. To reproduce it from the SDK checkout:
+
+```sh
+PYTHONPATH=tests/belts python - "$ORIGINAL" "$DENSE" "$OUT/midpoint.pt" <<'PY'
+import sys
+import torch
+from parcel_instance_masks import load_model
+original, dense = (load_model(p) for p in sys.argv[1:3])
+left, right = original.model.state_dict(), dense.model.state_dict()
+assert left.keys() == right.keys()
+with torch.no_grad():
+    for key, tensor in left.items():
+        other = right[key]
+        assert tensor.shape == other.shape
+        if tensor.is_floating_point():
+            tensor.lerp_(other, 0.5)
+        else:
+            assert torch.equal(tensor, other)
+original.save(sys.argv[3])
+PY
+```
+
+All 561 reloaded state tensors matched the expected midpoint after checkpoint
+rounding, including unchanged integer buffers. Use the same square 304
+inputs, network size 640 and fixed 0.45 cutoff as for the two parents.
+
+| Frozen evaluation | Original | Midpoint | Dense |
+|---|---:|---:|---:|
+| Complete small touching pairs, of 843 | 67 | 79 | 83 |
+| Complete other touching pairs, of 196 | 56 | 47 | 37 |
+| All Package-Seg matches / unmatched | 873 / 465 | 752 / 338 | 638 / 329 |
+| Parcel2D Real matches / unmatched | 269 / 83 | 222 / 70 | 142 / 51 |
+| Two sorting clips, matches / unmatched | 7 / 20 | 7 / 20 | 5 / 20 |
+| Heathrow false detections in 57 frames | 148 | 152 | 176 |
+
+The midpoint resolved 126 pairs overall versus 123 and 120, yet lost 177
+previously matched Package-Seg instances and recovered only 56 relative to
+the original. It matched two of six SLAM-2 labels and produced false masks
+on every Heathrow frame. This checkpoint does not meet the release criteria.
