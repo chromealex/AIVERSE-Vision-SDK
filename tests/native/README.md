@@ -72,3 +72,17 @@ Relaxing overlap suppression from 0.40 to 0.65 recovered one additional test mat
 | Empty controls (174 frames) | 0 / 0 | 0 / 0 |
 
 Neither threshold change was adopted. The lower cutoff recovered additional Package-Seg instances but increased unmatched predictions on Parcel2D without recovering a parcel there. The pre-suppression alignment counts point to the scored box candidates as the first stage to improve.
+
+### Frozen-backbone training experiment
+
+Run `python3 tests/belts/fit_dense_head.py package-seg.zip candidate.js` in the PyTorch training environment to refit the final scoring and box regression layer. This uses the 1,758 named training images selected by the original trainer, a fixed seed, four passes and the same soft centre targets. In a separate checkout, replace warehouse/dense-parcel-weights.js with candidate.js, regenerate ParcelWeights.inc, then rebuild parcel_rasters. All comparison runs used the default inference thresholds and downstream mask model.
+
+| Native mask evaluation (matched / unmatched) | Shipped weights | Refitted head |
+| --- | ---: | ---: |
+| Package-Seg development | 168 / 35 | 143 / 18 |
+| Package-Seg test | 338 / 85 | 280 / 54 |
+| Parcel2D | 21 / 17 | 14 / 10 |
+| Sorting sample | 2 / 0 | 1 / 0 |
+| Empty controls | 0 / 0 | 0 / 0 |
+
+Fitting only the last layer with the original objective reduced both false positives and recall. The candidate is excluded from distribution.
