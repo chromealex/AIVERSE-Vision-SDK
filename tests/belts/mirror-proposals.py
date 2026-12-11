@@ -61,7 +61,23 @@ def frame_proposals(model, image, tiles, input_size=320):
     return sorted(candidates, key=lambda pair: pair[0], reverse=True)
 
 
-def export(weights, dataset, output, tiles=False, native_archive=None):
+def small_scale_proposals(model, image):
+    # Keep only compact instances independently recovered at both scales in both orientations.
+    views = []
+    for size in (640, 512):
+        candidates = frame_proposals(model, image, tiles=False, input_size=size)
+        small = []
+        for score, mask in candidates:
+            ys, xs = np.nonzero(mask)
+            if xs.size and (xs.max()-xs.min()+1)*(ys.max()-ys.min()+1) < 900:
+                small.append((mask, score))
+        views.append(small)
+    return proposals(*views)
+
+
+def export(weights, dataset, output, tiles=False, native_archive=None, small_scales=False):
+    if small_scales and (tiles or native_archive):
+        raise ValueError("Small scales require the 304px full-frame input")
     model = load_model(weights)
     names = json.loads((dataset / 'names.json').read_text())
     images = np.memmap(dataset / 'test.rgb', mode='r', dtype=np.uint8).reshape(len(names), 304, 304, 3)
@@ -73,7 +89,8 @@ def export(weights, dataset, output, tiles=False, native_archive=None):
                 if bgr is None or bgr.shape != (640, 640, 3):
                     raise ValueError(f'Unexpected Package-Seg image: {name}')
                 image = bgr[:, :, ::-1]
-            candidates = frame_proposals(model, image, tiles, input_size=640 if archive else 320)
+            candidates = (small_scale_proposals(model, image) if small_scales else
+                          frame_proposals(model, image, tiles, input_size=640 if archive else 320))
             extra = []
             for score, mask in candidates:
                 if archive:
@@ -90,4 +107,6 @@ if __name__ == '__main__':
         parser.add_argument(name, type=Path)
     parser.add_argument('--tiles', action='store_true', help='Process four overlapping 192-pixel crops')
     parser.add_argument('--native-archive', type=Path, help='Use original 640px Package-Seg JPEGs')
+    parser.add_argument('--small-scales', action='store_true',
+                        help='Check compact masks at 512 and 640 pixels in both orientations')
     export(**vars(parser.parse_args()))
