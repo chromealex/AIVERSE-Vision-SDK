@@ -6,7 +6,7 @@ from pathlib import Path
 from readiness import audit_folder
 
 
-def compare(baseline, candidate):
+def compare(baseline, candidate, *, verify_video=False):
     runs = [audit_folder(path, write=False) for path in (baseline, candidate)]
     for _, report in runs:
         if 'figureDetails' not in report or 'wallSeconds' not in report:
@@ -48,7 +48,12 @@ def compare(baseline, candidate):
                             reaches12=current['exportFps'] >= 12,
                             beforeMatched=prior['matched'], afterMatched=current['matched'],
                             labelled=current['figures'], emptyDetections=current['falseOnEmpty'])
-    return dict(cameras=cameras, changes=changes, regressions=regressions,
+    video = None
+    if verify_video:
+        from render_comparison import compare_videos
+        current = {(row['key'], row['i']): row for row in rows_b}
+        video = compare_videos(baseline, candidate, original, current)
+    return dict(videoComparison=video, cameras=cameras, changes=changes, regressions=regressions,
                 preservesMeasuredQuality=not regressions,
                 everyClipAtPlaybackRate=all(c['reaches12'] for c in cameras.values()),
                 wallFps=[report['total']['exportFps'] for _,report in runs],
@@ -65,8 +70,10 @@ if __name__ == '__main__':
     parser.add_argument('baseline', type=Path)
     parser.add_argument('candidate', type=Path)
     parser.add_argument('output', type=Path)
+    parser.add_argument('--verify-video', action='store_true',
+                        help='Decode both sets of MP4 files and flag changed frames even at equal counts')
     args = parser.parse_args()
-    result = compare(args.baseline, args.candidate)
+    result = compare(args.baseline, args.candidate, verify_video=args.verify_video)
     with args.output.open('x') as out:
         json.dump(result, out, indent=2, allow_nan=False)
         out.write('\n')

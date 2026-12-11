@@ -27,7 +27,7 @@ Import timestamped detections for any category as JSON. Draw outlines on photos,
 
 ## Independent Studio panel · preview
 
-[Download Vision SDK 0.7.31](https://github.com/chromealex/AIVERSE-Vision-SDK/releases/download/v0.7.31/Vision-SDK-0.7.31.zip). Extract the ZIP into the StudioPlugins user directory. Open Plugin Manager, click Reload installed, then Open Vision SDK. Requires the generic aiverse-panel-1 loader. Training is separate. The 3D demo is independent of the video. Older Studio builds without the panel loader cannot open this package. The UI is in Russian. WebGL and gzip support are required. The first 3D load can take more than 30 seconds.
+[Download Vision SDK 0.7.32](https://github.com/chromealex/AIVERSE-Vision-SDK/releases/download/v0.7.32/Vision-SDK-0.7.32.zip). Extract the ZIP into the StudioPlugins user directory. Open Plugin Manager, click Reload installed, then Open Vision SDK. Requires the generic aiverse-panel-1 loader. Training is separate. The 3D demo is independent of the video. Older Studio builds without the panel loader cannot open this package. The UI is in Russian. WebGL and gzip support are required. The first 3D load can take more than 30 seconds.
 
 - macOS and Linux · `~/.aiverse/StudioPlugins/vision-sdk/panel.json`
 - Windows · `%LOCALAPPDATA%/AIVERSE/StudioPlugins/vision-sdk/panel.json`
@@ -44,7 +44,13 @@ Keep `panel.html` beside the manifest. Verify the SHA-256 from the release befor
 | Example · Warehouse layout | Trace shelves and aisles on a paused overhead frame. Heights are illustrative. |
 | Example · 3D warehouse | Inspect a sample warehouse with selectable cameras, lighting and roof. The 3D scene is independent of the video. |
 
-Build from this checkout with `python3 -B scripts/studio_package.py`. The media desk, camera and example pages, and the logo are the inputs. No Studio checkout is required. Run `node tests/studio-package-browser.cjs packages/Vision-SDK-0.7.31.zip path/to/conveyor.mp4` with Playwright and Chrome for a smoke test.
+Build from this checkout with `python3 -B scripts/studio_package.py`. The media desk, camera and example pages, and the logo are the inputs. No Studio checkout is required. Run `node tests/studio-package-browser.cjs packages/Vision-SDK-0.7.32.zip path/to/conveyor.mp4` with Playwright and Chrome for a smoke test.
+
+### Rendered pose comparison in 0.7.32
+
+Run `python3 tests/pose/compare_pose_runs.py BASELINE CANDIDATE comparison.json --verify-video` on two complete offline five-clip runs. The optional FFmpeg check compares decoded RGB pixels at all 157 frame positions, verifies geometry and 12 fps timestamps, and reports changed frames with unchanged counts. Badge record differences are listed separately. The JSON contains no video or joint coordinates. Without the flag, videoComparison is null.
+
+Re-encoding can propagate visual changes across frames. Inspect the reported clips before diagnosing detection errors. Unchanged counts and a passing comparison against sparse labels cannot establish identical overlays or independent accuracy. This source tool leaves the Studio runtime and model weights unchanged.
 
 ### Faster parcel masks in 0.7.31
 
@@ -268,7 +274,7 @@ On the familiar Package-Seg test split, matches at mask IoU ≥ 0.50 increased f
 
 Run the offline grid export and tile_report.py described in tests/pose/README.txt. In Vision SDK choose Позы людей → Открыть записи and select one or more .pose.json files. Step through frames or select a reviewed frame to compare the visible skeleton count against manual labels. Amber marks indicate a missed figure or an unmatched prediction. Unlabelled frames have no accuracy score.
 
-Each file embeds the rendered MP4. Treat it as video footage even though the report omits individual coordinates and persistent IDs. Playback supports the five benchmark clips at 12 FPS, up to 32 MiB per file. The panel does not run inference. To check a built ZIP, run node tests/pose-review-browser.cjs packages/Vision-SDK-0.7.31.zip /path/to/grid-output with Playwright and Chrome installed.
+Each file embeds the rendered MP4. Treat it as video footage even though the report omits individual coordinates and persistent IDs. Playback supports the five benchmark clips at 12 FPS, up to 32 MiB per file. The panel does not run inference. To check a built ZIP, run node tests/pose-review-browser.cjs packages/Vision-SDK-0.7.32.zip /path/to/grid-output with Playwright and Chrome installed.
 
 ### Distant poses in 0.7.12
 

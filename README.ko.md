@@ -5,7 +5,7 @@
 
 [en](README.md) · [ru](README.ru.md) · [de](README.de.md) · [fr](README.fr.md) · [es](README.es.md) · [pt-BR](README.pt-BR.md) · [ja](README.ja.md) · [ko](README.ko.md) · [zh-CN](README.zh-CN.md)
 
-# Vision SDK 0.7.31 · Preview
+# Vision SDK 0.7.32 · Preview
 
 **내장 · 소포 탐지, 개별 마스크 및 수량 추정**
 
@@ -17,7 +17,7 @@ Vision SDK는 영상 분석, 카메라 간 매칭 및 데이터 주석 도구입
 
 시간 정보가 있는 모든 범주의 탐지 결과를 JSON으로 가져옵니다. 사진에 윤곽선을 그리고 범주를 만들어 내보냅니다. 내장 탐지기는 소포용이며 교통 예시는 외부 모델을 사용합니다.
 
-[Vision-SDK-0.7.31.zip](https://github.com/chromealex/AIVERSE-Vision-SDK/releases/download/v0.7.31/Vision-SDK-0.7.31.zip)
+[Vision-SDK-0.7.32.zip](https://github.com/chromealex/AIVERSE-Vision-SDK/releases/download/v0.7.32/Vision-SDK-0.7.32.zip)
 
 사용자의 StudioPlugins 폴더에 ZIP을 풀고 Plugin Manager에서 Reload installed와 Open Vision SDK를 차례로 선택하세요. aiverse-panel-1이 필요합니다. 학습은 별도이며 3D 데모는 영상과 독립적입니다.
 
