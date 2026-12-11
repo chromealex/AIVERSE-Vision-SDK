@@ -2470,3 +2470,30 @@ recovered 35 labels and six pairs while losing 99 labels and 17 pairs.
 Precision was 62.66% and 62.88% respectively. The original-input path fell
 short on development recall; it was not promoted or evaluated on test. This
 comparison includes the binary-mask projection used for original inputs.
+
+#### Refit using all 678 distinct Package-Seg training stems
+
+Repeat the 96-source background swap recipe with `--positive-limit 678`
+and the same pilot, two epochs and 320 training size. There are 648 annotated
+training photos (2,601 instances), 30 empty photos, and 40 additional empty
+video frames. Backgrounds were replaced in 331 photos. The 678 training stems
+share no names with the 63 development or 124 test stems. The trainer's
+internal validation uses the training mix; only separate replays are reported
+below. Increasing the source count changes the number of updates and the
+fraction of empty video frames per epoch. Last checkpoint SHA-256:
+`16c2721c03d088d615a9b3e491a1d3eb89678aeae12c794f55c3b44be8badbc9`.
+
+| At fixed confidence 0.45, network size 640 | 96 sources | 678 sources |
+|---|---:|---:|
+| Development mask matches / unmatched predictions | 396 / 236 | 395 / 263 |
+| Complete development contacts, of 396 | 32 | 22 |
+| Two sorting clips, mask matches / unmatched predictions | 7 / 20 | 12 / 17 |
+| Heathrow false predictions / affected frames, of 57 | 148 / 57 | 109 / 55 |
+
+On development, 85 individual matches were gained and 86 lost; five
+previously unresolved contacts became complete and 15 regressed. Among
+the six calibration thresholds, the best recall meeting the 96-source
+development precision floor (62.66%) was 19.70% at 0.55, compared with
+25.75% for the original. The sorting comparison covers six labeled frames
+with 22 parcels. The gain on these frames does not justify replacing the
+checkpoint. The Package-Seg test split was not used for this comparison.
