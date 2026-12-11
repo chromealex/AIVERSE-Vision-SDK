@@ -1062,6 +1062,8 @@ The replay also scores the best predicted box against approximate visible carton
 
 Using the same variant with `tests/belts/package-seg.cjs` reduced Package-Seg box matches at IoU ≥ 0.5 from 23 to 2 of 2,389, with 142 and 123 predictions respectively. On 174 negative control frames the default returned four boxes and the variant three. This experiment evaluates the Studio box detector. The four-neighbour rule was rejected as a global change.
 
+The updated Studio box detector trims a broad proposal when it contains a compact kraft face separated from a saturated red region. On frames 18 and 86, box IoU increased to 0.526 and 0.605 respectively. All seven counter increments kept their original timestamps. Full per-frame box outputs also matched the previous implementation on 292 Package-Seg, 294 Parcel2D Real, six sorting and 174 negative control frames. Those regressions do not establish accuracy on other scanners or red packaging. [Before and after on the same frames](tests/belts/slam-carton-refinement.jpg), cropped and annotated from the SLAM recording credited above.
+
 
 
 

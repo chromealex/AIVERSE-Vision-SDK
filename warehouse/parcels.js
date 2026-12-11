@@ -307,6 +307,35 @@ function flatMailers(data,w,c,box){
   if(out.length===2&&out[1].x+out[1].w-out[0].x<.9*box.w)return [box];
   return out.length>=2?out:[box];
 }
+// A red scanner or guide beside a kraft carton can join the two components.
+// Trim only when a single substantial kraft face is separated from the red region.
+function trimScannerRegion(data,w,c,box){
+  if(box.w<48||box.w<2.5*box.h)return box;
+  const columns=new Uint16Array(box.w),red=new Uint16Array(box.w);
+  let redTotal=0;
+  for(let dx=0;dx<box.w;dx++){
+    for(let y=box.y;y<box.y+box.h;y++){
+      const i=(y*w+box.x+dx)*c,r=data[i],g=data[i+1],b=data[i+2];
+      if(r>140&&r-b>12&&r-b<72&&r>g&&r-g<41)columns[dx]++;
+      if(r>145&&r-g>85&&r-b>60){red[dx]++;redTotal++}
+    }
+  }
+  if(redTotal<box.w*box.h*.045)return box;
+  let left=0,right=box.w-1;
+  while(left<=right&&columns[left]<box.h*.22)left++;
+  while(right>=left&&columns[right]<box.h*.22)right--;
+  const span=right-left+1;
+  if(span<box.w*.22||span>box.w*.65)return box;
+  let thin=0,insideRed=0;
+  for(let dx=left;dx<=right;dx++){
+    if(columns[dx]<box.h*.22)thin++;
+    insideRed+=red[dx];
+  }
+  if(thin>span*.15||insideRed>redTotal*.08)return box;
+  const pad=Math.ceil(box.h*.15);
+  left=Math.max(0,left-pad);right=Math.min(box.w-1,right+pad);
+  return {...box,x:box.x+left,w:right-left+1};
+}
 function beltParcels(data,w,h,channels=4){
   if(data.length!==w*h*channels||!w||!h)throw Error('Invalid conveyor frame');
   const {nodes:n,roots:r}=parcelTable;
@@ -358,6 +387,6 @@ function beltParcels(data,w,h,channels=4){
     });
     if(!duplicate)boxes.push({x,y,w:width,h:height});
   }
-  return boxes.filter(b=>!conveyorPaint(data,w,h,channels,b)&&!nonParcelMaterial(data,w,h,channels,b)).flatMap(b=>flatMailers(data,w,channels,b));
+  return boxes.filter(b=>!conveyorPaint(data,w,h,channels,b)&&!nonParcelMaterial(data,w,h,channels,b)).flatMap(b=>flatMailers(data,w,channels,b)).map(b=>trimScannerRegion(data,w,channels,b));
 }
 if(typeof module!=='undefined')module.exports={flatMailers,beltParcels,beltRaster,packagingSamples,conveyorPaint};
