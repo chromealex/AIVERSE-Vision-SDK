@@ -1,9 +1,10 @@
 from pathlib import Path
+import subprocess
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
 
-from mall_review import assign, measure, references, run_clip
+from mall_review import assign, excerpt_frames, measure, references, run_clip
 
 
 def label(x, width=20):
@@ -40,6 +41,18 @@ class MallReviewTests(TestCase):
                 references(p,'other',13)
             with self.assertRaises(ValueError):
                 references(p,'mall',14)
+
+    def test_excerpt_frame_numbers_and_short_input(self):
+        with TemporaryDirectory() as directory:
+            video = Path(directory) / 'frames.mkv'
+            raw = b''.join(bytes([n, 0, 0]) * (384*288) for n in range(8))
+            subprocess.run(['ffmpeg', '-v', 'error', '-f', 'rawvideo', '-s', '384x288',
+                            '-pix_fmt', 'rgb24', '-i', '-', '-c:v', 'ffv1', str(video)],
+                           input=raw, check=True)
+            selected = [(i, f.getpixel((0, 0))) for i, f in excerpt_frames(video, range(1, 8, 3))]
+            self.assertEqual(selected, [(1, (1, 0, 0)), (4, (4, 0, 0)), (7, (7, 0, 0))])
+            with self.assertRaisesRegex(ValueError, 'frame 9'):
+                list(excerpt_frames(video, range(7, 10, 2)))
 
     def test_incomplete_video_rejected(self):
         with patch('mall_review.references',return_value={12:[]}), patch('mall_review.samples',return_value=[]):

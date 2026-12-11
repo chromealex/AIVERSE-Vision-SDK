@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 from ultralytics import YOLO
 
-from mall_review import SHA, assign, assign_centres, references, samples
+from mall_review import SHA, assign, assign_centres, excerpt_frames, references
 from metrics import score, summarize
 from retail_pose import JOINTS, session
 from shop_exit_stages import crop_poses
@@ -46,9 +46,7 @@ def compare(directory, weights, reviews, joint_archive=None):
             raise ValueError('Missing or inconsistent pose reference boxes')
         totals = Counter()
         missing_shoulders = []
-        for i, image in samples(source, 1675, indices):
-            if i not in indices:
-                continue
+        for i, image in excerpt_frames(source, indices):
             result, = net.predict(np.asarray(image)[:, :, ::-1].copy(), imgsz=640, conf=.30,
                                   classes=[0], device='cpu', verbose=False)
             boxes = result.boxes.xyxy.cpu().tolist()

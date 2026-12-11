@@ -95,6 +95,30 @@ def measure(rows, poses, *, half_pixel=False):
                 groups=int(len(rows)>=2), complete=int(len(rows)>=2 and len(rows)==len(pairs)))
 
 
+def excerpt_frames(source, indices):
+    """Read the fixed-size CAVIAR raster in presentation order, including the first selected index."""
+    if not indices or indices.start < 0 or indices.step <= 0:
+        raise ValueError('Expected an increasing, nonempty excerpt')
+    select = f"trim=start_frame={indices.start}:end_frame={indices.stop},select='not(mod(n,{indices.step}))'"
+    command = ['ffmpeg', '-nostdin', '-v', 'error', '-i', str(source), '-map', '0:v:0',
+               '-vf', select, '-frames:v', str(len(indices)), '-fps_mode', 'passthrough',
+               '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-']
+    frame_bytes = 384 * 288 * 3
+    with subprocess.Popen(command, stdout=subprocess.PIPE) as reader:
+        try:
+            for index in indices:
+                pixels = reader.stdout.read(frame_bytes)
+                if len(pixels) != frame_bytes:
+                    raise ValueError(f'Incomplete CAVIAR excerpt at frame {index}')
+                yield index, Image.frombytes('RGB', (384, 288), pixels)
+            if reader.stdout.read(1) or reader.wait():
+                raise ValueError('Unexpected excerpt bytes or FFmpeg decode failure')
+        finally:
+            if reader.poll() is None:
+                reader.kill()
+            reader.stdout.close()
+
+
 def samples(source, length, indices):
     # Decode in presentation order. Legacy MPEG timestamps can report an incorrect duration.
     cmd = ['ffmpeg','-nostdin','-v','error','-i',str(source),'-fps_mode','passthrough',

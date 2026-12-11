@@ -731,9 +731,9 @@ Single CPU exports on these 50-frame excerpts took 6.13 and 6.50 seconds
 for the crop estimator (8.16 and 7.69 output frames/s), versus 9.95 and
 10.55 seconds for the default (5.02 and 4.74 frames/s). exportSeconds
 includes input verification, session initialization, source decode,
-per-frame scoring, drawing, encoding and Studio review packaging. The
-decoder checks the entire source recording even though only 50 frames
-are processed. These timings do not measure live inference in Studio.
+per-frame scoring, drawing, encoding and Studio review packaging. For these runs the
+decoder checked the entire source recording even though only 50 frames
+were processed. These timings do not measure live inference in Studio.
 The crop exports matched 102/113 and 109/127 annotated appearances; 201/202
 and 202/212 labeled shoulders were within 10% of annotated figure height.
 
@@ -761,3 +761,18 @@ within 10% of annotated height and 1280 matched 55/57; dock-2 has no joint
 labels. Model-call time over the 33 box-check frames gave 13.0 versus 6.4
 frames/s in one CPU run. Eighteen of those frames are empty. This excludes
 decoding, rendering and packaging and is not a live Studio measurement.
+
+Excerpt decoding for the two fixed shop-group benchmarks now uses FFmpeg
+frame-index trimming and selection. The complete input is still hash-checked
+before inference. The decoder returns exactly the requested RGB frames or
+raises on short input. The original CAVIAR context sampler remains available
+for experiments that need neighbors.
+
+On the same 1,675-frame MPEG recording, paired decoding (full, trimmed,
+trimmed, full) took 0.308–0.313 s with the full sampler and 0.080–0.096 s
+with the excerpt sampler. The 100 selected RGB frames had identical hashes.
+For the crop-estimator exports, elapsed seconds in that same order were
+6.148, 5.389, 5.301, 5.693 on the first excerpt and 6.103, 5.903, 5.890,
+6.079 on the continuation. Rendered MP4 and Studio review bytes matched
+the prior exports, as did figure and landmark measurements. This change
+addresses offline decoding overhead; full export remains below 12 frames/s.

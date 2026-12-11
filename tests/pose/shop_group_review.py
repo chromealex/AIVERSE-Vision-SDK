@@ -10,7 +10,7 @@ from time import perf_counter
 
 from PIL import Image
 from backend import load
-from mall_review import SHA, assign, references, samples
+from mall_review import SHA, assign, excerpt_frames, references
 from metrics import score, summarize
 from overlay import render
 from studio_review import package_review
@@ -73,9 +73,7 @@ def export(source_dir, runtime, output, *, continuation=False, mirror_agreement=
                '-metadata', 'comment=EC Funded CAVIAR project/IST 2001 37540, https://homepages.inf.ed.ac.uk/rbf/CAVIAR/ | CC BY-SA | skeleton-only rendering',
                '-movflags', '+faststart', str(video)]
         with subprocess.Popen(cmd, stdin=subprocess.PIPE) as writer:
-            for index, frame in samples(source, 1675, indices):
-                if index not in indices:
-                    continue
+            for index, frame in excerpt_frames(source, indices):
                 if crop_weights:
                     started = perf_counter()
                     native = infer(frame)
