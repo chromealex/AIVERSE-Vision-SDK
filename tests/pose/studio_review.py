@@ -39,11 +39,16 @@ def package_review(video, rows, width, height, *, fps=12, processing_fps=None):
     if not video.stem.strip() or any(type(n) is not int or n <= 0 for n in (width, height)):
         raise ValueError('Expected a clip name and positive video dimensions')
     frames = []
+    skeleton_modes = set()
     for index, row in enumerate(rows):
         if index >= MAX_FRAMES:
             raise ValueError('Review exceeds the Studio frame limit')
         if row['key'] != video.stem or row['i'] != index:
             raise ValueError('Pose rows must be in presentation order for a single clip')
+        mode = row.get('skeleton_only', False)
+        if type(mode) is not bool:
+            raise ValueError('Invalid skeleton-only flag')
+        skeleton_modes.add(mode)
         n = row['after']
         frame = [n]
         if 'reference' in row:
@@ -54,6 +59,14 @@ def package_review(video, rows, width, height, *, fps=12, processing_fps=None):
         frames.append(frame)
     if not frames:
         raise ValueError('Empty review')
+    if len(skeleton_modes) != 1:
+        raise ValueError('Mixed skeleton-only and source-backed frames')
+    if True in skeleton_modes:
+        streams = json.loads(subprocess.check_output([
+            'ffprobe', '-v', 'error', '-show_entries', 'stream=codec_type', '-of', 'json',
+            str(video.resolve())]))['streams']
+        if [stream['codec_type'] for stream in streams] != ['video']:
+            raise ValueError('Skeleton-only export requires a single video track')
     # Encode only presentation metadata, counts and the rendered clip.
     metadata = dict(format='aiverse-pose-review/1', clip=video.stem, fps=fps,
                     width=width, height=height, frames=frames)

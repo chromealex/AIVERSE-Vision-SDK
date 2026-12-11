@@ -31,3 +31,17 @@ class ReviewTimingTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'timestamps'):
                 package_review(video, rows, 64, 48, fps=12.5)
             self.assertEqual(review.read_bytes(), before)
+
+    def test_skeleton_only_rejects_mixed_rows_and_audio(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            video = Path(tmp) / 'shop.mp4'
+            subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'color=s=64x48:r=12',
+                            '-f', 'lavfi', '-i', 'anullsrc', '-t', '1', '-c:v', 'libx264',
+                            '-c:a', 'aac', str(video)], check=True)
+            rows = [dict(key='shop', i=i, after=0, skeleton_only=True) for i in range(12)]
+            with self.assertRaisesRegex(ValueError, 'single video track'):
+                package_review(video, rows, 64, 48)
+            del rows[-1]['skeleton_only']
+            with self.assertRaisesRegex(ValueError, 'Mixed skeleton-only'):
+                package_review(video, rows, 64, 48)
+            self.assertFalse(video.with_suffix('.pose.json').exists())
