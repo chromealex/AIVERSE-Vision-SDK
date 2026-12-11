@@ -1500,3 +1500,26 @@ to run on the original JPEGs; all 439 source JPEGs in these splits are 640-squar
 Even with five views, 869 test references have no individual raw mask at
 IoU 0.50. Reaching the 90% recall gate requires changes to mask generation
 or refinement beyond selecting the current candidate set.
+
+### Coverage shared between FastSAM and the specialized carton model
+
+Use the full rectangular 640-size proposal coverage command above for both
+models, adding `--parcel` for the pinned dense169 last.pt checkpoint and
+`--details OUTPUT.json` for per-reference IoUs. Compare by image name and
+annotation index. Both use confidence 0.4, NMS IoU 0.9 and a 40-pixel minimum.
+Counts are coverage before deduplication. The union is an optimistic
+diagnostic; it uses ground truth to determine which proposals cover parcels.
+
+| Split and footprint | References | FastSAM only | Dense169 only | Both | Neither |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| pkg-val, all | 1538 | 285 | 83 | 362 | 808 |
+| pkg-val, below 1% | 1064 | 167 | 66 | 72 | 759 |
+| pkg, all | 2389 | 778 | 42 | 678 | 891 |
+| pkg, below 1% | 1415 | 402 | 13 | 292 | 708 |
+
+With `moving_carton_masks.py --parcel-weights DENSE169`, the specialized
+model matched zero of 14 boxes on the moving conveyor and produced ten
+unmatched detections. Requiring a FastSAM mask at IoU 0.5 reduced those ten
+to one, with zero matches recovered. Both specialized variants returned
+zero detections on the eight empty-conveyor frames. Requiring specialist
+agreement would discard all true matches on this positive recording.

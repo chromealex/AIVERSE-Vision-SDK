@@ -7,7 +7,7 @@ from zipfile import ZipFile
 
 import cv2
 import numpy as np
-from ultralytics import FastSAM
+from ultralytics import FastSAM, YOLO
 
 from moving_carton_masks import segment
 
@@ -50,7 +50,7 @@ def native_proposals(model, archive, name, image_size):
         yield cv2.resize(mask.astype(np.uint8), (304,304), interpolation=cv2.INTER_NEAREST_EXACT)
 
 
-def evaluate(dataset, weights, image_size, square, tiles, archive=None):
+def evaluate(dataset, weights, image_size, square, tiles, archive=None, parcel=False, details=None):
     if archive and (square or tiles):
         raise ValueError("Original JPEG mode uses a single native-aspect view")
     names = json.loads((dataset/'names.json').read_text())
@@ -58,7 +58,10 @@ def evaluate(dataset, weights, image_size, square, tiles, archive=None):
     if not names or not all(n.startswith(('images/val/', 'images/test/')) for n in names):
         raise ValueError('Expected held-out Package-Seg images')
     images = np.memmap(dataset/'test.rgb', mode='r', dtype=np.uint8).reshape(len(names),304,304,3)
-    model = FastSAM(str(weights))
+    model = YOLO(str(weights)) if parcel else FastSAM(str(weights))
+    if parcel and (model.task != 'segment' or len(model.names) != 1):
+        raise ValueError('Expected single-category parcel segmentation weights')
+    records = []
     references = covered = proposal_count = small = small_covered = 0
     source_context = ZipFile(archive) if archive else nullcontext()
     with source_context as source:
@@ -75,12 +78,17 @@ def evaluate(dataset, weights, image_size, square, tiles, archive=None):
                 overlap = np.array([cv2.countNonZero(cv2.bitwise_and(mask, ref)) for ref in refs])
                 best = np.maximum(best, overlap / np.maximum(1, area + areas - overlap))
                 proposal_count += 1
+            if details is not None:
+                records.append(dict(image=name, bestIoU=best.tolist(), areas=areas.tolist()))
             found = best >= .5
             small_refs = areas < .01 * 304**2
             covered += int(found.sum())
             small_covered += int((small_refs & found).sum())
             references += len(refs)
             small += int(small_refs.sum())
+    if details is not None:
+        with details.open('x') as out:
+            json.dump(records, out, allow_nan=False)
     return dict(frames=len(names), proposals=proposal_count, references=references,
                 covered=covered, small=small, smallCovered=small_covered)
 
@@ -91,6 +99,8 @@ if __name__ == '__main__':
     parser.add_argument('weights', type=Path)
     parser.add_argument('--image-size', type=int, choices=(640,960), default=640)
     parser.add_argument('--archive', type=Path, help='Segment the original Package-Seg JPEG at its native aspect ratio')
+    parser.add_argument('--parcel', action='store_true', help='Evaluate a specialized single-category segmentation model')
+    parser.add_argument('--details', type=Path, help='Save best proposal IoU per reference for paired comparisons')
     parser.add_argument('--tiles', action='store_true', help='Add four overlapping 176-square views')
     parser.add_argument('--square', action='store_true', help='Keep the prepared 304-square raster')
     print(json.dumps(evaluate(**vars(parser.parse_args()))))

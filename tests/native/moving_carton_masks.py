@@ -7,7 +7,7 @@ import subprocess
 
 import cv2
 import numpy as np
-from ultralytics import FastSAM
+from ultralytics import FastSAM, YOLO
 
 from conveyor_motion_audit import CONTROL
 from slam_localization import iou
@@ -56,13 +56,16 @@ def textured_displacement(flow, mask, textured):
     return coherent_displacement(flow, visible)
 
 
-def proposals(model, frame, moving, flow, textured, classify=None):
+def proposals(model, frame, moving, flow, textured, classify=None, specialist=None):
     _, _, stats, _ = cv2.connectedComponentsWithStats(moving.astype(np.uint8))
     motion = [row[:4].tolist() for row in stats[1:] if row[4] >= 40 and row[2] >= 5 and row[3] >= 4]
     all_masks, supported, translated, vectors = [], [], [], []
     moving_edges = []
+    support_masks = []
     for visible, box in segment(model, frame):
         all_masks.append(box)
+        if specialist is not None:
+            support_masks.append(visible)
         if textured_displacement(flow, visible, textured):
             moving_edges.append(box)
         if coherent_displacement(flow, visible):
@@ -75,10 +78,18 @@ def proposals(model, frame, moving, flow, textured, classify=None):
     if classify:
         probabilities = classify(vectors) if vectors else []
         choices['trained'] = [box for box, p in zip(all_masks, probabilities, strict=True) if p >= .5]
+    if specialist is not None:
+        candidates, confirmed = [], []
+        for mask, box in segment(specialist, frame):
+            candidates.append(box)
+            if any(np.count_nonzero(mask & other) >= .5 * np.count_nonzero(mask | other)
+                   for other in support_masks):
+                confirmed.append(box)
+        choices.update(parcel=candidates, parcelConfirmed=confirmed)
     return choices
 
 
-def evaluate(source, model, classify=None):
+def evaluate(source, model, classify=None, specialist=None):
     belts = Path(__file__).resolve().parents[1] / 'belts'
     digest = hashlib.sha256(source.read_bytes()).hexdigest()
     if digest == json.loads((belts/'parcel-passes.json').read_text())['cartons.mp4']['sha256']:
@@ -91,6 +102,8 @@ def evaluate(source, model, classify=None):
     totals = {name:[0,0] for name in ('motion','segmentation','combined','coherent','textured')}
     if classify:
         totals['trained'] = [0,0]
+    if specialist is not None:
+        totals.update(parcel=[0,0], parcelConfirmed=[0,0])
     samples = []
     command = ['ffmpeg','-nostdin','-v','error','-i',source,'-map','0:v:0','-vf','fps=50,scale=360:202',
                '-frames:v','375','-pix_fmt','bgr24','-f','rawvideo','-']
@@ -111,7 +124,7 @@ def evaluate(source, model, classify=None):
                 flow -= np.median(flow.reshape(-1, 2), axis=0)
                 corners = cv2.cornerMinEigenVal(gray, blockSize=3)
                 textured = corners >= max(1e-6, .01 * corners.max())
-                masks = proposals(model, frame, moving.astype(bool), flow, textured, classify)
+                masks = proposals(model, frame, moving.astype(bool), flow, textured, classify, specialist)
                 samples.append(dict(frame=index, boxes=masks['segmentation']))
                 for name, boxes in masks.items():
                     hits, extras = score(boxes, truth[index//50])
@@ -137,10 +150,14 @@ if __name__ == '__main__':
     parser.add_argument('weights', type=Path)
     parser.add_argument('videos', nargs='+', type=Path)
     parser.add_argument('--classifier', type=Path)
+    parser.add_argument('--parcel-weights', type=Path, help='Also score single-category parcel masks supported by FastSAM')
     args = parser.parse_args()
     if hashlib.sha256(args.weights.read_bytes()).hexdigest() != 'c9f78716a81c7aff0d608ccc73e1b82ab3aaad86005049f6a92106a0be6d0844':
         raise ValueError('Unexpected FastSAM-s weights')
     sam = FastSAM(str(args.weights))
     classify = scorer(args.classifier, sam) if args.classifier else None
+    specialist = YOLO(str(args.parcel_weights)) if args.parcel_weights else None
+    if specialist is not None and (specialist.task != 'segment' or len(specialist.names) != 1):
+        raise ValueError('Expected single-category segmentation weights')
     for video in args.videos:
-        print(json.dumps({video.name:evaluate(video,sam,classify)}), flush=True)
+        print(json.dumps({video.name:evaluate(video,sam,classify,specialist)}), flush=True)
