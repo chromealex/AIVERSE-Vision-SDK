@@ -27,7 +27,7 @@ For an independent check, decode the same source with FFmpeg to a 304-square RGB
 node tests/native/verify_parcel_export.cjs sorting.mp4 sorting.mp4.parcels.json reference.jsonl
 ```
 
-The check uses Studio's analysis reader, the source SHA-256, frame timestamps in stream time-base units and pixel owners from the independent replay. Both excerpts passed (156 and 68 instance masks). An additional 33-frame variable-rate MP4 started at 400 ms and passed with eight workers, including the final partial batch.
+The check uses Studio's analysis reader, the source SHA-256, frame timestamps in stream time-base units and pixel owners from the independent replay. It also verifies the exact display rectangle for every instance against the union of its native proposal and refined mask. On sorting-3s.mp4 this covered 90 frames and 319 instance masks. Enlarging one box while preserving every mask pixel failed on the altered frame. Three alternating full exports per worker setting with printed-carton detection (macOS arm64, C++ -O3) yielded median rates of 23.49 FPS with one worker and 76.33 FPS with four. All six review files were byte-identical. These rates include the Python process, decoding and serialization. Both excerpts passed (156 and 68 instance masks). An additional 33-frame variable-rate MP4 started at 400 ms and passed with eight workers, including the final partial batch.
 
 Open the source video and its JSON in the parcel section of Vision SDK and enable the mask overlay. To render a shareable review of a constant-rate 4:3 recording, use the existing Playwright exporter. The following example assumes a 30 FPS clip.
 

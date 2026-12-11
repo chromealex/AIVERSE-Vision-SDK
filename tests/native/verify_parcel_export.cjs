@@ -25,7 +25,21 @@ async function verify(video, sidecar, replay) {
     const items = read(data.us[frames] / 1e6);
     assert.equal(items.length, native.objects.length);
     const expected = new Uint16Array(304*304);
-    for (const [offset, length, owner] of native.maskRuns) expected.fill(owner, offset, offset+length);
+    // The exported box includes both the native proposal and any refined mask
+    // pixels outside it. A correct owner raster alone cannot verify the box.
+    const bounds = native.objects.map(([x,y,w,h])=>[x,y,x+w,y+h]);
+    for (const [offset, length, owner] of native.maskRuns) {
+      expected.fill(owner, offset, offset+length);
+      const box = bounds[owner-1];
+      const last = offset+length-1;
+      const top = Math.floor(offset/304), bottom = Math.floor(last/304);
+      box[0] = Math.min(box[0], top===bottom ? offset%304 : 0);
+      box[1] = Math.min(box[1], top);
+      box[2] = Math.max(box[2], top===bottom ? last%304+1 : 304);
+      box[3] = Math.max(box[3], bottom+1);
+    }
+    const display = items.map(({x,y,w,h})=>[x,y,x+w,y+h]);
+    assert.deepEqual(display, bounds, 'Display box mismatch on frame '+frames);
     assert.deepEqual(analysisMaskOwners(items), expected, 'Mask mismatch on frame '+frames);
     instances += items.length;
     frames++;
