@@ -1003,3 +1003,30 @@ Of the 33 test additions, 23 matched. Among the ten remaining:
 
 On development, the single unmatched addition had best IoU 0.49. Neither
 split lost a previously successful native prediction in the combined matcher.
+
+### Refining the contour between two resolution estimates
+
+Use the confirmed two-resolution adjacent-carton replay above as the third
+input to the following offline command:
+
+```sh
+python tests/native/adjacent_carton_contours.py "$D/test.rgb" baseline.jsonl adjacent.jsonl detail640.jsonl refined.jsonl
+node tests/native/parcel_pair_coverage.cjs "$D" adjacent.jsonl refined.jsonl
+```
+
+For supplementary instances, the shared interior is fixed foreground and
+pixels outside both estimates are fixed background. Two GrabCut iterations
+on the source RGB crop decide the disputed pixels. Other instances keep
+exclusive ownership of their original pixels. Neither image labels nor
+reference locations enter the refinement.
+
+| Split | New masks | Mean assigned IoU on new masks before → after | Improved / worse / unchanged | All matched / unmatched after |
+| --- | ---: | ---: | ---: | ---: |
+| Development | 6 | 0.779 → 0.805 | 6 / 0 / 0 | 174 / 35 |
+| Test | 33 | 0.549 → 0.561 | 19 / 8 / 6 | 361 / 95 |
+
+Assigned IoUs include zeros from the existing one-to-one matcher. One
+additional development annotation crossed the 0.50 threshold; no previously
+matched reference was lost. Test matches and complete touching pairs stayed
+at 361 and 40. The improvement in mean contour overlap does not resolve the
+ten unmatched additions on the test replay.
