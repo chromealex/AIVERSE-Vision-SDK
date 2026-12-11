@@ -86,3 +86,14 @@ Run `python3 tests/belts/fit_dense_head.py package-seg.zip candidate.js` in the 
 | Empty controls | 0 / 0 | 0 / 0 |
 
 Fitting only the last layer with the original objective reduced both false positives and recall. The candidate is excluded from distribution.
+
+### Separation of touching parcels
+
+Pass `--pairs` after the replay JSONL in score_parcels.cjs. A reference pair counts once per frame if its raster masks overlap or have horizontally, vertically or diagonally adjacent pixels at 304 × 304. Larger groups contribute one entry per contacting pair. Both parcels must match separate predictions at mask IoU ≥ 0.50 under the standard full-frame assignment.
+
+| Both members matched | Shipped weights | Head only | Final spatial convolution and head |
+| --- | ---: | ---: | ---: |
+| Package-Seg development, 396 touching pairs | 6 | 4 | 5 |
+| Package-Seg test, 1,039 touching pairs | 27 | 15 | 15 |
+
+The last candidate uses the same training command with `--adapt-features`. Its native replay produced 271 matched / 48 unmatched predictions on Package-Seg test, 137 / 19 on development, 20 / 12 on Parcel2D, 1 / 0 on the sorting sample and 0 / 0 on empty controls. With the shipped weights, 130 test pairs had one member detected and 882 had neither detected. A count of missed pairs alone does not distinguish merging from missing detections. Neither refit was adopted.

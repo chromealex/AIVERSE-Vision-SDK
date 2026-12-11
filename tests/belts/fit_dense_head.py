@@ -1,4 +1,4 @@
-"""Refit the five-output parcel head while keeping the shipped feature extractor frozen."""
+"""Refit the shipped parcel head, optionally adapting its last spatial convolution."""
 import argparse
 import base64
 import io
@@ -15,11 +15,12 @@ from train_carton_patch import detector
 from train_dense_parcels import SIDE, target, training_names
 
 
-def fit(archive, output):
+def fit(archive, output, adapt_features=False):
     torch.manual_seed(715)
     torch.set_num_threads(4)
     model = detector()
-    backbone, head = model[:-1], model[-1]
+    split = -3 if adapt_features else -1
+    backbone, head = model[:split], model[split:]
     features, targets = [], []
     with zipfile.ZipFile(archive) as source, torch.no_grad():
         train, dense = training_names(source.namelist())
@@ -52,11 +53,13 @@ def fit(archive, output):
     source = (Path(__file__).resolve().parents[2] / 'warehouse/dense-parcel-weights.js').read_text()
     prefix, data = source.split('const denseParcelLayers=', 1)
     layers, end = json.JSONDecoder().raw_decode(data)
-    weights = head.weight.detach().flatten(1)
-    scales = weights.abs().amax(1).clamp(min=1e-8) / 127
-    quantized = (weights / scales[:, None]).round().to(torch.int8)
-    packed = torch.stack((scales, head.bias.detach())).numpy().astype('<f4').tobytes() + quantized.numpy().tobytes()
-    layers[-1][-1] = base64.b64encode(packed).decode()
+    tuned_convs = [layer for layer in head if isinstance(layer, torch.nn.Conv2d)]
+    for conv, entry in zip(tuned_convs, layers[-len(tuned_convs):]):
+        weights = conv.weight.detach().flatten(1)
+        scales = weights.abs().amax(1).clamp(min=1e-8) / 127
+        quantized = (weights / scales[:, None]).round().to(torch.int8)
+        packed = torch.stack((scales, conv.bias.detach())).numpy().astype('<f4').tobytes() + quantized.numpy().tobytes()
+        entry[-1] = base64.b64encode(packed).decode()
     output.write_text(prefix + 'const denseParcelLayers=' + json.dumps(layers) + data[end:])
 
 
@@ -64,5 +67,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('archive', type=Path)
     parser.add_argument('output', type=Path)
+    parser.add_argument('--adapt-features', action='store_true')
     args = parser.parse_args()
-    fit(args.archive, args.output)
+    fit(args.archive, args.output, args.adapt_features)
