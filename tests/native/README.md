@@ -2662,3 +2662,21 @@ The only half-scale match was on the earlier four-frame wrist sample.
 Both models still missed all seven appearances on the three additional
 frames. The baggage result covers one recording. These measurements do
 not establish recall on a new camera or support a runtime scale change.
+
+For a returned-box diagnostic, use the unpadded RGB frames with
+`python tests/belts/parcel_proposal_coverage.py WEIGHTS DATASET --confidence .01`.
+For each reference polygon this reports the maximum box IoU across model
+outputs after NMS and the backend detection cap, before mask encoding.
+A returned box may contribute to several reference comparisons. Score
+actual one-to-one masks separately using parcel_instance_masks.py at
+size 640 and confidence .01 and full-frame-mask-score.cjs.
+
+At this threshold the 96-source model had no returned box with IoU ≥ 0.50
+on any of the twelve wrist labels. The 678-source model reached that box
+threshold on one label in frame 800 (box IoU 0.899, matched mask IoU 0.869).
+The one-to-one SDK mask scorer counted zero and one wrist matches,
+respectively, with 2,098 and 80 unmatched predictions. The scorer includes
+predictions with zero remaining owned pixels. Across the 22 baggage frames
+the two models returned 1,793 and 1,231 false predictions. Thus threshold
+reduction alone did not recover most wrist labels. This check does not
+evaluate proposals suppressed by NMS.
