@@ -14,7 +14,7 @@ from parcel_shape_verifier import classifier, features, spatial_features, scorer
 from slam_localization import iou
 
 
-def collect(sam, image, labels, vectors, targets, describe):
+def collect(sam, image, labels, vectors, targets, describe, reference_masks=None):
     result, = sam.predict(image, imgsz=640, conf=.4, iou=.9, retina_masks=True, device='cpu', verbose=False)
     if result.masks is None:
         return
@@ -22,23 +22,36 @@ def collect(sam, image, labels, vectors, targets, describe):
         mask = np.uint8(field > .5)
         if mask.sum() < 40:
             continue
-        box = cv2.boundingRect(mask)
-        best = max((iou(box, other) for other in labels), default=0)
+        if reference_masks is None:
+            box = cv2.boundingRect(mask)
+            best = max((iou(box, other) for other in labels), default=0)
+        else:
+            area = cv2.countNonZero(mask)
+            best = 0.
+            for reference, ref_area in reference_masks:
+                intersection = cv2.countNonZero(cv2.bitwise_and(mask, reference))
+                best = max(best, intersection / (area + ref_area - intersection))
         if .25 < best < .5:
             continue
         vectors.append(describe(image[..., ::-1], mask))
         targets.append(float(best >= .5))
 
 
-def collect_photo(sam, photo, annotation, vectors, targets, describe):
+def collect_photo(sam, photo, annotation, vectors, targets, describe, mask_labels=False):
     image = cv2.resize(photo, (360,202), interpolation=cv2.INTER_AREA)
     labels = []
+    reference_masks = [] if mask_labels else None
     for line in annotation.splitlines():
         xy = np.array(line.split()[1:], dtype=float).reshape(-1,2) * [360,202]
+        if mask_labels:
+            reference = np.zeros(image.shape[:2], dtype=np.uint8)
+            cv2.fillPoly(reference, [np.rint(xy * 256).astype(np.int32)], 1, shift=8)
+            reference_masks.append((reference, cv2.countNonZero(reference)))
+            continue
         left, top = xy.min(0)
         w, h = xy.max(0) - xy.min(0)
         labels.append((left,top,w,h))
-    collect(sam, image, labels, vectors, targets, describe)
+    collect(sam, image, labels, vectors, targets, describe, reference_masks)
 
 
 def hard_negatives(sam, directory, checkpoint, describe):
@@ -69,7 +82,7 @@ def hard_negatives(sam, directory, checkpoint, describe):
     return kept
 
 
-def train(weights, archive, equipment, output, stacked=None, spatial=False, mine=None, prototype=False):
+def train(weights, archive, equipment, output, stacked=None, spatial=False, mine=None, prototype=False, mask_labels=False):
     describe = spatial_features if spatial else features
     sam = FastSAM(str(weights))
     if prototype:
@@ -82,7 +95,7 @@ def train(weights, archive, equipment, output, stacked=None, spatial=False, mine
         for name in random.Random(2612).sample(photos, 96):
             photo = cv2.imdecode(np.frombuffer(source.read(name), np.uint8), cv2.IMREAD_COLOR)
             annotation = source.read(name.replace('images/', 'labels/')[:-4]+'.txt').decode()
-            collect_photo(sam, photo, annotation, vectors, targets, describe)
+            collect_photo(sam, photo, annotation, vectors, targets, describe, mask_labels)
     if stacked:
         # Use the training-only LSCD subset produced by stacked-carton-train.py.
         photos = sorted((stacked/'images').glob('lscd-*.jpg'))
@@ -90,7 +103,7 @@ def train(weights, archive, equipment, output, stacked=None, spatial=False, mine
             raise ValueError('Expected the prepared 128-image LSCD training subset')
         for path in photos:
             annotation = (stacked/'labels'/path.with_suffix('.txt').name).read_text()
-            collect_photo(sam, cv2.imread(str(path)), annotation, vectors, targets, describe)
+            collect_photo(sam, cv2.imread(str(path)), annotation, vectors, targets, describe, mask_labels)
     names = json.loads((equipment/'names.json').read_text())
     refs = json.loads((equipment/'polygons.json').read_text())
     if not names or len(refs) != len(names) or any(refs) or not all(
@@ -116,7 +129,7 @@ def train(weights, archive, equipment, output, stacked=None, spatial=False, mine
         loss.backward()
         optimizer.step()
     with output.open('xb') as f:
-        torch.save(dict(weights=net.state_dict(), mean=mean, scale=scale, spatial=spatial, prototype=prototype), f)
+        torch.save(dict(weights=net.state_dict(), mean=mean, scale=scale, spatial=spatial, prototype=prototype, mask_labels=mask_labels), f)
     print(f'{int(y.sum())} positive and {int((1-y).sum())} negative proposals')
 
 
@@ -127,5 +140,6 @@ if __name__ == '__main__':
     parser.add_argument('--stacked', type=Path, help='Prepared LSCD training subset')
     parser.add_argument('--spatial', action='store_true', help='Include within-mask edge and occupancy grids')
     parser.add_argument('--prototype', action='store_true', help='Pool frozen FastSAM prototype channels')
+    parser.add_argument('--mask-labels', action='store_true', help='Assign training labels by instance mask IoU')
     parser.add_argument('--mine', nargs=2, type=Path, metavar=('CONTROLS', 'CHECKPOINT'))
     train(**vars(parser.parse_args()))

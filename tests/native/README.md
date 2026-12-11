@@ -1429,3 +1429,24 @@ are excluded from fitting. The empty-conveyor regression precludes promotion.
 | 147 validation | Prototypes | 365 / 1538 | 433 | 31 / 396 |
 | 292 test | Baseline | 743 / 2389 | 560 | 85 / 1039 |
 | 292 test | Prototypes | 774 / 2389 | 1029 | 124 / 1039 |
+
+### Supervising proposals with instance contours
+
+Add `--mask-labels` to the same prototype training command to assign positive
+and negative proposals using their best IoU with a rasterized training
+polygon. Keep the 0.5 positive and 0.25 negative cutoffs. The same images
+now give 1,602 positives and 6,236 negatives. All inference settings remain
+identical for this comparison.
+
+| Split | Box supervision: matches / extras / complete touching pairs | Contour supervision: same metrics |
+| --- | ---: | ---: |
+| Package-Seg validation | 365 / 433 / 31 | 369 / 438 / 34 |
+| Package-Seg test | 774 / 1029 / 124 | 785 / 1087 / 116 |
+| First LSCD sample | 363 / 142 / 392 | 367 / 146 / 395 |
+| Second LSCD sample | 309 / 167 / 320 | 310 / 163 / 321 |
+
+Per-reference comparison on Package-Seg test found 743 retained matches,
+42 newly recovered and 31 formerly matched parcels missed. Validation had
+356 retained, 13 recovered and nine lost. On moving cartons both classifiers
+matched 10 of 14 appearances, while extras rose from 11 to 13. On the empty
+conveyor, extras fell from 38 to 36. These regressions rule out promotion.
