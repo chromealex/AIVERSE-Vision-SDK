@@ -9,6 +9,8 @@ def mirror_agreement(pose, opposite):
     """Compare corresponding anatomical joints after reflecting the other view."""
     ys = [y for _, y in pose.values()]
     tolerance = 0.08 * (max(ys) - min(ys))
+    if tolerance <= 0:
+        return False
     matches = set()
     for joint, point in pose.items():
         partner = joint + (1 if joint % 2 else -1)

@@ -13,7 +13,7 @@ from overlay import render
 from studio_review import package_review
 
 
-def process(source, runtime, output):
+def process(source, runtime, output, *, mirror_agreement=False):
     if not output.name.endswith('.pose.json'):
         raise ValueError('Choose an output filename ending in .pose.json')
     source = source.resolve(strict=True)
@@ -38,7 +38,8 @@ def process(source, runtime, output):
                 while data := reader.stdout.read(size):
                     if len(data) != size or len(rows) >= 10000:
                         raise ValueError('Incomplete frame or Studio frame limit exceeded')
-                    _, joints = infer(Image.frombytes('RGB', (width, height), data))
+                    frame = Image.frombytes('RGB', (width, height), data)
+                    joints = infer(frame, compare_agreement=mirror_agreement)[-1]
                     canvas = Image.new('RGB', (width, height), '#172235')
                     count = render(canvas, joints, steady=True, layout=[])
                     rows.append(dict(key=video.stem, i=len(rows), after=count))
@@ -60,5 +61,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     for argument in ('source', 'runtime', 'output'):
         parser.add_argument(argument, type=Path)
+    parser.add_argument('--mirror-agreement', action='store_true',
+                        help='Include experimental poses supported by corresponding mirrored joints')
     args = parser.parse_args()
-    print(process(args.source, args.runtime, args.output), 'frames')
+    print(process(args.source, args.runtime, args.output, mirror_agreement=args.mirror_agreement), 'frames')
