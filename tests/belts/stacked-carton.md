@@ -183,3 +183,23 @@ Use the exported sidecar for sorting-3s.mp4 and run `node tests/belts/sorting-de
 For a native comparison, build parcel_rasters from the same checkout and export the same video with tests/native/export_parcel_video.py. Pass the learned sidecar first and the native sidecar second to sorting-demo-score.cjs. It validates both mask timelines and requires identical presentation timestamps. It reports reference appearances found by both or either detector, and scores the learned masks that also match one native mask at IoU ≥ 0.50 without reference labels.
 
 On the three marked frames the native segmenter returned eight correct masks and zero unmatched predictions with the verified printed-carton pass enabled. At confidence 0.25, the dense checkpoint found all eight of these and three additional correct masks among its 29 predictions. Requiring agreement retained eight correct masks, removed 18 unmatched predictions and lost three correct ones. The native default produced the same agreement counts. On frame 45 neither mode recovered all four parcels. The either-detector count uses annotations for diagnosis and cannot serve as a runtime selection rule.
+
+### Supplementing native masks with verified dense predictions
+
+Run the C++ detector with the printed-carton pass enabled. Generate separate candidate masks using the dense continuation at 480 square and confidence 0.55. A candidate is eligible only if it has no pixel in common with any native mask. Evaluate the existing printed crop verifier and the stable crop verifier separately, using the full frame without reference locations.
+
+```sh
+parcel_rasters --printed-cartons < DATASET/test.rgb > native.jsonl
+node tests/native/confirmed_frame_masks.cjs native.jsonl candidates.jsonl DATASET --printed > combined.jsonl
+node tests/belts/full-frame-mask-score.cjs DATASET combined.jsonl result.json --pairs
+```
+
+| Sample | Labels | Native matched / false | With printed verification | With stable verification |
+| --- | ---: | ---: | ---: | ---: |
+| Sorting demo, three reviewed frames | 12 | 8 / 0 | 10 / 0 | 8 / 1 |
+| Six sorting frames | 22 | 6 / 0 | 7 / 1 | 6 / 1 |
+| Package-Seg | 2389 | 338 / 85 | 338 / 85 | 385 / 91 |
+| Parcel2D Real | 408 | 21 / 17 | 21 / 17 | 39 / 17 |
+| Four negative clips | 0 | 0 / 0 | 0 / 0 | 0 / 2 |
+
+For the demo use identical presentation timestamps, source hash and 304-square RGB frames for both exports. Printed verification produced the exact count on two of three reviewed frames and zero false detections on the separate negative controls. Overall recall on Package-Seg and Parcel2D Real remains below the release requirement.
