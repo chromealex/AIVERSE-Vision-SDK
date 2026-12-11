@@ -1,0 +1,232 @@
+[
+  {
+    "image": "images/test/1172_zl20230718_001_png_jpg.rf.2e3137cc526865491869a21d3f08ab79.jpg",
+    "box": [
+      41,
+      125,
+      18,
+      45
+    ],
+    "maskIoU": 0.568
+  },
+  {
+    "image": "images/test/1328_zl20230718_001_png_jpg.rf.d2bf0942e76212012590e2e9166e9548.jpg",
+    "box": [
+      74,
+      193,
+      41,
+      83
+    ],
+    "maskIoU": 0.5762
+  },
+  {
+    "image": "images/test/404_zl20230718_001_png_jpg.rf.1606f348801f729a3d1f25973b0074b3.jpg",
+    "box": [
+      94,
+      157,
+      37,
+      80
+    ],
+    "maskIoU": 0.8729
+  },
+  {
+    "image": "images/test/442_zl20230718_001_png_jpg.rf.3c619a71baad2fafe7f44cd24ab136c3.jpg",
+    "box": [
+      76,
+      125,
+      24,
+      51
+    ],
+    "maskIoU": 0.8719
+  },
+  {
+    "image": "images/test/4581_zl20230718_001_png_jpg.rf.5dd77a05a696e860f4a08e02d8f36dc1.jpg",
+    "box": [
+      84,
+      215,
+      37,
+      77
+    ],
+    "maskIoU": 0.5686
+  },
+  {
+    "image": "images/test/4709_zl20230718_001_png_jpg.rf.f0d902140919b6334cf74eee476ce29a.jpg",
+    "box": [
+      9,
+      43,
+      36,
+      91
+    ],
+    "maskIoU": 0.9255
+  },
+  {
+    "image": "images/test/4924_zl20230718_001_png_jpg.rf.106a552ad290755ab940701c48135c6a.jpg",
+    "box": [
+      82,
+      105,
+      22,
+      63
+    ],
+    "maskIoU": 0.5963
+  },
+  {
+    "image": "images/test/496_zl20230718_001_png_jpg.rf.904fab04a632baccb956b82d18be4b84.jpg",
+    "box": [
+      0,
+      57,
+      24,
+      68
+    ],
+    "maskIoU": 0.8166
+  },
+  {
+    "image": "images/test/5090_zl20230718_003_png_jpg.rf.158c052fdddcb7720541e8c5d8950599.jpg",
+    "box": [
+      132,
+      228,
+      26,
+      66
+    ],
+    "maskIoU": 0.9013
+  },
+  {
+    "image": "images/test/5099_zl20230718_003_png_jpg.rf.ef6358d00b3a6a931ef954b6e8ef1566.jpg",
+    "box": [
+      134,
+      187,
+      23,
+      64
+    ],
+    "maskIoU": 0.8904
+  },
+  {
+    "image": "images/test/5124_zl20230718_001_png_jpg.rf.dee7c7a1034519e9cfbd5d3d8ebdee03.jpg",
+    "box": [
+      68,
+      159,
+      52,
+      129
+    ],
+    "maskIoU": 0.843
+  },
+  {
+    "image": "images/test/5151_zl20230718_001_png_jpg.rf.242d2fa705cf7696c096a6a2db8a2c60.jpg",
+    "box": [
+      91,
+      177,
+      31,
+      71
+    ],
+    "maskIoU": 0.9026
+  },
+  {
+    "image": "images/test/5151_zl20230718_001_png_jpg.rf.2dd1ea29887e22fe8421bc52d86f9a15.jpg",
+    "box": [
+      87,
+      126,
+      29,
+      61
+    ],
+    "maskIoU": 0.6669
+  },
+  {
+    "image": "images/test/5151_zl20230718_001_png_jpg.rf.2dd1ea29887e22fe8421bc52d86f9a15.jpg",
+    "box": [
+      108,
+      156,
+      32,
+      67
+    ],
+    "maskIoU": 0.5709
+  },
+  {
+    "image": "images/test/5220_zl20230718_001_png_jpg.rf.9fec2153b43656b06019daa9e96e77d3.jpg",
+    "box": [
+      100,
+      191,
+      29,
+      113
+    ],
+    "maskIoU": 0.8827
+  },
+  {
+    "image": "images/test/526_zl20230718_001_png_jpg.rf.4f0eeaa78024951956a8bd873c77ef2f.jpg",
+    "box": [
+      7,
+      72,
+      16,
+      45
+    ],
+    "maskIoU": 0.8151
+  },
+  {
+    "image": "images/test/5282_zl20230718_001_png_jpg.rf.6670483cb454b9c50ca4937f3e03548c.jpg",
+    "box": [
+      44,
+      130,
+      26,
+      59
+    ],
+    "maskIoU": 0.6392
+  },
+  {
+    "image": "images/test/5433_zl20230718_001_png_jpg.rf.99c17457cee0144b69807482e812a635.jpg",
+    "box": [
+      9,
+      84,
+      20,
+      58
+    ],
+    "maskIoU": 0.6537
+  },
+  {
+    "image": "images/test/6862_zl20230718_001_png_jpg.rf.54c9242be11327bdb2cd685a98463d58.jpg",
+    "box": [
+      29,
+      78,
+      22,
+      54
+    ],
+    "maskIoU": 0.8302
+  },
+  {
+    "image": "images/test/6938_zl20230718_001_png_jpg.rf.9ec0ed9bce60479591d85e26a9009ace.jpg",
+    "box": [
+      102,
+      218,
+      28,
+      73
+    ],
+    "maskIoU": 0.8493
+  },
+  {
+    "image": "images/test/744_zl20230718_001_png_jpg.rf.e14b06cf0c4bdff8ba279a1de2ed1399.jpg",
+    "box": [
+      28,
+      84,
+      18,
+      39
+    ],
+    "maskIoU": 0.8598
+  },
+  {
+    "image": "images/test/7870_zl20230718_001_png_jpg.rf.9b1d3c8e99bc11ed9611abb21cd65b54.jpg",
+    "box": [
+      89,
+      74,
+      28,
+      57
+    ],
+    "maskIoU": 0.8312
+  },
+  {
+    "image": "images/test/8997_zl20230718_002_png_jpg.rf.44fb77435a671565cf1dbe48425d0bf4.jpg",
+    "box": [
+      61,
+      97,
+      23,
+      50
+    ],
+    "maskIoU": 0.9083
+  }
+]
