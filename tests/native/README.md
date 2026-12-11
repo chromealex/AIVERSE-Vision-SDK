@@ -2521,3 +2521,18 @@ agreement reduced false positives but cost 45 development matches versus the
 96-source baseline, required two model evaluations and still produced false
 alarms on 76 empty frames. The paired mode was not promoted. Direct model
 calls at confidence 0.45 can differ slightly from filtering a 0.25 replay.
+
+#### Color check before printed-carton mask inference
+
+The native printed-carton pass checks the existing color criterion before
+running the mask network on a proposed box. The earlier order evaluated
+the network even for regions that the color check would discard. Ordered
+boxes and pixel ownership were byte-identical across the eight 941-frame
+replays listed above. The four early sorting frames also gave identical
+outputs for RGB and RGBA with variable alpha.
+
+On the 90-frame sorting-3s clip decoded to 304-square RGB, three sequential
+single-worker runs per version of parcel_rasters --printed-cartons --timing
+gave median processing rates of 25.66 FPS before and 25.91 FPS after
+(macOS arm64, Clang -O3). This times segmentation only. The optimization
+does not change detection thresholds or mask quality.

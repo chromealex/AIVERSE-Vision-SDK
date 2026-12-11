@@ -360,9 +360,10 @@ ParcelFrame segmentPass(const uint8_t* pixels, int channels, bool printed,
     if (!prepared) local = suppressOverlaps(denseCandidates(pixels,channels,printed ? sortingModel() : denseModel()), .4);
     for (const auto& b : prepared ? *prepared : local) {
         if (b.score < -.25) break;
+        if (printed && !printedColors(pixels, channels, b)) continue;
         const auto crop = maskCrop(pixels,channels,b);
         const auto core = std::count_if(crop.logits.begin(),crop.logits.end(),[](float v){return v>2;});
-        if (printed ? (core < 90 || !printedColors(pixels,channels,b)) : core + 45*b.score < 140) continue;
+        if (printed ? core < 90 : core + 45*b.score < 140) continue;
         result.boxes.push_back(b);
         const auto id = static_cast<uint16_t>(result.boxes.size());
         visitMask(crop, [&](int pos, float score) {
