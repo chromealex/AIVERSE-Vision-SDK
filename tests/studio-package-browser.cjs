@@ -37,8 +37,33 @@ const html=execFileSync('python3',['-c',[
   await page.setContent('<iframe style="width:940px;height:570px" sandbox="allow-scripts allow-downloads"></iframe>');
   await page.evaluate(html=>{document.querySelector('iframe').srcdoc=html},html);
   const frame=page.frameLocator('iframe'),cam=frame.frameLocator('[title=cameras]'),wh=frame.frameLocator('[title=warehouse]');
+  const overview=frame.locator('#overview');
+  await overview.waitFor();
+  assert.equal(await frame.locator('nav #home').getAttribute('aria-pressed'),'true');
+  assert.equal(await frame.locator('main iframe').count(),0);
+  const pictures=overview.locator('figure img');
+  assert.equal(await pictures.count(),2);
+  assert.ok(await pictures.evaluateAll(async images=>{
+    await Promise.all(images.map(image=>image.decode()));
+    return images.every(image=>image.naturalWidth>0 && image.naturalHeight>0 && image.alt.trim());
+  }));
+  const sections=['Модели','Видео и метрики','Сведение камер','Датасеты','Посылки',
+    'Позы людей','Загрузка проходов','План склада','Склад в 3D'];
+  const links=overview.locator('.links button');
+  assert.deepEqual(await links.evaluateAll(buttons=>buttons.map(b=>b.firstChild.textContent)),sections);
+  if(process.env.OVERVIEW_PREVIEW){
+    const plugin=page.locator('body > iframe');
+    await plugin.evaluate(el=>{el.style.width='1200px';el.style.height='790px'});
+    await plugin.screenshot({path:process.env.OVERVIEW_PREVIEW});
+  }
+  await links.filter({hasText:'Сведение камер'}).click();
+  assert.equal(await overview.isVisible(),false);
   await require('./multi-camera-browser.cjs').exerciseCameras(cam, process.argv.slice(3));
   if(await cam.locator('#play').textContent()==='Пауза')await cam.locator('#play').click();
+  await frame.locator('nav #home').click();
+  await overview.waitFor();
+  assert.equal(await frame.locator('[title=cameras]').isVisible(),false);
+  console.log('Overview verified: two images, nine sections, navigation to cameras and back');
   if(process.env.CAMERA_ONLY){assert.deepEqual(errors,[]);return}
   assert.equal(await frame.locator('nav details').evaluate(el=>el.open),false);
   await frame.locator('nav #models').click();
