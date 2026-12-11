@@ -56,9 +56,10 @@ def evaluate(source, weights, confidence):
                                     for s,n in zip(instance[::2],instance[1::2]))
                     # The mask scorer uses only the length of the instance list.
                     print(json.dumps(dict(objects=[None]*len(runs),maskRuns=native)),file=stream)
-            report = json.loads(subprocess.check_output(['node',HERE/'score_parcels.cjs',folder,folder/'replay']))
+            report = json.loads(subprocess.check_output(['node',HERE/'score_parcels.cjs',folder,folder/'replay','--coverage']))
             print(json.dumps(dict(source=[width,height],network=size,confidence=confidence,frames=report['frames'],
-                                  labelled=report['expected'],matched=report['matched'],predictions=report['predicted'])),
+                                  labelled=report['expected'],matched=report['matched'],predictions=report['predicted'],
+                                  coverage=report['coverage'])),
                   flush=True)
 
 

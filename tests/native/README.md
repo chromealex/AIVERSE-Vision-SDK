@@ -2028,3 +2028,14 @@ both parcels in 97 of 1,039 touching pairs. Counts agreed on 30 of 292
 photos, each with a missed parcel offset by a false detection. On Heathrow
 it produced 167 detections over all 57 empty frames. It matched zero of the
 six partial SLAM-2 labels. Keep this threshold experimental.
+
+The SLAM-2 replay also reports whether any predicted mask touches each
+label, how many labels have a candidate at IoU >= 0.5 and how many could
+match distinct predictions. With square 304 input at cutoff 0.35, five of
+six labels had zero overlap with any prediction. One had overlap below
+0.5 IoU. With native 1920x1080 input none had overlap at either network
+size. For a diagnostic replay only, lowering the square-input cutoff to
+0.05 recovered four distinct matches and overlapped both remaining labels.
+This produced 160 predictions across four partially annotated frames.
+These results point to low scores on visible parcels in this recording;
+the partial reference does not measure precision across the whole frame.
