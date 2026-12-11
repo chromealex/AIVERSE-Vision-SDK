@@ -39,6 +39,18 @@ const html=execFileSync('python3',['-c',[
   const frame=page.frameLocator('iframe'),cam=frame.frameLocator('[title=cameras]'),wh=frame.frameLocator('[title=warehouse]');
   const overview=frame.locator('#overview');
   await overview.waitFor();
+  // Studio has not sent a locale yet: English is the default everywhere.
+  const cyrillic=/[А-Яа-яЁё]/;
+  const english=async(name,body)=>{
+   const text=await body.innerText();
+   assert.ok(!cyrillic.test(text),name+' shows Russian: '+(text.match(/[^\n]*[А-Яа-яЁё][^\n]*/g)||[]).join(' / '));
+  };
+  await frame.locator('nav #cameras',{hasText:'Camera matching'}).waitFor();
+  await english('overview',frame.locator('body'));
+  // Studio pushes its language; the shell forwards it to every page. The checks below read the Russian labels.
+  const studioLocale=locale=>page.evaluate(locale=>document.querySelector('iframe').contentWindow.postMessage({type:'aiverse:locale',locale},'*'),locale);
+  await studioLocale('ru');
+  await frame.locator('nav #cameras',{hasText:'Сведение камер'}).waitFor();
   assert.equal(await frame.locator('nav #home').getAttribute('aria-pressed'),'true');
   assert.equal(await frame.locator('main iframe').count(),0);
   const pictures=overview.locator('figure img');
@@ -58,6 +70,13 @@ const html=execFileSync('python3',['-c',[
   }
   await links.filter({hasText:'Сведение камер'}).click();
   assert.equal(await overview.isVisible(),false);
+  await cam.locator('#play').waitFor();
+  await studioLocale('en');
+  await cam.locator('#play',{hasText:/^(Play|Pause)$/}).waitFor();
+  await english('cameras',cam.locator('body'));
+  await studioLocale('ru');
+  await cam.locator('#play',{hasText:/^(Пуск|Пауза)$/}).waitFor();
+  console.log('locale follows Studio: en by default, ru, en and back');
   await require('./multi-camera-browser.cjs').exerciseCameras(cam, process.argv.slice(3));
   if(await cam.locator('#play').textContent()==='Пауза')await cam.locator('#play').click();
   await frame.locator('nav #home').click();

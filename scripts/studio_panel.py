@@ -42,7 +42,7 @@ CAMERAS = """
 <script>
 addEventListener('message',e=>{
  const button=document.getElementById('play');
- if(e.source===parent&&e.data==='pause'&&button.textContent==='Пауза')button.click();
+ if(e.source===parent&&e.data==='pause'&&['Пауза','Pause'].includes(button.textContent))button.click();
 });
 </script>
 """
@@ -67,6 +67,7 @@ figcaption{font-size:13px;margin:6px 0;color:#d4dfeb}
 .links small{display:block;font-weight:400;color:#aec2d6;margin-top:3px}
 #overview code{color:#d2e8ff;overflow-wrap:anywhere}
 </style>
+<script id="i18n">__I18N__</script>
 <nav aria-label="Инструменты"><header>__LOGO__Vision SDK</header></nav>
 <main><section aria-live="polite"><strong></strong><p></p></section><article id="overview" hidden>
 <div class="samples">
@@ -171,9 +172,14 @@ function show(){
  const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
  new Response(stream).text().then(html=>{
   frame.onload=()=>{document.getElementById('status').hidden=true;show()};
-  frame.srcdoc=html;
+  frame.srcdoc=html.replace(/^(\\s*<!doctype[^>]*>)?/i,m=>m+'<script>'+document.getElementById('i18n').textContent+'<\\/script>');
  }).catch(()=>{document.getElementById('status').textContent='Vision SDK could not unpack the workspace.'});
 }
+addEventListener('aiverse:locale',e=>{for(const frame of views.values())frame.contentWindow?.postMessage({type:'aiverse:locale',locale:e.detail},'*')});
+addEventListener('message',e=>{
+ if(e.data?.type!=='aiverse:get-locale')return;
+ for(const frame of views.values())if(e.source===frame.contentWindow)e.source.postMessage({type:'aiverse:locale',locale:visionLocale.get()},'*');
+});
 if(typeof DecompressionStream==='function')select(current);
 else document.getElementById('status').textContent='Vision SDK requires a WebView with gzip support.';
 </script>"""
@@ -209,7 +215,8 @@ addEventListener('message',e=>{if(e.source===parent&&e.data==='pause')pauseBoth(
     for marker, name in [('__PARCEL__', 'parcel-preview.jpg'), ('__VEHICLE__', 'vehicle-preview.jpg')]:
         preview = base64.b64encode((root / 'studio' / name).read_bytes()).decode()
         shell = shell.replace(marker, 'data:image/jpeg;base64,' + preview)
-    data = shell.replace('__LOGO__', logo).replace('__ASSETS__', json.dumps(pages, separators=(',', ':'))).encode()
+    i18n = (root / 'studio' / 'i18n.js').read_text(encoding='utf-8').replace('</script', '<\\/script')
+    data = shell.replace('__I18N__', i18n).replace('__LOGO__', logo).replace('__ASSETS__', json.dumps(pages, separators=(',', ':'))).encode()
     if len(data) > 1024**2:
         raise ValueError('Studio bundle exceeds 1 MiB')
     return data
