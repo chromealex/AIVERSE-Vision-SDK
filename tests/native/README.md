@@ -1126,3 +1126,32 @@ with zero unmatched masks and 2 and 10 complete pairs. All native matches
 were retained in the Studio results. Repeated-print group verification
 accounts for 12 of the 26 Studio-only matches on these two recordings.
 These figures apply to the observed printed cartons.
+
+### Native repeated-print groups
+
+The opt-in `printedCartons` path also verifies repeated print on two or more
+candidate cartons. It shares the 224-pixel direct sorting pass with existing
+printed inference, confirms members with reflected and 256-pixel views,
+checks patch orientation, and compares visible mask pixels under two rounded
+crop sizes. New masks must be disjoint from all existing native owners.
+The detector uses the existing checkpoint and the same criteria on every frame.
+
+Compare `parcel_rasters --printed-cartons` before and after the change,
+using the named mask replay and parcel_pair_coverage.cjs on the same RGB files.
+
+| Set | Frames | Matched before → after | Unmatched before → after | Complete touching pairs before → after |
+| --- | ---: | ---: | ---: | ---: |
+| Sorting groups | 6 | 6 → 14 | 0 → 0 | 0 → 4 of 5 |
+| Sorting outlines | 16 | 15 → 34 | 0 → 0 | 0 → 6 of 43 |
+| Package-Seg development | 147 | 168 → 168 | 35 → 35 | 6 → 6 of 396 |
+| Package-Seg test | 292 | 338 → 338 | 85 → 85 | 27 → 27 of 1039 |
+| Parcel2D | 294 | 21 → 21 | 17 → 17 | 0 → 0 of 19 |
+| Parcel-free controls | 174 | 0 → 0 | 0 → 0 | — |
+| Baggage equipment | 22 | 0 → 0 | 22 → 22 | — |
+| Wrist camera | 4 | 0 → 0 | 0 → 0 | 0 → 0 of 2 |
+
+Every previous mask remained a pixel-identical prefix in all eight replays.
+With printed inference disabled, full native raster output was byte-identical
+to the previous build. On the sixteen outline frames, single-worker printed
+throughput fell from 69.3 to 27.6 frames/s (median of five local process runs
+with RGB input and JSONL output, excluding video decode and Studio rendering).

@@ -211,8 +211,9 @@ double overlap(const ParcelBox& a, const ParcelBox& b) {
     return double(intersection)/(a.w*a.h + b.w*b.h - intersection);
 }
 
-std::vector<ParcelBox> denseCandidates(const uint8_t* data, int channels, const std::vector<Layer>& model = denseModel()) {
-    constexpr int size = 224, grid = size/8, plane = grid*grid;
+std::vector<ParcelBox> denseCandidates(const uint8_t* data, int channels, const std::vector<Layer>& model = denseModel(),
+                                       int size = 224, bool mirror = false, double minimum = -.25) {
+    const int grid = size/8, plane = grid*grid;
     std::vector<float> input(3*size*size);
     for (int y = 0; y < size; ++y) for (int x = 0; x < size; ++x) {
         const double sx = (x+.5)*side/size-.5, sy = (y+.5)*side/size-.5;
@@ -222,19 +223,20 @@ std::vector<ParcelBox> denseCandidates(const uint8_t* data, int channels, const 
             const auto* p = data+pos+z;
             const double upper = (1-tx)*p[0]+tx*p[channels];
             const double lower = (1-tx)*p[side*channels]+tx*p[(side+1)*channels];
-            input[(z*size+y)*size+x] = ((1-ty)*upper + ty*lower - 128)/96;
+            input[(z*size+y)*size+(mirror ? size-1-x : x)] = ((1-ty)*upper + ty*lower - 128)/96;
         }
     }
     const auto logits = convolve(std::move(input), size, model);
     std::vector<ParcelBox> candidates;
-    constexpr double unit = double(side)/grid;
+    const double unit = double(side)/grid;
     for (int i = 0; i < plane; ++i) {
-        if (logits[i] < -.25) continue;
+        if (logits[i] < minimum) continue;
         const double cx = (i%grid+.5+logits[plane+i])*unit, cy = (i/grid+.5+logits[2*plane+i])*unit;
         const double dx = 1.5*unit*std::exp(double(logits[3*plane+i])), dy = 2.5*unit*std::exp(double(logits[4*plane+i]));
         auto edge = [](double n) { return int(std::clamp(std::floor(n+.5),0.,double(side))); };
         ParcelBox b{edge(cx-dx),edge(cy-dy),0,0,logits[i]};
         b.w = edge(cx+dx)-b.x; b.h = edge(cy+dy)-b.y;
+        if (mirror) b.x = side-b.x-b.w;
         if (b.w >= 5 && b.h >= 5) candidates.push_back(b);
     }
     std::stable_sort(candidates.begin(), candidates.end(), [](const auto& a, const auto& b){ return a.score > b.score; });
@@ -299,7 +301,7 @@ bool printedColors(const uint8_t* pixels, int channels, const ParcelBox& box) {
     return blue > .1*box.w*box.h && white > .4*box.w*box.h;
 }
 
-bool printedPatchAgrees(const uint8_t* pixels, int channels, const ParcelBox& b) {
+bool printedPatchAgrees(const uint8_t* pixels, int channels, const ParcelBox& b, double minimum = 3, double minimumSum = 20) {
     constexpr int size = 32, plane = size*size;
     double sum = 0;
     for (int flip = 0; flip < 4; ++flip) {
@@ -316,42 +318,49 @@ bool printedPatchAgrees(const uint8_t* pixels, int channels, const ParcelBox& b)
         double total = 0;
         for (float v : scores) total += v;
         const double mean = total/scores.size();
-        if (mean < 3) return false;
+        if (mean < minimum) return false;
         sum += mean;
     }
-    return sum >= 20;
+    return sum >= minimumSum;
 }
 
-ParcelFrame segmentPass(const uint8_t* pixels, int channels, bool printed) {
+template<class Emit>
+void visitMask(const MaskCrop& crop, Emit emit) {
+    for (int y = std::max(0,int(std::floor(crop.top))); y < std::min(side,int(std::ceil(crop.top+24*crop.dy))); ++y)
+        for (int x = std::max(0,int(std::floor(crop.left))); x < std::min(side,int(std::ceil(crop.left+24*crop.dx))); ++x) {
+            const double u = (x+.5-crop.left)/crop.dx-.5, v = (y+.5-crop.top)/crop.dy-.5;
+            if (u<0 || v<0 || u>=23 || v>=23) continue;
+            const int i = int(u), j = int(v), base = j*24+i;
+            const double a = u-i, t = v-j;
+            const auto& logits = crop.logits;
+            const float score = (1-t)*((1-a)*logits[base]+a*logits[base+1]) + t*((1-a)*logits[base+24]+a*logits[base+25]);
+            const int pos = y*side+x;
+            if (score > 0) emit(pos, score);
+        }
+}
+
+ParcelFrame segmentPass(const uint8_t* pixels, int channels, bool printed,
+                        const std::vector<ParcelBox>* prepared = nullptr) {
     ParcelFrame result{{},std::vector<uint16_t>(area)};
     if (!printed && !passesTextureGate(pixels,channels)) return result;
     std::vector<float> strength(area);
-    for (const auto& b : suppressOverlaps(denseCandidates(pixels,channels,printed ? sortingModel() : denseModel()), .4)) {
+    std::vector<ParcelBox> local;
+    if (!prepared) local = suppressOverlaps(denseCandidates(pixels,channels,printed ? sortingModel() : denseModel()), .4);
+    for (const auto& b : prepared ? *prepared : local) {
+        if (b.score < -.25) break;
         const auto crop = maskCrop(pixels,channels,b);
         const auto core = std::count_if(crop.logits.begin(),crop.logits.end(),[](float v){return v>2;});
         if (printed ? (core < 90 || !printedColors(pixels,channels,b)) : core + 45*b.score < 140) continue;
         result.boxes.push_back(b);
         const auto id = static_cast<uint16_t>(result.boxes.size());
-        for (int y = std::max(0,int(std::floor(crop.top))); y < std::min(side,int(std::ceil(crop.top+24*crop.dy))); ++y)
-            for (int x = std::max(0,int(std::floor(crop.left))); x < std::min(side,int(std::ceil(crop.left+24*crop.dx))); ++x) {
-                const double u = (x+.5-crop.left)/crop.dx-.5, v = (y+.5-crop.top)/crop.dy-.5;
-                if (u<0 || v<0 || u>=23 || v>=23) continue;
-                const int i = int(u), j = int(v), base = j*24+i;
-                const double a = u-i, t = v-j;
-                const auto& logits = crop.logits;
-                const float score = (1-t)*((1-a)*logits[base]+a*logits[base+1]) + t*((1-a)*logits[base+24]+a*logits[base+25]);
-                const int pos = y*side+x;
-                if (score > strength[pos]) { strength[pos] = score; result.owners[pos] = id; }
-            }
+        visitMask(crop, [&](int pos, float score) {
+            if (score > strength[pos]) { strength[pos] = score; result.owners[pos] = id; }
+        });
     }
     return result;
 }
-void appendPrinted(ParcelFrame& base, const uint8_t* pixels, int channels) {
-    // All candidate boxes are at least 5x5 and must contain >10% blue ink.
-    int ink = 0;
-    for (int p = 0; p < area && ink < 3; ++p) ink += printedInk(pixels+p*channels);
-    if (ink < 3) return;
-    const auto extra = segmentPass(pixels,channels,true);
+void appendPrinted(ParcelFrame& base, const uint8_t* pixels, int channels, const std::vector<ParcelBox>& direct) {
+    const auto extra = segmentPass(pixels,channels,true,&direct);
     if (extra.boxes.empty()) return;
     struct Extent { int left=side, top=side, right=0, bottom=0; bool overlaps=false; };
     std::vector<Extent> extents(extra.boxes.size()+1);
@@ -375,6 +384,65 @@ void appendPrinted(ParcelFrame& base, const uint8_t* pixels, int channels) {
     for (int p = 0; p < area; ++p)
         if (auto id = ids[extra.owners[p]]) base.owners[p] = id;
 }
+
+// Compare repeated printed cartons using two detector sizes and four patch orientations.
+void appendPrintGroups(ParcelFrame& base, const uint8_t* pixels, int channels, const std::vector<ParcelBox>& direct) {
+    std::vector<ParcelBox> group, mirrored, fine;
+    bool mirrorReady = false, fineReady = false;
+    for (const auto& b : direct) {
+        if (std::min(b.w,b.h)<14 || std::max(b.w,b.h)>64 ||
+            std::min({b.x,b.y,side-b.x-b.w,side-b.y-b.h})<3) continue;
+        int blue=0, bright=0, joint=0;
+        for (int y=b.y; y<b.y+b.h; ++y) for (int x=b.x; x<b.x+b.w; ++x) {
+            const auto* p = pixels+(y*side+x)*channels;
+            const bool marked=printedInk(p), light=std::min({p[0],p[1],p[2]})>185;
+            blue+=marked; bright+=light; joint+=marked && light;
+        }
+        const int surface=b.w*b.h;
+        if (blue<.22*surface || bright<.36*surface || joint<.08*surface) continue;
+        if (!mirrorReady) {
+            mirrored=denseCandidates(pixels,channels,sortingModel(),224,true,-1.2);
+            mirrorReady=true;
+        }
+        if (std::none_of(mirrored.begin(),mirrored.end(),[&](const auto& m){return overlap(b,m)>=.55;})) continue;
+        const auto crop=maskCrop(pixels,channels,b);
+        if (std::count_if(crop.logits.begin(),crop.logits.end(),[](float v){return v>2;})>=40) group.push_back(b);
+    }
+    for (const auto& b : group) {
+        if (std::any_of(base.boxes.begin(),base.boxes.end(),[&](const auto& a){return overlap(a,b)>=.25;})) continue;
+        if (std::none_of(group.begin(),group.end(),[&](const auto& a){
+            return overlap(a,b)<.2 && std::min(a.w*a.h,b.w*b.h)>.4*std::max(a.w*a.h,b.w*b.h);
+        }) || !printedPatchAgrees(pixels,channels,b,0,0)) continue;
+        if (!fineReady) {
+            fine=suppressOverlaps(denseCandidates(pixels,channels,sortingModel(),256,false,-1.2),.4);
+            fineReady=true;
+        }
+        std::vector<ParcelBox> nearby;
+        for (const auto& f : fine) if (overlap(b,f)>=.25) nearby.push_back(f);
+        if (std::none_of(nearby.begin(),nearby.end(),[&](const auto& f){return overlap(b,f)>=.6;})) continue;
+        bool ambiguous=false;
+        for (const auto& f : nearby) for (const auto& g : nearby) if (overlap(f,g)<.2) ambiguous=true;
+        if (ambiguous) continue;
+        std::vector<int> mask;
+        visitMask(maskCrop(pixels,channels,b),[&](int pos,float){mask.push_back(pos);});
+        if (mask.empty() || std::any_of(mask.begin(),mask.end(),[&](int p){return base.owners[p]!=0;})) continue;
+        bool stable=true;
+        for (double scale : {.8,1.25}) {
+            ParcelBox scaled=b;
+            scaled.w=std::lround(b.w*scale); scaled.h=std::lround(b.h*scale);
+            scaled.x=std::lround(b.x+(b.w-scaled.w)*.5); scaled.y=std::lround(b.y+(b.h-scaled.h)*.5);
+            int shared=0, total=0;
+            visitMask(maskCrop(pixels,channels,scaled),[&](int pos,float){
+                ++total;
+                shared+=std::binary_search(mask.begin(),mask.end(),pos);
+            });
+            if (shared<.6*(total+mask.size()-shared)) { stable=false; break; }
+        }
+        if (!stable) continue;
+        base.boxes.push_back(b);
+        for (int p : mask) base.owners[p]=static_cast<uint16_t>(base.boxes.size());
+    }
+}
 } // namespace
 
 // Construct caches before the process-owned worker so teardown joins it first.
@@ -393,7 +461,16 @@ ParcelFrame segmentParcels(const uint8_t* pixels, size_t byteCount, int channels
     if (!pixels || (channels != 3 && channels != 4) || byteCount != size_t(channels)*area)
         throw std::invalid_argument("Expected one 304 by 304 interleaved RGB or RGBA raster");
     auto result = segmentPass(pixels,channels,false);
-    if (printedCartons) appendPrinted(result,pixels,channels);
+    if (printedCartons) {
+        // The small-box pass needs three ink pixels; a repeated 14x14 print needs at least 44.
+        int ink = 0;
+        for (int p = 0; p < area && ink < 44; ++p) ink += printedInk(pixels+p*channels);
+        if (ink >= 3) {
+            const auto direct = suppressOverlaps(denseCandidates(pixels,channels,sortingModel(),224,false,-1.2),.4);
+            appendPrinted(result,pixels,channels,direct);
+            if (ink >= 44) appendPrintGroups(result,pixels,channels,direct);
+        }
+    }
     return result;
 }
 }

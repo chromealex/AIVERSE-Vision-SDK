@@ -31,8 +31,8 @@ def build(output, compiler):
                                  'auto result = segmentPass(pixels,channels,true);')
         for size in sizes:
             variant = src/'ParcelSegmentation.cpp'
-            variant.write_text(replace_one(source, 'constexpr int size = 224, grid',
-                                          f'constexpr int size = {size}, grid'))
+            variant.write_text(replace_one(source, 'int size = 224, bool mirror',
+                                          f'int size = {size}, bool mirror'))
             subprocess.run([compiler, '-O3', '-std=c++17', '-pthread', tools/'parcel_rasters.cpp',
                             variant, '-o', output/f'{model}-{size}'], check=True)
 
