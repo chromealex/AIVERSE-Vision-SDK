@@ -2827,3 +2827,16 @@ on the same clip covered 89/89 (p95 8.8 ms), with four on 32/89. Live 2D
 covered 87/89 (two decoder drops, p95 21.3 ms), with four on 24/87.
 Count agreement does not establish mask or instance correctness. These
 short-clip browser timings do not establish native Studio performance.
+
+For the live panel's visible contours, run
+`node tests/belts/sorting-panel-contours.cjs sorting-3s.mp4 panel.zip [single|multi]`.
+The check seeks the reviewed frames, rasterizes each drawn contour back into
+the 304-square reference coordinates, then matches manual polygons at IoU
+0.50. It measures paused frame output; it does not measure video cadence.
+
+On fixed frames 0, 45 and 89 both modes matched 4/4, 2/4 and 4/4 cartons.
+Every displayed contour matched one carton. On diagnostic frames 28 and 52,
+single-pass matched 3/4 and 1/4; multi-scale matched 4/4 and 2/4 with no
+extra contours. Both still missed the lower-left carton on frame 52.
+These two frames were selected for count errors and are not an independent
+quality estimate.

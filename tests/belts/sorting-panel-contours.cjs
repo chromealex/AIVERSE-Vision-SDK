@@ -1,0 +1,78 @@
+// Score the contours actually drawn by the packaged panel on the sorting review.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const {createHash} = require('node:crypto');
+const {chromium} = require('playwright');
+const reference = require('./sorting-demo-reference.json');
+const {openPanel} = require('./parcel-panel-playback.cjs');
+const {raster, evaluate} = require('./mask-metrics.cjs');
+
+async function capture(page, time) {
+  return page.evaluate(async time => {
+    const video = document.querySelector('#beltVideo');
+    await new Promise(resolve => {
+      video.addEventListener('seeked', resolve, {once:true});
+      video.currentTime = time;
+    });
+    const canvas = document.querySelector('#beltScreen');
+    const ctx = canvas.getContext('2d');
+    const paths = [];
+    const fill = ctx.fill;
+    ctx.fill = function(path, rule) {
+      if (rule === 'evenodd') paths.push(path);
+      return fill.apply(this, arguments);
+    };
+    try {
+      document.querySelector('#beltMasks').dispatchEvent(new Event('change'));
+    } finally { ctx.fill = fill; }
+    const ratio = video.videoWidth / video.videoHeight;
+    const width = Math.min(canvas.width, canvas.height * ratio), height = width / ratio;
+    const target = document.createElement('canvas');
+    target.width = target.height = 304;
+    const ink = target.getContext('2d', {willReadFrequently:true});
+    const masks = paths.map(path => {
+      ink.resetTransform();
+      ink.clearRect(0, 0, 304, 304);
+      ink.scale(304 / width, 304 / height);
+      ink.translate(-(canvas.width-width)/2, -(canvas.height-height)/2);
+      ink.fill(path, 'evenodd');
+      const rgba = ink.getImageData(0,0,304,304).data;
+      const pixels = [];
+      for (let i=0; i<rgba.length; i+=4) if (rgba[i+3]>=128) pixels.push(i/4);
+      return pixels;
+    });
+    const label = document.querySelector('#beltCount').textContent;
+    return {masks,label};
+  }, time);
+}
+
+async function main() {
+  const [video, panel, mode = 'single'] = process.argv.slice(2);
+  assert.equal(createHash('sha256').update(fs.readFileSync(video)).digest('hex'), reference.sha256);
+  assert.ok(['single','multi'].includes(mode));
+  const browser = await chromium.launch({channel:'chrome'});
+  try {
+    const page = await openPanel(await browser.newPage(), panel);
+    await page.locator('#beltFile').setInputFiles(video);
+    await page.locator('#beltPlay:enabled').waitFor();
+    if (mode === 'multi') await page.check('#beltMultiSize');
+    else {
+      await page.check('#beltSingle');
+      await page.check('#beltQuality');
+    }
+    await page.check('#beltMasks');
+    await page.uncheck('#beltVolume');
+    for (const [split, frames] of [['fixed',reference.frames], ['errorReview',reference.errorReview]]) {
+      for (const {index,polygons} of frames) {
+        const {masks,label} = await capture(page, (index+.5)/30);
+        const count = Number(/^В кадре: (\d+)$/.exec(label)[1]);
+        assert.ok(masks.length <= count);
+        const detected = polygons.map(() => false);
+        const scores = evaluate(polygons.map(raster), masks.map(p => new Set(p)), detected);
+        console.log(JSON.stringify({mode,split,index,count,contours:masks.length,
+          matched:detected.filter(Boolean).length, truthMatched:detected, maskIoUs:scores}));
+      }
+    }
+  } finally { await browser.close(); }
+}
+main().catch(error => { console.error(error); process.exitCode = 1; });
