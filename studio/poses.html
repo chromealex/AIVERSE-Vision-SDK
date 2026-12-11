@@ -54,11 +54,11 @@ input[type=range]{width:100%;accent-color:#83cfff;margin:3px 0 9px;cursor:pointe
 'use strict';
 const el=id=>document.getElementById(id);
 const titles={'dock-1':'Склад 1','dock-2':'Склад 2',shop:'Магазин',new:'Багажная лента',empty:'Пустой кадр'};
-let video,rows=[],index=0,version=0,files=[],fps=12;
+let video,candidates=null,rows=[],index=0,version=0,files=[],fps=12;
 function clear(){
  version++;
  if(video){video.pause();URL.revokeObjectURL(video.src);video.removeAttribute('src');video.load();video.remove();video=null}
- rows=[];el('desk').hidden=true;el('error').hidden=true;el('intro').hidden=false;
+ candidates=null;rows=[];el('desk').hidden=true;el('error').hidden=true;el('intro').hidden=false;
 }
 function fail(reason){
  clear();el('error').textContent=reason;el('error').hidden=false;el('status').textContent='Ошибка чтения';
@@ -68,7 +68,9 @@ function paint(i){
  if(!rows.length)return;
  index=Math.min(rows.length-1,Math.max(0,i));
  const row=rows[index], [n,matched,total]=row;
- el('count').textContent='Поз в кадре · '+n;
+ el('count').textContent=candidates
+   ? 'Предложено поз · '+candidates[index]+'  |  Скелетов · '+n
+   : 'Поз в кадре · '+n;
  el('score').dataset.miss=String(mark(row)==='miss');
  el('score').textContent=row.length===1?'Без ручной разметки':
    'Совпало '+matched+' из '+total+(n>matched?' · Без пары '+(n-matched):'');
@@ -92,6 +94,8 @@ async function load(file){
     !Array.isArray(data.frames)||!data.frames.length||data.frames.length>10000||
     !data.frames.every(r=>Array.isArray(r)&&(r.length===1||r.length===3&&r[1]<=Math.min(r[0],r[2]))&&r.every(n=>Number.isSafeInteger(n)&&n>=0&&n<=1000))||
     typeof data.mp4!=='string'||typeof data.sha256!=='string')throw Error();
+  if(data.candidateCounts!==undefined&&(!Array.isArray(data.candidateCounts)||data.candidateCounts.length!==data.frames.length||
+     !data.candidateCounts.every((n,i)=>Number.isSafeInteger(n)&&n>=data.frames[i][0]&&n<=1000)))throw Error();
   const bytes=Uint8Array.from(atob(data.mp4),ch=>ch.charCodeAt(0));
   const hash=await crypto.subtle.digest('SHA-256',bytes);
   if(token!==version)return;
@@ -102,7 +106,7 @@ async function load(file){
    if(v.videoWidth!==data.width||v.videoHeight!==data.height||!Number.isFinite(v.duration)||Math.abs(v.duration*data.fps-data.frames.length)>.1){
     fail('Видео и отчёт различаются по размеру или длительности.');return;
    }
-   fps=data.fps;rows=data.frames;el('seek').max=rows.length-1;el('status').textContent=(Object.hasOwn(titles,data.clip)?titles[data.clip]:data.clip)+' · '+fps+' кадров/с';
+   fps=data.fps;rows=data.frames;candidates=data.candidateCounts??null;el('seek').max=rows.length-1;el('status').textContent=(Object.hasOwn(titles,data.clip)?titles[data.clip]:data.clip)+' · '+fps+' кадров/с';
    el('intro').hidden=true;el('desk').hidden=false;
    el('bars').replaceChildren();el('jump').replaceChildren('Проверка');
    const max=Math.max(1,...rows.map(r=>r[0]));

@@ -36,7 +36,7 @@ def fit_joints(poses, source, canvas):
              for joint, (x, y) in pose.items()} for pose in poses]
 
 
-def process(source, runtime, output, *, mirror_agreement=False):
+def process(source, runtime, output, *, mirror_agreement=False, candidate_counts=False):
     if not output.name.endswith('.pose.json'):
         raise ValueError('Choose an output filename ending in .pose.json')
     source = source.resolve(strict=True)
@@ -64,10 +64,14 @@ def process(source, runtime, output, *, mirror_agreement=False):
                 for frame in decoded_images(reader.stdout):
                     if len(rows) >= 10000:
                         raise ValueError('Studio frame limit exceeded')
-                    joints = infer(frame, compare_agreement=mirror_agreement)[-1]
+                    stages = infer(frame, compare_agreement=mirror_agreement, include_selected=candidate_counts)
+                    joints = stages[-1]
                     canvas = Image.new('RGB', (width, height), '#172235')
                     count = render(canvas, fit_joints(joints, frame.size, canvas.size), steady=True, layout=[])
-                    rows.append(dict(key=video.stem, i=len(rows), after=count))
+                    row = dict(key=video.stem, i=len(rows), after=count)
+                    if candidate_counts:
+                        row['candidates'] = len(stages[1])
+                    rows.append(row)
                     writer.stdin.write(canvas.tobytes())
             finally:
                 reader.stdout.close()
@@ -88,5 +92,8 @@ if __name__ == '__main__':
         parser.add_argument(argument, type=Path)
     parser.add_argument('--mirror-agreement', action='store_true',
                         help='Include experimental poses supported by corresponding mirrored joints')
+    parser.add_argument('--candidate-counts', action='store_true',
+                        help='Include the number of proposed poses before verification per frame')
     args = parser.parse_args()
-    print(process(args.source, args.runtime, args.output, mirror_agreement=args.mirror_agreement), 'frames')
+    print(process(args.source, args.runtime, args.output, mirror_agreement=args.mirror_agreement,
+                  candidate_counts=args.candidate_counts), 'frames')

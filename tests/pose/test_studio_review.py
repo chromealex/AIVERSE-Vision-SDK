@@ -25,6 +25,15 @@ class StudioReviewTest(unittest.TestCase):
         self.assertEqual(base64.b64decode(data['mp4']), self.video.read_bytes())
         self.assertEqual(data['sha256'], hashlib.sha256(self.video.read_bytes()).hexdigest())
 
+    def test_candidate_counts_are_optional_but_complete(self):
+        rows = [dict(self.row, after=1, candidates=2), dict(self.row, i=1, candidates=0)]
+        package_review(self.video, rows, 640, 360)
+        report = json.loads(self.video.with_suffix('.pose.json').read_text())
+        self.assertEqual(report['candidateCounts'], [2, 0])
+        for invalid in [0, None, False, 1001]:
+            with self.assertRaises(ValueError):
+                package_review(self.video, [dict(rows[0], candidates=invalid)], 640, 360)
+
     def test_custom_clip_and_fractional_rate(self):
         clip = self.video.with_name('aisle.mp4')
         clip.write_bytes(self.video.read_bytes())
