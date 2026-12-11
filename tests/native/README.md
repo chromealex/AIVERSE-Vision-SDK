@@ -2387,3 +2387,25 @@ each parcel, with at least half of its own pixels inside their union, for
 919. These counts describe the saved predictions at cutoff 0.45. They cannot
 distinguish absent proposals from discarded proposals. Splitting only masks
 that pass this geometry check would leave most unresolved pairs untouched.
+
+#### Confidence diagnostic for unresolved contacts
+
+The original 96-source background swap checkpoint was replayed on CPU at
+size 640 on square 304 inputs. Call scored_batch with confidence_threshold=.05
+and batches of eight, then keep the returned runs with score at or above each
+cutoff. This tests lower-confidence masks after model postprocessing. It does
+not measure raw pre-NMS proposals. Use the same one-to-one raster IoU ≥ 0.5
+assignment for all three rows.
+
+| Retained score | Matched parcels / 2,389 | Unmatched masks | Both members matched / 1,039 pairs | False masks on 174 empty frames | Empty frames with detections |
+|---|---:|---:|---:|---:|---:|
+| 0.45 | 872 | 466 | 123 | 223 | 105 |
+| 0.25 | 1,079 | 1,482 | 180 | 479 | 133 |
+| 0.05 | 1,352 | 8,405 | 229 | 2,582 | 171 |
+
+All 123 pairs resolved in the earlier direct 0.45 replay were also resolved
+at each cutoff here. The replay filtered back to 0.45 differed from the
+direct run in encoded masks on 30 of 292 test images and matched one fewer
+parcel. At 0.05 another 106 pairs were resolved, leaving 810 unresolved.
+The lower thresholds were diagnostic; the development-selected cutoff remains
+0.45. No model or runtime setting changed.
