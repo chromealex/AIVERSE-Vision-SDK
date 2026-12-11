@@ -162,7 +162,9 @@ video.onloadeddata=()=>{
   seek.max=video.duration;play.disabled=seek.disabled=false;
   video.playbackRate=Number(el('Speed').value);
   message.textContent=(local?'Локальный файл · '+source:camera.value)+' · Автоматический подсчёт · '+video.videoWidth+' × '+video.videoHeight;
-  paint();
+  // Present the paused first frame before drawing the hidden video onto the canvas.
+  if(video.paused&&video.currentTime===0&&video.seekable.length)video.currentTime=0;
+  else paint();
 };
 video.onerror=()=>{message.textContent='Не удалось открыть видео. Проверьте формат.'};
 el('Quality').onchange=()=>{modeUI();review();paint()};
