@@ -139,3 +139,24 @@ Both modes had zero unpaired poses on these samples. On the second clip
 mirror agreement recovered 16 additional appearances but still missed at
 least one person in every group frame. This check isolates export cadence
 and person coverage. It does not evaluate anatomical joint accuracy.
+
+### Contrast in group scenes
+
+Run `python tests/pose/group_contrast.py CAVIAR_DIR RUNTIME --clip CLIP`
+once for each of the two clips above. Use the same export-cadence group
+samples, plus every 25th source frame starting at 12 that has zero reference
+people. Use mirror agreement for every inference. The alternative view applies
+CLAHE to the Lab luminance channel with clip limit 2 and an 8×8 tile grid.
+The combined pass retains original poses and adds distinct poses from the
+enhanced frame, using the existing tile duplicate check.
+
+| Recording | Annotated appearances | Original matched | Enhanced matched | Combined matched | Complete frames (original / enhanced / combined) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| OneShopOneWait2front | 72 | 39 | 41 | 43 | 10 / 11 / 11 |
+| ThreePastShop2front | 96 | 35 | 34 | 39 | 0 / 0 / 0 |
+
+All three modes produced zero unpaired poses on group frames and zero
+skeletons on the 10 and 40 negative frames respectively. Combining the
+two inferences recovered eight appearances, but the second recording still
+had no frame with full group coverage. This is an offline benchmark. The
+additional inference cost and anatomical accuracy need separate evaluation.

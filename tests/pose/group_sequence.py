@@ -65,7 +65,7 @@ def export_windows(source, windows, length):
     return kept
 
 
-def review(data, runtime, mirror_agreement=False, side_views=False, clip=ADDITIONAL_CLIP[0], export_cadence=False):
+def group_samples(data, runtime, clip):
     name, annotation, length = GROUP_CLIPS[clip]
     hashes = ADDITIONAL_SHA if clip == ADDITIONAL_CLIP[0] else SHA
     for filename in (name+'.mpg', annotation+'.xml'):
@@ -82,6 +82,11 @@ def review(data, runtime, mirror_agreement=False, side_views=False, clip=ADDITIO
         start = next(i for i in range(length*third//3, length*(third+1)//3-24)
                      if all(len(refs[j]) >= 2 for j in range(i, i+25)))
         windows.append(range(start,start+25))
+    return name, length, refs, windows
+
+
+def review(data, runtime, mirror_agreement=False, side_views=False, clip=ADDITIONAL_CLIP[0], export_cadence=False):
+    name, length, refs, windows = group_samples(data, runtime, clip)
     expr = '+'.join(f'between(n\\,{w.start}\\,{w.stop-1})' for w in windows)
     if export_cadence:
         windows = export_windows(data/(name+'.mpg'), windows, length)
