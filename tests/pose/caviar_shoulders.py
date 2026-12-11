@@ -23,6 +23,13 @@ ADDITIONAL_SHA = {
 }
 
 
+def visible_shoulder(person, side):
+    landmark = person.find('body/shoulders/'+side)
+    if landmark is None or landmark.get('occluded') != 'no' or landmark.get('evaluation') != '1':
+        return None
+    return tuple(int(landmark.get(axis)) for axis in ('xc', 'yc'))
+
+
 def summarize(observations):
     found = [(actual, expected, height) for actual, expected, height in observations if actual is not None]
     errors = [dist(actual, expected) for actual, expected, _ in found]
@@ -99,10 +106,9 @@ def evaluate(folder, metadata, infer, estimate):
                 predictions += len(poses)
                 for i, row in enumerate(rows):
                     for side, joint in [('left', 5), ('right', 6)]:
-                        landmark = row['person'].find('body/shoulders/'+side)
-                        if landmark is None or landmark.get('occluded') != 'no' or landmark.get('evaluation') != '1':
+                        expected = visible_shoulder(row['person'], side)
+                        if expected is None:
                             continue
-                        expected = tuple(int(landmark.get(axis)) for axis in ('xc', 'yc'))
                         actual = poses[pairs[i]].get(joint) if i in pairs else None
                         observed[side].append((actual, expected, row['height']))
                         opposite = poses[pairs[i]].get(11-joint) if i in pairs else None

@@ -160,3 +160,24 @@ skeletons on the 10 and 40 negative frames respectively. Combining the
 two inferences recovered eight appearances, but the second recording still
 had no frame with full group coverage. This is an offline benchmark. The
 additional inference cost and anatomical accuracy need separate evaluation.
+
+The same command scores anatomically labelled left and right shoulders on
+the group frames, including missing people and missing joints in the
+denominator. Only visible CAVIAR landmarks marked for evaluation are counted.
+A hit is within 10% of the annotated person's height. The CPU timing includes
+contrast preparation and merging where applicable, measured across group and
+empty samples. It excludes decoding, loading weights, scoring and rendering.
+
+| Recording and mode | Left shoulder hits | Right shoulder hits | Inference frames/s |
+| --- | ---: | ---: | ---: |
+| OneShopOneWait2front original | 36 / 68 | 27 / 43 | 5.75 |
+| Enhanced | 38 / 68 | 27 / 43 | 5.58 |
+| Combined | 40 / 68 | 27 / 43 | 2.83 |
+| ThreePastShop2front original | 26 / 72 | 28 / 52 | 5.77 |
+| Enhanced | 28 / 72 | 29 / 52 | 5.71 |
+| Combined | 30 / 72 | 30 / 52 | 2.87 |
+
+Combined inference gained ten correct shoulder placements across 235
+annotated points. Eight of the ten additional hits were left shoulders.
+The measured CPU throughput was below the Studio export rate of 12 fps in
+all three configurations.
