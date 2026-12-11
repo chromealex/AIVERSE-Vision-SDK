@@ -1209,3 +1209,23 @@ and a spurious mask; only frames 0, 45, and 89 have outline annotations.
 Use the old sidecar as the optional second argument to sorting-demo-score.cjs
 to reproduce the comparison. The count review uses the same development
 recording; it does not measure generalization to another conveyor.
+
+### Causal count smoothing on constant and changing inventory
+
+Run `node tests/belts/inventory-window.cjs sorting.parcels.json cartons.parcels.json`
+on printed-mode exports of the pinned sorting and cartons clips. The offline
+display experiment uses the lower median of counts observed in the last
+200 ms, including the current frame. No mask or crossing event is altered.
+
+On sorting, exact counts improved from 33/90 to 40/90 and count changes fell
+from 46 to 10. Undercounts increased from 42 to 43 and overcounts fell from
+15 to 7. On the separate 402-frame cartons conveyor recording, native
+inference returned zero boxes throughout. Both methods undercounted all
+eight previously labelled samples (1, 2, 2, 3, 2, 2, 1, 1 cartons).
+The eight FFmpeg fps=1 samples correspond to source indices 24, 74, ...,
+374, verified by matching decoded rasters.
+
+On clean synthetic 50 Hz steps after warmup, the window delays an increase
+by 100 ms and a decrease by 80 ms. These are filter delays; the conveyor
+recording had no native count transition to time. No production count
+behavior was changed.
