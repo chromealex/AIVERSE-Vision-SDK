@@ -2840,3 +2840,15 @@ single-pass matched 3/4 and 1/4; multi-scale matched 4/4 and 2/4 with no
 extra contours. Both still missed the lower-left carton on frame 52.
 These two frames were selected for count errors and are not an independent
 quality estimate.
+
+The same contour check also seeks every frame for count-only evaluation,
+including frames skipped at playback speed. Single-pass gave 25 exact,
+64 under and one over the reviewed inventory of four across 90 frames.
+Multi-scale gave 38 exact, 48 under and four over. Only five frames have
+polygon references.
+
+For a real-time comparison pass `--live-multi --volume` to
+parcel-panel-playback.cjs. In two runs of each mode (single, multi, multi,
+single), single-pass covered all 89 post-initial timestamps with callback
+p95 of 23.0–23.1 ms. Multi-scale covered 60/89 both times with p95 of
+62.5–64.8 ms. This includes masks and labels in the packaged Chrome panel.

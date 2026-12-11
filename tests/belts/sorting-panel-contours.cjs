@@ -7,13 +7,19 @@ const reference = require('./sorting-demo-reference.json');
 const {openPanel} = require('./parcel-panel-playback.cjs');
 const {raster, evaluate} = require('./mask-metrics.cjs');
 
-async function capture(page, time) {
+async function seek(page, time) {
   return page.evaluate(async time => {
     const video = document.querySelector('#beltVideo');
     await new Promise(resolve => {
       video.addEventListener('seeked', resolve, {once:true});
       video.currentTime = time;
     });
+  }, time);
+}
+
+async function capture(page, time) {
+  await seek(page,time);
+  return page.evaluate(() => {
     const canvas = document.querySelector('#beltScreen');
     const ctx = canvas.getContext('2d');
     const paths = [];
@@ -25,6 +31,7 @@ async function capture(page, time) {
     try {
       document.querySelector('#beltMasks').dispatchEvent(new Event('change'));
     } finally { ctx.fill = fill; }
+    const video = document.querySelector("#beltVideo");
     const ratio = video.videoWidth / video.videoHeight;
     const width = Math.min(canvas.width, canvas.height * ratio), height = width / ratio;
     const target = document.createElement('canvas');
@@ -43,7 +50,7 @@ async function capture(page, time) {
     });
     const label = document.querySelector('#beltCount').textContent;
     return {masks,label};
-  }, time);
+  });
 }
 
 async function main() {
@@ -62,6 +69,15 @@ async function main() {
     }
     await page.check('#beltMasks');
     await page.uncheck('#beltVolume');
+    const {frames: frameCount, cartons} = reference.inventory;
+    const histogram = {};
+    for (let index=0; index<frameCount; index++) {
+      await seek(page, (index+.5)/30);
+      const label = await page.locator('#beltCount').textContent();
+      const count = Number(/^В кадре: (\d+)$/.exec(label)[1]);
+      histogram[count] = (histogram[count] || 0) + 1;
+    }
+    console.log(JSON.stringify({mode, frameCount, exact:histogram[cartons] || 0, histogram}));
     for (const [split, frames] of [['fixed',reference.frames], ['errorReview',reference.errorReview]]) {
       for (const {index,polygons} of frames) {
         const {masks,label} = await capture(page, (index+.5)/30);

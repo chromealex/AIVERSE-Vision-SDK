@@ -1,5 +1,5 @@
 // Replay one mask-bearing MP4 at normal speed and time the panel's video callbacks.
-// Usage: node parcel-panel-playback.cjs [--volume] [--live-single] video.mp4 panel.html|panel.zip [more panels...]
+// Usage: node parcel-panel-playback.cjs [--volume] [--live-single|--live-multi] video.mp4 panel.html|panel.zip [more panels...]
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -24,7 +24,7 @@ async function openPanel(page, panel) {
   return element.contentFrame();
 }
 
-async function measure(host, panel, video, analysis, volume, liveSingle, inventory) {
+async function measure(host, panel, video, analysis, volume, mode, inventory) {
   const page = await openPanel(host, panel);
   await page.locator('#beltVideo').waitFor({state: 'attached'});
   await page.evaluate(() => {
@@ -33,9 +33,12 @@ async function measure(host, panel, video, analysis, volume, liveSingle, invento
   });
   await page.locator('#beltFile').setInputFiles(video);
   await page.waitForFunction(() => document.querySelector('#beltVideo').readyState >= 2);
-  if (liveSingle) {
-    await page.check('#beltSingle');
-    await page.check('#beltQuality');
+  if (mode !== 'imported') {
+    if (mode === 'multi') await page.check('#beltMultiSize');
+    else {
+      await page.check('#beltSingle');
+      await page.check('#beltQuality');
+    }
     assert.equal(await page.isChecked('#beltOffline'), false);
   } else {
     await page.locator('#beltAnalysis').setInputFiles(video + '.parcels.json');
@@ -74,10 +77,10 @@ async function measure(host, panel, video, analysis, volume, liveSingle, invento
     return Number(label.split(': ')[1]);
   });
   const matchingExport = result.times.filter((t, i) => counts[i] === countsByTime.get(t)).length;
-  if (!liveSingle) assert.equal(matchingExport, result.times.length, 'Mismatch with imported parcel count');
+  if (mode === 'imported') assert.equal(matchingExport, result.times.length, 'Mismatch with imported parcel count');
   const covered = new Set(result.times);
   const costs = result.costs.sort((a,b) => a-b);
-  console.log(JSON.stringify({panel, volume, liveSingle, matchingExport,
+  console.log(JSON.stringify({panel, volume, mode, matchingExport,
     matchingInventory: inventory ? counts.filter(n => n === inventory.cartons).length : undefined,
     displayedCounts: [...new Set(counts)].sort((a,b) => a-b), sourceFrames: expected.size, callbackFrames: covered.size,
     missedAfterFirst: analysis.us.slice(1).filter(t => !covered.has(t)).length,
@@ -88,7 +91,10 @@ async function main() {
   const args = process.argv.slice(2);
   const volume = args.includes('--volume');
   const liveSingle = args.includes('--live-single');
-  const [clip, ...panels] = args.filter(arg => arg !== '--volume' && arg !== '--live-single');
+  const liveMulti = args.includes('--live-multi');
+  assert.ok(!(liveSingle && liveMulti), 'Choose one live detector');
+  const mode = liveMulti ? 'multi' : liveSingle ? 'single' : 'imported';
+  const [clip, ...panels] = args.filter(arg => !['--volume','--live-single','--live-multi'].includes(arg));
   assert.ok(clip && panels.length);
   const video = path.resolve(clip);
   const analysis = JSON.parse(fs.readFileSync(video + '.parcels.json'));
@@ -103,7 +109,7 @@ async function main() {
   try {
     for (const panel of panels) {
       const page = await browser.newPage();
-      await measure(page, path.resolve(panel), video, analysis, volume, liveSingle, inventory);
+      await measure(page, path.resolve(panel), video, analysis, volume, mode, inventory);
       await page.close();
     }
   } finally {
