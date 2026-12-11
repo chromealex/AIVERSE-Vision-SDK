@@ -97,3 +97,26 @@ Pass `--pairs` after the replay JSONL in score_parcels.cjs. A reference pair cou
 | Package-Seg test, 1,039 touching pairs | 27 | 15 | 15 |
 
 The last candidate uses the same training command with `--adapt-features`. Its native replay produced 271 matched / 48 unmatched predictions on Package-Seg test, 137 / 19 on development, 20 / 12 on Parcel2D, 1 / 0 on the sorting sample and 0 / 0 on empty controls. With the shipped weights, 130 test pairs had one member detected and 882 had neither detected. A count of missed pairs alone does not distinguish merging from missing detections. Neither refit was adopted.
+
+### Supplementary offline parcel masks
+
+The offline benchmark accepts `--image-size 640 --confidence .75` in parcel_instance_masks.py. All five replays below used those settings with the same dense169 checkpoint (SHA-256 7cbcd9c697ac3d9a427eec126cfe538377c593ca9f23c5315ad19595039149cf). The source is always the 304 × 304 RGB replay. These settings apply to the offline benchmark only.
+
+For the combined experiment, produce native JSONL and offline JSONL on exactly the same RGB sequence and in the same order. Native rows carry no image identifier. The evaluator checks row counts and the offline image names against the reference order.
+
+```sh
+node tests/native/confirmed_frame_masks.cjs native.jsonl offline.jsonl > combined.jsonl
+node tests/belts/full-frame-mask-score.cjs "$D" combined.jsonl summary.json --pairs
+```
+
+Combination preserves native masks, accepts extra masks only on a frame with a native detection, and rejects every extra mask sharing a pixel with a native mask. Each cell below shows matched / unmatched predictions.
+
+| Set | Native | Offline alone | Combined |
+| --- | ---: | ---: | ---: |
+| Package-Seg test | 338 / 85 | 448 / 85 | 498 / 132 |
+| Package-Seg development | 168 / 35 | 243 / 55 | 263 / 70 |
+| Parcel2D | 21 / 17 | 220 / 23 | 34 / 17 |
+| Sorting sample | 2 / 0 | 1 / 3 | 2 / 0 |
+| Empty controls | 0 / 0 | 0 / 81 | 0 / 0 |
+
+On the 1,039 contacting test pairs, both instances matched in 27 native, 53 offline and 47 combined cases. On the 396 development pairs the corresponding counts were 6, 14 and 15. The frame condition cleared all 64 affected empty frames but excluded many true Parcel2D predictions. The combined experiment also increased false positives on populated Package-Seg frames, so it remains outside the runtime.

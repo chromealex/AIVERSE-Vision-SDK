@@ -29,8 +29,8 @@ def load_model(weights):
     return model
 
 
-def predict_batch(model, images, device):
-    results = model.predict(images, imgsz=320, conf=.25, retina_masks=True, device=device, verbose=False)
+def predict_batch(model, images, device, *, image_size=320, confidence_threshold=.25):
+    results = model.predict(images, imgsz=image_size, conf=confidence_threshold, retina_masks=True, device=device, verbose=False)
     for result in results:
         if not len(result.boxes):
             yield [], []
@@ -43,14 +43,16 @@ def predict_batch(model, images, device):
         yield coords, encode_instances(masks, confidence)
 
 
-def export(weights, dataset, output, device):
+def export(weights, dataset, output, device, *, image_size=320, confidence_threshold=.25):
     model = load_model(weights)
     names = json.loads((dataset / 'names.json').read_text())
     images = np.memmap(dataset / 'test.rgb', mode='r', dtype=np.uint8).reshape(len(names), 304, 304, 3)
     with output.open('w') as stream:
         for i in range(0, len(names), 8):
             bgr = [np.ascontiguousarray(rgb[:, :, ::-1]) for rgb in images[i:i+8]]
-            for name, (_, runs) in zip(names[i:i+8], predict_batch(model, bgr, device), strict=True):
+            batch = predict_batch(model, bgr, device, image_size=image_size,
+                                  confidence_threshold=confidence_threshold)
+            for name, (_, runs) in zip(names[i:i+8], batch, strict=True):
                 stream.write(json.dumps(dict(image=name, runs=runs)) + '\n')
 
 
@@ -59,5 +61,10 @@ if __name__ == '__main__':
     for argument in ('weights', 'dataset', 'output'):
         parser.add_argument(argument, type=Path)
     parser.add_argument('--device', default='cpu')
+    parser.add_argument('--image-size', type=int, default=320)
+    parser.add_argument('--confidence', type=float, default=.25)
     args = parser.parse_args()
-    export(args.weights, args.dataset, args.output, args.device)
+    if args.image_size <= 0 or not 0 <= args.confidence <= 1:
+        parser.error('Expected a positive image size and confidence between zero and one')
+    export(args.weights, args.dataset, args.output, args.device, image_size=args.image_size,
+           confidence_threshold=args.confidence)

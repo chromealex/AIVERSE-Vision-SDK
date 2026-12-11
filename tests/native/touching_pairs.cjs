@@ -19,4 +19,11 @@ function touchingPairs(references) {
   }
   return neighbors.flatMap((indices, index) => Array.from(indices, other => [other, index]));
 }
-module.exports = {touchingPairs};
+function countTouchingPairs(reference, detected, counts) {
+  for (const [a, b] of touchingPairs(reference)) {
+    if (detected[a] && detected[b]) counts.both++;
+    else if (detected[a] || detected[b]) counts.one++;
+    else counts.neither++;
+  }
+}
+module.exports = {touchingPairs, countTouchingPairs};

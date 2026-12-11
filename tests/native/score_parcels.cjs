@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const {raster, evaluate} = require('../belts/mask-metrics.cjs');
-const {touchingPairs} = require('./touching_pairs.cjs');
+const {countTouchingPairs} = require('./touching_pairs.cjs');
 const [dataset, results, mode] = process.argv.slice(2);
 const polygons = JSON.parse(fs.readFileSync(path.join(dataset, 'polygons.json')));
 const frames = fs.readFileSync(results, 'utf8').trim().split('\n').map(line => JSON.parse(line));
@@ -26,13 +26,7 @@ for (const [i, frame] of frames.entries()) {
   predicted += items.length;
   const detected = reference.map(() => false);
   matched += evaluate(reference, items, detected).filter(iou => iou >= .5).length;
-  if (mode === '--pairs') {
-    for (const [a, b] of touchingPairs(reference)) {
-      if (detected[a] && detected[b]) pairs.both++;
-      else if (detected[a] || detected[b]) pairs.one++;
-      else pairs.neither++;
-    }
-  }
+  if (mode === '--pairs') countTouchingPairs(reference, detected, pairs);
   emptyMasks += items.filter(item => !item.size).length;
 }
 console.log(JSON.stringify({frames: frames.length, expected, predicted, matched,
