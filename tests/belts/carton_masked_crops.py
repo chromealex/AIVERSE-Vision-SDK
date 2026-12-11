@@ -21,12 +21,29 @@ from parcel_baggage_check import features
 
 def crop_vectors(backbone, image, masks, *, context=False):
     patches, surroundings = [], []
+    src_h, src_w = masks[0].shape
+    dst_h, dst_w = image.shape[:2]
+    scale = (src_h, src_w) != (dst_h, dst_w)
+    if scale:
+        if dst_h < src_h or dst_w < src_w:
+            raise ValueError('The crop image must cover at least the proposal resolution')
+        xs = cv2.resize(np.arange(src_w, dtype=np.int32)[None], (dst_w, 1),
+                        interpolation=cv2.INTER_NEAREST_EXACT).ravel()
+        ys = cv2.resize(np.arange(src_h, dtype=np.int32)[:, None], (1, dst_h),
+                        interpolation=cv2.INTER_NEAREST_EXACT).ravel()
     for mask in masks:
         x, y, w, h = cv2.boundingRect(mask.astype(np.uint8))
         if not w or not h:
             raise ValueError('Expected a nonempty proposal')
-        region = np.s_[y:y+h, x:x+w]
-        masked = np.where(mask[region][:, :, None], image[region], np.uint8(114))
+        if scale:
+            # Remap only the occupied rectangle. Pixel ownership matches a full nearest-exact resize.
+            x, right = np.searchsorted(xs, (x, x+w))
+            y, bottom = np.searchsorted(ys, (y, y+h))
+            w, h = right-x, bottom-y
+            visible = mask[np.ix_(ys[y:bottom], xs[x:right])]
+        else:
+            visible = mask[y:y+h, x:x+w]
+        masked = np.where(visible[:, :, None], image[y:y+h, x:x+w], np.uint8(114))
         patches.append(cv2.resize(masked, (96, 96))[:, :, ::-1].copy())
         if context:
             dx, dy = max(1, round(w * .25)), max(1, round(h * .25))
@@ -237,14 +254,7 @@ def score_replay(replay, weights, select, *, sorting=False, originals=None, tile
             ref = np.zeros((304, 304), np.uint8)
             cv2.fillPoly(ref, [np.rint(outline).astype(np.int32).reshape(-1, 2)], 1)
             refs.append(ref.astype(bool))
-        if original_crops:
-            enlarged = [cv2.resize(m.astype(np.uint8), (640, 640), interpolation=cv2.INTER_NEAREST_EXACT).astype(bool)
-                        for m in proposals]
-            # Keep the original geometry and ordering for scoring. Selection returns members of its input.
-            original_by_id = {id(mask): p for mask, p in zip(enlarged, proposals, strict=True)}
-            selected = [original_by_id[id(mask)] for mask in select(native, enlarged)]
-        else:
-            selected = select(image, proposals)
+        selected = select(native if original_crops else image, proposals)
         for stage, masks in [('raw', proposals), ('selected', selected)]:
             if originals is not None and not original_crops:
                 # Match on the same raster as the baseline, after selecting masks at source resolution.
@@ -261,6 +271,17 @@ def score_replay(replay, weights, select, *, sorting=False, originals=None, tile
                 for key, value in counts.items():
                     band[key] += value
     return totals
+
+
+def crop_selector(backbone, head):
+    def select(image, proposals):
+        masks = [p for p in proposals if p.any()]
+        if not masks:
+            return []
+        vectors = crop_vectors(backbone, image, masks, context=head.get('context', False))
+        logits = vectors @ head['w'] + head['b']
+        return [mask for mask, logit in zip(masks, logits, strict=True) if logit >= 0]
+    return select
 
 
 def main():
@@ -295,13 +316,7 @@ def main():
         fit(args, backbone)
         return
     head = torch.load(args.head, map_location='cpu', weights_only=True)
-    def select(image, proposals):
-        masks = [p for p in proposals if p.any()]
-        if not masks:
-            return []
-        vectors = crop_vectors(backbone, image, masks, context=head.get('context', False))
-        logits = vectors @ head['w'] + head['b']
-        return [mask for mask, logit in zip(masks, logits, strict=True) if logit >= 0]
+    select = crop_selector(backbone, head)
     if args.command in ('packages', 'sorting'):
         archive = getattr(args, 'originals', None)
         tiles = getattr(args, 'tiles', False)

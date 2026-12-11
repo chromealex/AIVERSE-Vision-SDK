@@ -1,0 +1,255 @@
+{
+  "video_sha256": "853814864a0244cb326f9add1816c9117c629272f1dd4bd28a1ab98118da989c",
+  "model_sha256": {
+    "sam": "c9f78716a81c7aff0d608ccc73e1b82ab3aaad86005049f6a92106a0be6d0844",
+    "backbone": "55ed65c56c91713d23e8402371c6c49a6fd84f257f7dce452e8d70e41dcbe152",
+    "head": "7bf2f0d7ae250b3074fce2295da72836ec45938b05da1a155029b1babf02878e"
+  },
+  "platform": "macOS-15.6-arm64-arm-64bit",
+  "torch": "2.7.1",
+  "torch_threads": 8,
+  "timing": "Warmed CPU inference including mask transfer and classification; excludes decode, scoring and rendering.",
+  "repeats": 3,
+  "results": {
+    "(360, 202)": {
+      "matched": 5,
+      "references": 14,
+      "false_masks": 6,
+      "mean_ms": 389.94,
+      "p95_ms": 398.26,
+      "frames_per_second": 2.56,
+      "frames": [
+        {
+          "matched": 1,
+          "cartons": 1,
+          "proposals": 2,
+          "best_iou": [
+            0.763
+          ]
+        },
+        {
+          "matched": 1,
+          "cartons": 2,
+          "proposals": 1,
+          "best_iou": [
+            0.763,
+            0.0
+          ]
+        },
+        {
+          "matched": 1,
+          "cartons": 2,
+          "proposals": 2,
+          "best_iou": [
+            0.004,
+            0.871
+          ]
+        },
+        {
+          "matched": 1,
+          "cartons": 3,
+          "proposals": 2,
+          "best_iou": [
+            0.0,
+            0.002,
+            0.891
+          ]
+        },
+        {
+          "matched": 1,
+          "cartons": 2,
+          "proposals": 2,
+          "best_iou": [
+            0.004,
+            0.864
+          ]
+        },
+        {
+          "matched": 0,
+          "cartons": 2,
+          "proposals": 1,
+          "best_iou": [
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "matched": 0,
+          "cartons": 1,
+          "proposals": 1,
+          "best_iou": [
+            0.0
+          ]
+        },
+        {
+          "matched": 0,
+          "cartons": 1,
+          "proposals": 0,
+          "best_iou": [
+            0.0
+          ]
+        }
+      ]
+    },
+    "(640, 360)": {
+      "matched": 5,
+      "references": 14,
+      "false_masks": 9,
+      "mean_ms": 350.06,
+      "p95_ms": 387.3,
+      "frames_per_second": 2.86,
+      "frames": [
+        {
+          "matched": 1,
+          "cartons": 1,
+          "proposals": 2,
+          "best_iou": [
+            0.763
+          ]
+        },
+        {
+          "matched": 1,
+          "cartons": 2,
+          "proposals": 2,
+          "best_iou": [
+            0.763,
+            0.0
+          ]
+        },
+        {
+          "matched": 1,
+          "cartons": 2,
+          "proposals": 2,
+          "best_iou": [
+            0.004,
+            0.871
+          ]
+        },
+        {
+          "matched": 1,
+          "cartons": 3,
+          "proposals": 2,
+          "best_iou": [
+            0.0,
+            0.002,
+            0.891
+          ]
+        },
+        {
+          "matched": 1,
+          "cartons": 2,
+          "proposals": 2,
+          "best_iou": [
+            0.004,
+            0.864
+          ]
+        },
+        {
+          "matched": 0,
+          "cartons": 2,
+          "proposals": 2,
+          "best_iou": [
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "matched": 0,
+          "cartons": 1,
+          "proposals": 1,
+          "best_iou": [
+            0.0
+          ]
+        },
+        {
+          "matched": 0,
+          "cartons": 1,
+          "proposals": 1,
+          "best_iou": [
+            0.0
+          ]
+        }
+      ]
+    },
+    "(1920, 1080)": {
+      "matched": 6,
+      "references": 14,
+      "false_masks": 11,
+      "mean_ms": 394.38,
+      "p95_ms": 440.07,
+      "frames_per_second": 2.54,
+      "frames": [
+        {
+          "matched": 1,
+          "cartons": 1,
+          "proposals": 2,
+          "best_iou": [
+            0.763
+          ]
+        },
+        {
+          "matched": 1,
+          "cartons": 2,
+          "proposals": 3,
+          "best_iou": [
+            0.763,
+            0.02
+          ]
+        },
+        {
+          "matched": 1,
+          "cartons": 2,
+          "proposals": 2,
+          "best_iou": [
+            0.004,
+            0.871
+          ]
+        },
+        {
+          "matched": 1,
+          "cartons": 3,
+          "proposals": 3,
+          "best_iou": [
+            0.0,
+            0.003,
+            0.891
+          ]
+        },
+        {
+          "matched": 1,
+          "cartons": 2,
+          "proposals": 2,
+          "best_iou": [
+            0.004,
+            0.864
+          ]
+        },
+        {
+          "matched": 0,
+          "cartons": 2,
+          "proposals": 2,
+          "best_iou": [
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "matched": 0,
+          "cartons": 1,
+          "proposals": 1,
+          "best_iou": [
+            0.0
+          ]
+        },
+        {
+          "matched": 1,
+          "cartons": 1,
+          "proposals": 2,
+          "best_iou": [
+            0.893
+          ]
+        }
+      ]
+    }
+  }
+}
