@@ -37,7 +37,7 @@ if (require.main === module) {
     const counts = data.frames.map(boxes => boxes.length);
     // video-calibration.cjs samples this 50 Hz conveyor with FFmpeg fps=1.
     const labels = isSorting ? counts.map((_,i) => [i,sorting.inventory.cartons])
-      : [1,2,2,3,2,2,1,1].map((value,i) => [24+50*i,value]);
+      : require('./cartons-reference.json').map((boxes,i) => [24+50*i,boxes.length]);
     console.log(JSON.stringify({file, labeled:labels.length, frames:counts.length,
       raw:summarize(counts,labels), median:summarize(medianCounts(data.us,counts),labels)}));
   }

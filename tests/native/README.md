@@ -1229,3 +1229,24 @@ On clean synthetic 50 Hz steps after warmup, the window delays an increase
 by 100 ms and a decrease by 80 ms. These are filter delays; the conveyor
 recording had no native count transition to time. No production count
 behavior was changed.
+
+### Why the native segmenter misses the large cartons on cartons.mp4
+
+Build parcel_proposal_trace and parcel_rasters, then run
+`python tests/native/cartons_localization.py cartons.mp4 parcel_proposal_trace parcel_rasters`.
+The eight fps=1 samples have 14 manually boxed carton appearances. Compare
+each reference box with its best dense candidate before the frame gate and
+suppression, then compare with final printed-mode boxes. Coverage requires
+box IoU ≥ 0.50; this is a proposal diagnostic, so a candidate can support
+more than one reference. The weak trace uses score ≥ −1.5 (default −0.25).
+All resizing and centered black padding occur before inference.
+
+| Image content inside 304-square input | Accepted frames / 8 | Raw coverage / 14 | Best raw IoU | Weak coverage / 14 | Best weak IoU | Final predictions / matches |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 304 × 304 | 0 | 0 | 0.114 | 0 | 0.227 | 0 / 0 |
+| 304 × 171 | 0 | 0 | 0.028 | 0 | 0.271 | 0 / 0 |
+| 160 × 90 | 8 | 0 | 0.348 | 2 | 0.715 | 1 / 0 |
+
+For normal input, bypassing the frame gate alone cannot recover any
+labelled carton from the dense proposals. Changing scale affects the gate
+and candidate localization, but none of the final predictions matched.
