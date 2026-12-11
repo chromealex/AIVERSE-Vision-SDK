@@ -13,6 +13,16 @@ from overlay import render
 from studio_review import MAX_FRAMES, package_review
 
 
+def decode_command(source, width, height, fps):
+    # Raw RGB frames have no pixel-aspect metadata. Fit the displayed picture
+    # to the canvas before discarding that metadata (anamorphic video included).
+    fit = (f"scale=w='max(1,round(min({width},{height}*dar)))':"
+           f"h='max(1,round(min({height},{width}/dar)))'")
+    filters = f'fps={fps},{fit},setsar=1,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2'
+    return ['ffmpeg', '-nostdin', '-v', 'error', '-i', str(source), '-map', '0:v:0',
+            '-vf', filters, '-pix_fmt', 'rgb24', '-f', 'rawvideo', 'pipe:1']
+
+
 def process(source, runtime, output, *, mirror_agreement=False):
     if not output.name.endswith('.pose.json'):
         raise ValueError('Choose an output filename ending in .pose.json')
@@ -24,9 +34,7 @@ def process(source, runtime, output, *, mirror_agreement=False):
     infer = load(runtime)
     width, height, fps = 640, 480, 12
     size = width * height * 3
-    decode = ['ffmpeg', '-nostdin', '-v', 'error', '-i', str(source), '-map', '0:v:0',
-              '-vf', 'fps=12,scale=640:480:force_original_aspect_ratio=decrease,pad=640:480:(ow-iw)/2:(oh-ih)/2',
-              '-pix_fmt', 'rgb24', '-f', 'rawvideo', 'pipe:1']
+    decode = decode_command(source, width, height, fps)
     rows = []
     with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
         video = Path(tmp) / (output.name[:-len('.pose.json')] + '.mp4')
