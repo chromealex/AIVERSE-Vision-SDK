@@ -324,3 +324,19 @@ For the matched training control, start again with the shipped model and use --s
 | Negative controls | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
 
 At the raw box stage on test, weight 3 covered 305 of 1,457 references below 32 pixels (shipped 302, equal-weight refit 252). On development it covered 104 of 1,110 (shipped 128, equal-weight refit 87). Agreement between the weighted model and the low-cutoff native masks, using corroborate_parcels.py as above, recovered two test matches but added two false positives, with zero extra complete test pairs. These results rule out replacing the shipped layer with either refit.
+
+### Oversampling dense training frames and adapting spatial features
+
+Use the same training command with `--dense-repeat 5` to present each of the 151 training frames with four or more small parcels five times per epoch. This yields 755 dense entries out of 1,282 per epoch, drawn from the same 678 source images. Both runs use small-weight 3. Add `--tune-features` to train the last two 3×3 convolution layers at 0.0001 alongside the output layer at 0.001. Without this flag only the output layer is trained. Each run starts from the original shipped model.
+
+Requantize and build each experimental C++ executable as described above. For the last column, use corroborate_parcels.py with the shipped output first, the adapted-features output second and the output-only refit as the witness. The existing pixel-disjointness and 0.65 mask-IoU agreement rules apply on every frame. Results below are matched masks / unmatched masks / fully matched touching pairs.
+
+| Dataset | Shipped | Dense frames, output layer | Dense frames, spatial features and output | Shipped with agreed additions |
+| --- | ---: | ---: | ---: | ---: |
+| Package-Seg development | 168 / 35 / 6 | 179 / 32 / 5 | 170 / 32 / 6 | 181 / 38 / 7 |
+| Package-Seg test | 338 / 85 / 27 | 348 / 80 / 31 | 349 / 93 / 30 | 358 / 90 / 29 |
+| Parcel2D Real | 21 / 17 / 0 | 18 / 15 / 0 | 19 / 15 / 1 | 21 / 17 / 0 |
+| Sorting groups | 2 / 0 / 0 | 2 / 0 / 0 | 1 / 0 / 0 | 2 / 0 / 0 |
+| Negative controls | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+
+Frame-local reference assignment on Package-Seg test reveals regressions hidden by the net counts. The output-only refit gained 30 references and lost 20 previously matched references. The spatial-feature refit gained 54 and lost 43. The agreed additions preserved all 338 original matches but introduced five unmatched masks. Before suppression the spatial-feature refit supplied aligned boxes for 346 of the 1,457 references under 32 pixels versus 302 for the shipped model. It still missed 1,111 small references at the proposal stage. Neither refit nor their combination is enabled in the distributed plugin.

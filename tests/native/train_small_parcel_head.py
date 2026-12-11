@@ -1,4 +1,4 @@
-"""Refit the native output layer with more weight on narrow Package-Seg parcels."""
+"""Refit native parcel convolutions with size weighting and optional dense-frame sampling."""
 import argparse
 import base64
 import json
@@ -35,7 +35,15 @@ def load_network(source):
     return text, layers, nn.Sequential(*blocks[:-1]).eval(), blocks[-1]
 
 
-def fit(dataset, output, small_weight):
+def pack_layer(conv):
+    weights = conv.weight.detach().numpy().reshape(conv.out_channels, -1)
+    scales = np.maximum(abs(weights).max(axis=1)/127, 1e-12).astype('<f4')
+    packed = scales.tobytes() + conv.bias.detach().numpy().astype('<f4').tobytes()
+    packed += np.rint(weights/scales[:, None]).clip(-127, 127).astype(np.int8).tobytes()
+    return base64.b64encode(packed).decode()
+
+
+def fit(dataset, output, small_weight, dense_repeat, tune_features):
     torch.manual_seed(714)
     torch.set_num_threads(3)
     names = json.loads((dataset/'names.json').read_text())
@@ -43,6 +51,11 @@ def fit(dataset, output, small_weight):
     if not names or len(names) != len(polygons) or not all(n.startswith('images/train/') for n in names):
         raise ValueError('Expected training images and annotations in matching order')
     text, layers, encoder, head = load_network(ROOT/'warehouse/dense-parcel-weights.js')
+    if tune_features:
+        encoder, tail = encoder[:-4], encoder[-4:]
+        predictor = nn.Sequential(*tail, head)
+    else:
+        predictor = head
     frames = np.memmap(dataset/'test.rgb', mode='r', dtype=np.uint8).reshape(len(names), 304, 304, 3)
     batches = []
     with torch.no_grad():
@@ -58,10 +71,19 @@ def fit(dataset, output, small_weight):
     width = 3 * truth[:, 3].exp() * 304/GRID
     height = 5 * truth[:, 4].exp() * 304/GRID
     weight = torch.where((truth[:, 0] > 0) & (torch.minimum(width, height) < 32), float(small_weight), 1.)
-    opt = torch.optim.AdamW(head.parameters(), lr=.001)
+    dense = []
+    for i, frame in enumerate(polygons):
+        sizes = [np.ptp(np.asarray(polygon).reshape(-1, 2), axis=0).min() for polygon in frame]
+        if sum(size < 32 for size in sizes) >= 4:
+            dense.append(i)
+    order = torch.cat((torch.arange(len(names)), torch.tensor(dense, dtype=torch.long).repeat(dense_repeat-1)))
+    groups = [dict(params=head.parameters(), lr=.001)]
+    if tune_features:
+        groups.append(dict(params=tail.parameters(), lr=.0001))
+    opt = torch.optim.AdamW(groups)
     for _ in range(12):
-        for ix in torch.randperm(len(names)).split(32):
-            out = head(features[ix])
+        for ix in order[torch.randperm(len(order))].split(32):
+            out = predictor(features[ix])
             q = truth[ix, 0]
             cls = F.binary_cross_entropy_with_logits(out[:, 0], q, reduction='none')
             reg = F.smooth_l1_loss(out[:, 1:], truth[ix, 1:], beta=.15, reduction='none').sum(1)
@@ -69,15 +91,14 @@ def fit(dataset, output, small_weight):
             opt.zero_grad()
             loss.backward()
             opt.step()
-    weights = head.weight.detach().numpy().reshape(head.out_channels, -1)
-    scales = np.maximum(abs(weights).max(axis=1)/127, 1e-12).astype('<f4')
-    packed = scales.tobytes() + head.bias.detach().numpy().astype('<f4').tobytes()
-    packed += np.rint(weights/scales[:, None]).clip(-127, 127).astype(np.int8).tobytes()
-    old = layers[-1][-1]
-    if text.count(old) != 1:
-        raise ValueError('Cannot identify the output layer')
+    trained = [conv for conv in predictor.modules() if isinstance(conv, nn.Conv2d)]
+    for layer, conv in zip(layers[-len(trained):], trained, strict=True):
+        old = layer[-1]
+        if text.count(old) != 1:
+            raise ValueError('Cannot identify the exported convolution')
+        text = text.replace(old, pack_layer(conv))
     with output.open('x') as stream:
-        stream.write(text.replace(old, base64.b64encode(packed).decode()))
+        stream.write(text)
     print(f'{len(names)} training frames; {int((weight > 1).sum())} upweighted positive cells')
 
 
@@ -86,4 +107,6 @@ if __name__ == '__main__':
     parser.add_argument('dataset', type=Path)
     parser.add_argument('output', type=Path)
     parser.add_argument('--small-weight', type=int, choices=(1, 3), default=3)
+    parser.add_argument('--dense-repeat', type=int, choices=(1, 5), default=1)
+    parser.add_argument('--tune-features', action='store_true')
     fit(**vars(parser.parse_args()))
