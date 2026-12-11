@@ -59,6 +59,31 @@ def fit(args):
             if runs:
                 x.append(features(image, mask_for(runs)))
                 y.append(int(iou >= .5))
+    if args.negatives:
+        dataset, proposals = args.negatives
+        polygons = json.loads((dataset/'polygons.json').read_text())
+        excluded = set(args.exclude_source)
+        sources = set()
+        added = 0
+        for (name, image, candidates), refs in zip(replay(dataset, proposals), polygons, strict=True):
+            if refs:
+                raise ValueError('Negative clips must be annotated as parcel-free')
+            source, separator, time = name.rpartition('@')
+            if not separator or not time:
+                raise ValueError('Expected source@timestamp in negative replay')
+            sources.add(source)
+            if source in excluded:
+                continue
+            for runs in candidates:
+                if runs:
+                    x.append(features(image, mask_for(runs)))
+                    y.append(0)
+                    added += 1
+        if not added or not excluded.issubset(sources):
+            raise ValueError('Check negative proposals and excluded source names')
+        print(f'{added} additional negative masks from {len(sources-excluded)} recordings')
+    elif args.exclude_source:
+        raise ValueError('Source exclusion requires a negative dataset')
     if len(set(y)) != 2:
         raise ValueError('Both positive and negative training masks are required')
     torch.manual_seed(2612)
@@ -110,7 +135,10 @@ if __name__ == '__main__':
     for key in ('dataset', 'proposals', 'model'):
         parser.add_argument(key, type=Path)
     sub = parser.add_subparsers(dest='command', required=True)
-    sub.add_parser('fit').add_argument('scores', type=Path)
+    training = sub.add_parser('fit')
+    training.add_argument('scores', type=Path)
+    training.add_argument('--negatives', type=Path, nargs=2, metavar=('DATASET', 'PROPOSALS'))
+    training.add_argument('--exclude-source', action='append', default=[])
     p = sub.add_parser('apply')
     p.add_argument('baseline', type=Path)
     p.add_argument('output', type=Path)

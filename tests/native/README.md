@@ -812,3 +812,41 @@ filter recovered 32 additional complete test pairs, while adding 78 unmatched
 test predictions and 81 false masks on empty controls. These regressions
 prevent enabling it in the runtime. These are replay measurements on known
 evaluation sources, not validation on newly collected conveyor footage.
+
+### Training the shape verifier on parcel-free recordings
+
+Add `--negatives "$EMPTY_DATASET" "$EMPTY_PROPOSALS"` to the shape verifier's
+fit command. It validates empty annotations and aligned source names. For a
+held-out recording add `--exclude-source FILENAME`, fit a fresh head, run
+apply, and score only the rows from that recording. The detector weights,
+training images, feature set, seed and 0.90 decision threshold remain fixed.
+
+| Held-out recording | Frames | False masks, original verifier | False masks, other three recordings used for training |
+| --- | ---: | ---: | ---: |
+| Heathrow.ogv | 57 | 39 | 24 |
+| Krispy_Kreme.ogv | 93 | 37 | 21 |
+| Conveyor.webm | 8 | 0 | 0 |
+| Ramgoolam.webm | 16 | 5 | 5 |
+
+Across four separate fits, 50 false masks remained on 45 of 174 held-out
+frames, compared with 81 masks on 65 frames without negative mining. These
+are known evaluation recordings. Each fit excludes every frame of the
+recording on which its false masks are reported.
+
+A separate head trained on all four recordings added 508 negative proposals
+to the original 2,811 nonempty training examples. This head was subsequently
+tested on the following sources (matched / unmatched / complete touching pairs).
+
+| Replay | Native | Original shape verifier | With extra negative training |
+| --- | ---: | ---: | ---: |
+| Package-Seg development | 168 / 35 / 6 | 313 / 66 / 17 | 246 / 46 / 11 |
+| Package-Seg test | 338 / 85 / 27 | 542 / 163 / 59 | 452 / 122 / 40 |
+| Parcel2D | 21 / 17 / 0 | 215 / 48 / 0 | 72 / 35 / 0 |
+| Sorting groups | 2 / 0 / 0 | 7 / 14 / 0 | 3 / 9 / 0 |
+| Baggage handling equipment (22 frames) | 0 / 22 / 0 | 0 / 24 / 0 | 0 / 22 / 0 |
+| Wrist camera (four frames, five cartons) | 0 / 0 / 0 | 0 / 4 / 0 | 0 / 0 / 0 |
+
+Neither transfer recording contributed to training this head. Native matches
+were preserved on all six replays. The verifier only appends masks: all 22
+false native predictions on the baggage recording survived. A release-safe
+solution must address the native detector's errors as well as additions.
