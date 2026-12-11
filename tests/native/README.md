@@ -453,3 +453,28 @@ This geometry check can miss partial merges and does not establish their cause.
 A postprocessor that only splits these shared output masks could address at
 most 16 of the 1,012 unsuccessful test pairs under this definition. The 996
 remaining pairs require examination of absent or poorly localized instances.
+
+### Split a native instance using a second parcel model
+
+Replay the native baseline and the detail256 segmentation output from the same
+304-square source frames (640-pixel model input). Both JSONL files contain
+ordered image names and disjoint, row-bounded runs. Run:
+
+```sh
+node tests/native/split_parcel_replay.cjs baseline.jsonl detail256.jsonl > split.jsonl
+node tests/belts/full-frame-mask-score.cjs "$D" split.jsonl score.json --pairs
+```
+
+Replace a native mask only when exactly two candidate masks qualify. Each
+candidate must intersect that parent alone and have at least half its pixels
+inside it. Together the candidates must cover at least 60% of the parent.
+The experiment uses predictions alone. It never consults reference positions.
+
+On 292 Package-Seg test frames the rule split 12 masks. Fully matched touching
+pairs increased from 27 to 28 out of 1,039. One previously missed reference
+was recovered and one previously matched reference was lost. Unmatched
+predictions increased from 85 to 97. On 147 development frames two splits
+increased unmatched predictions from 35 to 37 with no change in matched
+references or complete pairs. All counts held on the 294 Parcel2D frames,
+six sorting frames and 174 parcel-free controls. The split rule remains an
+offline experiment because it failed the false-positive and retention checks.
