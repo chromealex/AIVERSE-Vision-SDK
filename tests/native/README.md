@@ -2866,3 +2866,13 @@ Comparing ordered JS boxes (including scores) and the complete Uint16 mask
 ownership rasters gave identical SHA-256 per set for all 90 sorting-3s
 frames, 292 Package-Seg test photos and 22 baggage-line frames. Four scalar
 fallback shapes also agreed exactly when WebAssembly was unavailable.
+
+On sorting-3s, 259 of 1,001 mask crop inferences in the multi-scale detector
+and final mask pass repeated the same crop on the same RGB frame. The panel
+now reuses up to 64 crop outputs per immutable canvas snapshot, keyed by
+image dimensions, channels and rectangle. A fresh snapshot starts empty.
+Compared with cache disabled, the ordered boxes, scores and ownership masks
+were identical on 90 sorting-3s frames, 292 Package-Seg test photos and 22
+baggage-line frames. Interleaved live multi-scale 3D Chrome replays (before,
+after, after, before) covered 67/69/69/66 post-initial timestamps of 89;
+callback p95 was 58.0/55.0/53.7/59.7 ms.

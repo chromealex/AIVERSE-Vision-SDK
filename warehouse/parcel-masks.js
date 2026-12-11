@@ -1,7 +1,22 @@
 // Mask logits are specific to one detection, including the surrounding belt.
 // The label raster uses zero for background and box index + 1 for a parcel.
 let maskModel;
+// Only immutable canvas snapshots created for a single paint opt in.
+const parcelFrameCrops=new WeakMap();
+function beginParcelMaskFrame(data){
+  parcelFrameCrops.set(data,new Map());
+}
 function parcelMaskCrop(data,w,h,b,c){
+  const crops=parcelFrameCrops.get(data);
+  if(!crops)return computeParcelMaskCrop(data,w,h,b,c);
+  const key=[w,h,c,b.x,b.y,b.w,b.h].join(',');
+  const cached=crops.get(key);
+  if(cached)return cached;
+  const crop=computeParcelMaskCrop(data,w,h,b,c);
+  if(crops.size<64)crops.set(key,crop);
+  return crop;
+}
+function computeParcelMaskCrop(data,w,h,b,c){
   const size=24,plane=size*size;
   maskModel??=parcelMaskLayers.map(layer=>({...unpackCluster(layer),stride:1,dilation:layer[0]}));
   const left=b.x-.2*b.w,top=b.y-.2*b.h,dx=1.4*b.w/size,dy=1.4*b.h/size;

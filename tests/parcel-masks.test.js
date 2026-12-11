@@ -1,6 +1,6 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {parcelMasks,cartonFaces}=require('./belts/cluster-model.cjs');
+const {parcelMasks,cartonFaces,parcelMaskCrop,beginParcelMaskFrame}=require('./belts/cluster-model.cjs');
 const w=120,h=80,boxes=[{x:10,y:15,w:54,h:44},{x:58,y:12,w:50,h:48}];
 const rgb=new Uint8Array(w*h*3).fill(60),rgba=new Uint8Array(w*h*4).fill(255);
 for(let i=0;i<w*h;i++){
@@ -72,4 +72,20 @@ test('Side recovery cannot create a mask or fill disconnected noise',()=>{
   const before=owners.slice();
   extendSides(pixels,w,h,3,items,owners);
   assert.deepEqual(owners,before);
+});
+
+test('Crop reuse follows the frame and geometry even when boxes are copied',()=>{
+  const data=rgb.slice();
+  const box=boxes[0], args=[data,w,h,box,3];
+  const initial=parcelMaskCrop(...args);
+  beginParcelMaskFrame(data);
+  const first=parcelMaskCrop(...args);
+  assert.deepEqual(first,initial);
+  assert.equal(parcelMaskCrop(data,w,h,{...box},3),first);
+  assert.notEqual(parcelMaskCrop(data,w,h,{...box,x:box.x+1},3),first);
+  data.fill(90);
+  beginParcelMaskFrame(data);
+  const next=parcelMaskCrop(...args);
+  assert.notDeepEqual(next.logits,first.logits);
+  assert.deepEqual(next,parcelMaskCrop(data.slice(),w,h,box,3));
 });

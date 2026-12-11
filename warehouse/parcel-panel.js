@@ -104,6 +104,7 @@ function paint(mediaTime){
       el('Value').textContent=value+' / 255 · лента 90 / 255';
     }else sample.drawImage(video,0,0,w,h);
     framePixels=sample.getImageData(0,0,w,h).data;
+    beginParcelMaskFrame(framePixels);
     return framePixels;
   }
   const time=typeof mediaTime==='number'?mediaTime:video.currentTime;
