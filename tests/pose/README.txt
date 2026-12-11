@@ -663,3 +663,17 @@ number of poses equaled two references but only one matched. No frame had
 both complete coverage and zero extras. Shoulder hits were 152/212 within
 5% and 174/212 within 10%. Extra poses are unmatched against the XML;
 distant people can be present without an annotation.
+
+Visual check of the 45 unmatched continuation poses: all 50 source frames
+(300, 302, ..., 398) show one distant person at the far end of the corridor.
+That person has no CAVIAR XML box in this interval. In the 384×288 source
+image the manually reviewed envelope for this excerpt is [127,6,149,51].
+The exporter first computes the unchanged official matches. For the
+continuation alone it checks whether the center of one remaining pose falls
+in that envelope. The box is never supplied to recognition. All 45 previously
+unmatched poses match this visible figure, which was missed five times.
+Counting this additional person gives 132/177 matched appearances, 45
+misses and ten fully matched frames. This retrospective local check does
+not independently establish precision or joint accuracy for the distant
+figure. The Studio review keeps its published-annotation counts; the
+separate metrics JSON records the additionalVisualCheck.

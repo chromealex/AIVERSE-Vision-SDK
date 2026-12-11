@@ -33,6 +33,10 @@ def export(source_dir, runtime, output, *, continuation=False):
     totals = Counter()
     shoulder_points = []
     misses = []
+    # One distant figure is visible throughout the continuation but absent from the XML.
+    # This manually checked envelope is used only after scoring the official annotations.
+    background = [dict(box=[127, 6, 149, 51])]
+    supplemental = Counter()
     with TemporaryDirectory(dir=output) as temp:
         video = Path(temp) / ('shop-group-entry.mp4' if continuation else 'shop-group.mp4')
         cmd = ['ffmpeg', '-v', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24',
@@ -48,6 +52,13 @@ def export(source_dir, runtime, output, *, continuation=False):
                            for j, (x, y) in pose.items()} for pose in poses]
                 pairs = assign(refs[index], native)
                 matched = len(pairs)
+                if continuation:
+                    remaining = [pose for k, pose in enumerate(native) if k not in pairs.values()]
+                    background_match = len(assign(background, remaining))
+                    supplemental.update(backgroundAppearances=1, backgroundMatched=background_match,
+                                        stillUnmatched=len(remaining)-background_match,
+                                        exactFrames=int(matched == len(refs[index]) and
+                                                        len(remaining) == background_match == 1))
                 for j, row in enumerate(refs[index]):
                     prediction = native[pairs[j]] if j in pairs else {}
                     shoulder_points.extend(score(row, prediction, half_pixel=True))
@@ -69,6 +80,8 @@ def export(source_dir, runtime, output, *, continuation=False):
             path.replace(output / path.name)
     report = dict(frames=len(rows), **totals, shoulders=summarize(shoulder_points),
                   missedAnnotations=misses)
+    if continuation:
+        report['additionalVisualCheck'] = dict(supplemental, sourceBox=background[0]['box'])
     (output / (video.stem + '-metrics.json')).write_text(json.dumps(report, indent=2) + '\n')
     return report
 
