@@ -121,7 +121,7 @@ To rebuild the embedded code use WABT 1.0.37 with `wat2wasm warehouse/parcel-dot
 
 The optional three-scale browser mode adds a small detector for light cartons with blue print. It checks mirrored proposals, the original detector and foreground support before appending boxes. The single-pass mode is unchanged. This is a narrow supplement. Dark, unprinted or very small parcels still rely on the original detector.
 
-On the sorting regression below, one-to-one mask matches rose from 4 to 17 of 70 (11 gains in close groups). No previous matches were lost and no unmatched predictions were added. All 16 counts are still incomplete. The 174 empty controls remained clear. Package-Seg and Parcel2D predictions were unchanged. Thresholds were reviewed on these sets. Treat these numbers as regression results, not independent validation. On 51 local Package-Seg samples the detector plus masks went from 20.4 to 16.9 frames/s in Node, excluding decoding and rendering.
+On the sorting regression below, one-to-one mask matches rose from 4 to 17 of 70 (11 gains in close groups). No previous matches were lost and no unmatched predictions were added. All 16 counts are still incomplete. The 174 parcel-negative controls remained clear. Package-Seg and Parcel2D predictions were unchanged. Thresholds were reviewed on these sets. Treat these numbers as regression results, not independent validation. On 51 local Package-Seg samples the detector plus masks went from 20.4 to 16.9 frames/s in Node, excluding decoding and rendering.
 
 To repeat training, use an empty output directory, the pinned file-001 recording, the offline DINOv2 backbone and the original Package-Seg ZIP. Only load a checkpoint you produced locally. The offline detector generated 1,169 proposals on 405 frames. Every fifth sorted training image from Package-Seg serves as an abstention example for this supplement. Device and decoder differences can change the weights.
 
@@ -275,7 +275,7 @@ The classifier uses 51 measurements of local colour, edge contrast, geometry and
 | Package-Seg familiar test | 2,389 | 339 / 84 | 372 / 78 |
 | Parcel2D Real test | 408 | 21 / 17 | 24 / 16 |
 
-Package-Seg test gained 53 matches and lost 20. Sixteen new unmatched masks appeared and 22 disappeared. Small parcels near other parcels fell from 36 to 31 matches out of 585. All 174 empty controls remained clear. In a paired Node benchmark of detector and masks only, mean throughput fell from 34.1 to 31.7 FPS. This is still experimental. Overall recall is low and manual verification remains necessary.
+Package-Seg test gained 53 matches and lost 20. Sixteen new unmatched masks appeared and 22 disappeared. Small parcels near other parcels fell from 36 to 31 matches out of 585. All 174 parcel-negative controls remained clear. In a paired Node benchmark of detector and masks only, mean throughput fell from 34.1 to 31.7 FPS. This is still experimental. Overall recall is low and manual verification remains necessary.
 
 On the 12 familiar file-002 frames, visible box matches rose from 4 to 12 of 57. Unmatched predictions fell from 3 to 1. Six additional timestamps marked before running the new comparison gave 7 of 24 matches versus 6, with zero unmatched predictions versus one. These are approximate boxes, not polygon masks. The two samples share a recording and the same camera setup as training. Familiar benchmarks informed selection of the checks.
 
@@ -299,7 +299,7 @@ In Examples → Parcels, load a local conveyor video and select **Один пр�
 | Package-Seg familiar test | 2,389 | 231 / 102 | 339 / 84 |
 | Parcel2D Real test | 408 | 3 / 11 | 21 / 17 |
 
-One-to-one instance mask IoU ≥ 0.50. On Package-Seg test the new model recovered 203 labels and missed 95 previously matched labels. For small parcels with neighbours it matched 36 of 585, up from 8. Both detectors stayed clear on 174 empty controls. These are exploratory results. The new mode still misses most parcels and can confuse conveyor equipment with packages. Check counts manually.
+One-to-one instance mask IoU ≥ 0.50. On Package-Seg test the new model recovered 203 labels and missed 95 previously matched labels. For small parcels with neighbours it matched 36 of 585, up from 8. Both detectors stayed clear on 174 parcel-negative controls. These are exploratory results. The new mode still misses most parcels and can confuse conveyor equipment with packages. Check counts manually.
 
 Training uses the 1,638 Package-Seg training images plus the 120 count_wugu images previously reserved for training. The 147 wugu20230215 validation images are used for tuning. The new detector learns from both whole images and 2 × 2 mosaics drawn from the training split. No test images enter training. The score cutoff and mask-core rule were chosen on development images. On development images the single-pass masks matched 169 labels versus 168 for rectangles. At IoU 0.75 the comparison was 117 versus 34. The --single audit repeats detection and checks both thresholds.
 
@@ -325,7 +325,7 @@ The embedded 3D viewer source is gzip-compressed to keep both standalone panels 
 
 For a weak direct-view detection, the compact model checks agreement with another view (box IoU ≥ 0.80). It rechecks the instance mask at 85% and 135% of the original box size. Both masks must agree with the original (IoU ≥ 0.85 and ≥ 0.80 respectively). The expanded crop including its padding must fit inside the frame. Previously accepted boxes take priority. Run node --test tests/parcel-stability.test.js for crop and suppression checks.
 
-On the familiar Package-Seg test split, matches at mask IoU ≥ 0.50 increased from 228 to 231 of 2,389. One of the three recovered parcels had a nearby neighbour. There were still 102 unmatched predictions. Development gained one match, with 43 unmatched predictions. No previously matched label was lost. All 174 empty controls remained clear. Parcel2D Real remained at 3 of 408, with 11 unmatched predictions. Most dense scenes still need manual review.
+On the familiar Package-Seg test split, matches at mask IoU ≥ 0.50 increased from 228 to 231 of 2,389. One of the three recovered parcels had a nearby neighbour. There were still 102 unmatched predictions. Development gained one match, with 43 unmatched predictions. No previously matched label was lost. All 174 parcel-negative controls remained clear. Parcel2D Real remained at 3 of 408, with 11 unmatched predictions. Most dense scenes still need manual review.
 
 ### Studio pose review in 0.7.13
 
@@ -374,6 +374,11 @@ A second offline experiment used supplemental masks when the same model agreed o
 Fine-tuning the same pilot on the 1,638 original training images and 30 manually reviewed empty training crops failed the release checks. The final third epoch at the fixed 0.85 cutoff matched 427/2,389 on Package-Seg versus 432 previously. It recovered 18 annotations but lost 23. On Parcel2D it recovered 18 without losing a match (291/408), while six sorting frames remained at 12/22. On 174 negative control frames unmatched masks increased from 25 to 33. Eight prior false masks disappeared and 16 new ones appeared. Keep these weights experimental.
 
 Training with 169 extra dense mosaics raised Package-Seg matches from 432 to 457 of 2,389 at the same two-view cutoff. False masks on the 174 control frames rose from 25 to 39. The checkpoint remains an offline experiment.
+
+These controls include conveyor footage with moving non-parcel objects. Of the 39 spurious masks, 36 occurred in 32 of 57 Heathrow baggage-carousel frames and three in 3 of 93 Krispy Kreme frames. The remaining two recordings had zero. At one sample per second, 25 of the Heathrow masks overlapped a mask in an adjacent sample at IoU ≥ 0.50. Examples include suitcases. Requiring persistence alone would still admit false parcel detections.
+
+Requiring both the original and the dense-mosaic checkpoints to agree (each two-view score ≥ 0.85, cross-checkpoint mask IoU ≥ 0.65) reduced false supplemental masks from 39 to 19 across the 174 controls. On Package-Seg all 22 supplemental predictions matched labels, reaching 428/2,389 total. Validation gained three matches. Sorting and Parcel2D gained none. The zero-false-mask release criterion remains unmet.
+
 
 For a separate contour experiment, export raw masks at 0.25 as above, then run the following commands with the official [FastSAM-s checkpoint](https://github.com/ultralytics/assets/releases/download/v8.3.0/FastSAM-s.pt). The script checks the checkpoint digest. It uses only image pixels and model predictions. Use the same input directory and scorer before and after refinement.
 
@@ -572,7 +577,7 @@ The ten-second exports used file-001.mp4 from 35 s, top.mp4 from 35 s and held.m
 
 Add `--retry-reduced` to the offline parcel video or audit command to check frames with no detections after any requested orientation retry. The option defaults to off. It uses centered 152 and 190 pixel views on a neutral 304 pixel canvas. Each box requires one-to-one confirmation at box IoU ≥ 0.65 and room for the 20% mask context inside real image pixels. Masks are computed on the original input. Weights and previously populated frames stay unchanged.
 
-With `--retry-empty` as baseline, matched masks at IoU ≥ 0.50 rose from 85 to 113 of 124 on Parcel2D Real validation and 355 to 388 of 408 on its test split. Unmatched predictions stayed at zero and three respectively. These are regression sets. Package-Seg gained only one match (917/2389, 181 unmatched). All 174 empty controls remained clear. On one 72-frame sorting clip two previously empty frames changed. Processing took 7.58 vs 8.07 seconds on Metal, excluding playback. This does not establish real-time performance or stable video counts.
+With `--retry-empty` as baseline, matched masks at IoU ≥ 0.50 rose from 85 to 113 of 124 on Parcel2D Real validation and 355 to 388 of 408 on its test split. Unmatched predictions stayed at zero and three respectively. These are regression sets. Package-Seg gained only one match (917/2389, 181 unmatched). All 174 parcel-negative controls remained clear. On one 72-frame sorting clip two previously empty frames changed. Processing took 7.58 vs 8.07 seconds on Metal, excluding playback. This does not establish real-time performance or stable video counts.
 
 For an external diagnostic use the 14 selected [Open Images](https://storage.googleapis.com/openimages/web/download_v7.html) photos with 50 Box masks. The manifest preserves credits, source URLs and hashes. The optional download fetches whole annotation shards. The selection includes household and moving boxes with partial labels. It informed scale experiments and is unsuitable for independent certification. With reduced retries only 1/50 masks matched, with five unmatched predictions. Keep these photos out of adaptation.
 
@@ -665,7 +670,7 @@ With the default settings, the offline detector now checks unused proposals afte
 | file-002.mp4 | 39 → 44 of 57 | 2 → 2 | 5 → 7 of 12 |
 | Grasp sequences | 41 → 41 of 42 | 0 → 0 | 11 → 11 of 12 |
 
-All previously matched boxes remained matched. All 174 empty controls remained clear. The 292 Package-Seg box and mask reports were byte-identical to the prior version, with only 910 of 2,389 masks matched. These are regression checks. We inspected file-002 during development after an earlier variant added an unmatched box. The recordings share sorting equipment and the grasp samples overlap other footage. Generalization to unfamiliar packaging and cameras remains unverified.
+All previously matched boxes remained matched. All 174 parcel-negative controls remained clear. The 292 Package-Seg box and mask reports were byte-identical to the prior version, with only 910 of 2,389 masks matched. These are regression checks. We inspected file-002 during development after an earlier variant added an unmatched box. The recordings share sorting equipment and the grasp samples overlap other footage. Generalization to unfamiliar packaging and cameras remains unverified.
 
 Across the three 300-frame excerpts above, all prior boxes were retained. Recovery added 19, 2 and 72 frame-level boxes on file-001, top and held, respectively. These additions include repeated views. The clips lack exhaustive frame labels. Metal preprocessing took 17.49, 22.94 and 18.93 seconds respectively on a development Mac under concurrent load, excluding export. The 12 file-001 review frames produced identical CPU and Metal reports.
 
@@ -680,7 +685,7 @@ The equipment filter checks already accepted boxes against 19 robot and 20 parce
 | file-001.mp4 | 31/48 | 2 → 0 | 1/12 → 2/12 |
 | file-002.mp4 | 39/57 | 7 → 2 | 3/12 → 5/12 |
 
-No previously matched reference was lost. On four conveyor frames an extra box had offset an existing miss, while two other counts became exact. On the ten-second file-001 excerpt the filter removed 61 boxes in 57 of 300 frames. Inspection showed robot components. Preprocessing took 22.97 seconds on one Mac with Metal, excluding the separate annotated export. The 174 empty controls remained clear. The 292 Package-Seg box and mask reports were byte-identical to the previous run, including only 910/2,389 matched masks.
+No previously matched reference was lost. On four conveyor frames an extra box had offset an existing miss, while two other counts became exact. On the ten-second file-001 excerpt the filter removed 61 boxes in 57 of 300 frames. Inspection showed robot components. Preprocessing took 22.97 seconds on one Mac with Metal, excluding the separate annotated export. The 174 parcel-negative controls remained clear. The 292 Package-Seg box and mask reports were byte-identical to the previous run, including only 910/2,389 matched masks.
 
 The first eight frames in equipment-examples.json supply the bank. Four more check the examples. Each row lists equipment boxes followed by parcel boxes in 304-square xywh coordinates on held.mp4 frames 350 + 960 × i. The starting thresholds of 0.80 and 0.20 missed some equipment. The final settings were selected after inspecting development footage. The first three table rows overlap or informed development. The last row uses a different recording from the same setup with approximate boxes fixed before prediction. Occluded packages remain difficult, especially in piles. Similar-looking parcels on other rigs could be rejected. This evidence does not establish release readiness.
 
@@ -700,7 +705,7 @@ node "$SDK/tests/belts/sorting-review.cjs" "$WORK/holdout" "$WORK/after.json" "$
 
 In a frame with at least four accepted packages, two weaker detections can now support a neighbouring package when their corrected geometry agrees with both original boxes at IoU ≥ 0.80. At least one crop must have strong appearance evidence. Only previously trusted neighbours can seed a new detection. The extra box cannot exceed the largest accepted parcel area. The compact panel model is unchanged. For the comparison recipe below pass `--no-consensus` to the prior run to reproduce the original 0.5.20 preprocessor. Use fresh output paths for each run.
 
-The updated detector retained all 1,089 earlier mask rasters pixel for pixel on 292 Package-Seg images. At IoU ≥ 0.50 it gained two matches, reaching 910 of 2,389, with 181 unmatched predictions. Exact counts remained at 19/292. All 174 empty controls stayed clear. The development runs informed the thresholds, including a rejected change that outlined a gripper in top.mp4 frame 1198. The initial version also outlined grippers on held.mp4. With the final restrictions no extra boxes remained on the four familiar clips (16,812 frames). This comparison rechecked all changed batches after tightening the acceptance conditions. It measures changes against the old model, not ground-truth accuracy. These results do not meet the release criteria.
+The updated detector retained all 1,089 earlier mask rasters pixel for pixel on 292 Package-Seg images. At IoU ≥ 0.50 it gained two matches, reaching 910 of 2,389, with 181 unmatched predictions. Exact counts remained at 19/292. All 174 parcel-negative controls stayed clear. The development runs informed the thresholds, including a rejected change that outlined a gripper in top.mp4 frame 1198. The initial version also outlined grippers on held.mp4. With the final restrictions no extra boxes remained on the four familiar clips (16,812 frames). This comparison rechecked all changed batches after tightening the acceptance conditions. It measures changes against the old model, not ground-truth accuracy. These results do not meet the release criteria.
 
 ### Gripper regression on the two sorting recordings
 
@@ -788,7 +793,7 @@ node "$SDK/tests/belts/mask-audit.cjs" test current.json current-masks.json --ca
 python3 "$SDK/tests/belts/mask_review.py" "$ARCHIVE" test prior-masks.json current-masks.json review.html
 ```
 
-On the 292 familiar Package-Seg frames the new pass retained all 903 previous mask matches and added five at IoU ≥ 0.50. Unmatched masks stayed at 181. Precision was 83.38%, recall 38.01%, and 19 frame counts were exact. One earlier mask changed at the pixel level without losing its match. The separate 147-frame development group gained one match with 67 unmatched masks. All 174 empty controls remained clear. On 32 familiar conveyor samples the 65 box matches and 13 unmatched proposals were unchanged.
+On the 292 familiar Package-Seg frames the new pass retained all 903 previous mask matches and added five at IoU ≥ 0.50. Unmatched masks stayed at 181. Precision was 83.38%, recall 38.01%, and 19 frame counts were exact. One earlier mask changed at the pixel level without losing its match. The separate 147-frame development group gained one match with 67 unmatched masks. All 174 parcel-negative controls remained clear. On 32 familiar conveyor samples the 65 box matches and 13 unmatched proposals were unchanged.
 
 The 482-frame SLAM output was byte-identical to the 0.5.19 sidecar and took 20.11 seconds on the development Mac, excluding panel rendering. An early prototype added seven false boxes on equipment. Requiring strong support for the original neighbour eliminated those additions. On an eight-second overhead sorting excerpt, 133 of 242 frames gained one proposal. This is a difference count, not a count of verified parcels. Some stacked packages were still missed. These recordings and benchmark results informed development and cannot certify performance on new cameras.
 
@@ -807,7 +812,7 @@ The optional parcel preprocessor now checks each proposed region against fine im
 | Matched boxes on 32 familiar conveyor frames, out of 101 | 63 | 65 |
 | Unmatched boxes on those frames | 24 | 13 |
 
-The paired mask audit gained 66 matches and lost 30. The conveyor comparison gained five and lost three. All 174 empty controls remained clear. SLAM preprocessing took 17.41 seconds for 482 frames on the development Mac, excluding Studio rendering. These samples informed threshold selection. They do not establish release readiness on unseen video.
+The paired mask audit gained 66 matches and lost 30. The conveyor comparison gained five and lost three. All 174 parcel-negative controls remained clear. SLAM preprocessing took 17.41 seconds for 482 frames on the development Mac, excluding Studio rendering. These samples informed threshold selection. They do not establish release readiness on unseen video.
 
 To retrain the region model with the fine features below, run `python3 "$MODEL/prepare_refiner.py" "$ARCHIVE" . crops` followed by `python3 "$MODEL/train_refiner.py" crops checkpoints`. Both output directories must be new. Use the eighth epoch (checkpoints/verify7.pt) as refiner.pt next to dual.py. Training used the training split, the same 120 validation images with _count_wugu_ in their names as the fine head, and negative crops. The other 147 validation images informed checkpoint selection. The published model was trained on Apple Metal.
 
