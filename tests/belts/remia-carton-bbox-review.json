@@ -1,0 +1,122 @@
+{
+  "model": "Nevico/dfine-small-remia-cartons-v2",
+  "revision": "45bab258749ff82c95c223d3f58920ac7662366b",
+  "match": "confidence-ordered one-to-one box IoU >= 0.50",
+  "primary_confidence": 0.5,
+  "secondary_confidence": [
+    0.9,
+    0.95
+  ],
+  "results": {
+    "Package-Seg test": {
+      "images": 292,
+      "annotated_boxes": 2389,
+      "0.5": {
+        "matched": 627,
+        "false_positives": 505,
+        "missed": 1762,
+        "frames_with_predictions": 269
+      },
+      "0.9": {
+        "matched": 68,
+        "false_positives": 7,
+        "missed": 2321,
+        "frames_with_predictions": 62
+      },
+      "0.95": {
+        "matched": 5,
+        "false_positives": 1,
+        "missed": 2384,
+        "frames_with_predictions": 6
+      }
+    },
+    "Parcel2D Real test": {
+      "images": 294,
+      "annotated_boxes": 408,
+      "0.5": {
+        "matched": 395,
+        "false_positives": 74,
+        "missed": 13,
+        "frames_with_predictions": 288
+      },
+      "0.9": {
+        "matched": 163,
+        "false_positives": 1,
+        "missed": 245,
+        "frames_with_predictions": 135
+      },
+      "0.95": {
+        "matched": 22,
+        "false_positives": 0,
+        "missed": 386,
+        "frames_with_predictions": 22
+      }
+    },
+    "LSCD validation sample": {
+      "images": 40,
+      "annotated_boxes": 541,
+      "0.5": {
+        "matched": 116,
+        "false_positives": 48,
+        "missed": 425,
+        "frames_with_predictions": 29
+      },
+      "0.9": {
+        "matched": 6,
+        "false_positives": 0,
+        "missed": 535,
+        "frames_with_predictions": 4
+      },
+      "0.95": {
+        "matched": 1,
+        "false_positives": 0,
+        "missed": 540,
+        "frames_with_predictions": 1
+      }
+    },
+    "LSCD original detail": {
+      "images": 40,
+      "annotated_boxes": 541,
+      "0.5": {
+        "matched": 114,
+        "false_positives": 52,
+        "missed": 427,
+        "frames_with_predictions": 32
+      },
+      "0.9": {
+        "matched": 13,
+        "false_positives": 0,
+        "missed": 528,
+        "frames_with_predictions": 6
+      },
+      "0.95": {
+        "matched": 5,
+        "false_positives": 0,
+        "missed": 536,
+        "frames_with_predictions": 2
+      }
+    },
+    "Negative controls": {
+      "images": 174,
+      "annotated_boxes": 0,
+      "0.5": {
+        "matched": 0,
+        "false_positives": 1339,
+        "missed": 0,
+        "frames_with_predictions": 147
+      },
+      "0.9": {
+        "matched": 0,
+        "false_positives": 10,
+        "missed": 0,
+        "frames_with_predictions": 9
+      },
+      "0.95": {
+        "matched": 0,
+        "false_positives": 0,
+        "missed": 0,
+        "frames_with_predictions": 0
+      }
+    }
+  }
+}

@@ -1,0 +1,101 @@
+{
+  "decision": "Experimental only. The new proposals preserve all previous reference matches and substantially increase false positives.",
+  "sha256": {
+    "fastsam-carton-proposals.md": "d484618b8d8e831d4ed7f0df535e180099fbfe7effb99acee5fb0f7812e05191",
+    "fastsam-carton-proposals.py": "b589713519c7d22748f4f437014eb11f7852e8754b703c98f6719f6df603ae48",
+    "FastSAM-s.pt": "c9f78716a81c7aff0d608ccc73e1b82ab3aaad86005049f6a92106a0be6d0844",
+    "best.pt": "9e91f996dcb95007081056bf92360ba6079f7c8f1d1cf18d36b60f0a06767438"
+  },
+  "inference": "Full-frame pilot 640 and four 320-pixel pilot crops; FastSAM-s 640. Complete RGB images for LSCD and Package-Seg, predecoded 304px RGB control frames. CPU.",
+  "datasets": {
+    "lscd": {
+      "frames": 40,
+      "annotations": 541,
+      "baseline": {
+        "predicted": 220,
+        "matched": 43,
+        "at75": 24,
+        "fp": 177,
+        "missed": 498,
+        "precision": 0.19545454545454546,
+        "recall": 0.07948243992606285,
+        "meanMatchedOrZeroIoU": 0.21341706121584278
+      },
+      "combined": {
+        "predicted": 327,
+        "matched": 81,
+        "at75": 59,
+        "fp": 246,
+        "missed": 460,
+        "precision": 0.24770642201834864,
+        "recall": 0.14972273567467653,
+        "meanMatchedOrZeroIoU": 0.25683301631204325
+      },
+      "retained": 43,
+      "lost": 0,
+      "gained": 38,
+      "added": 107,
+      "addedMatched": 38
+    },
+    "package": {
+      "frames": 292,
+      "annotations": 2389,
+      "baseline": {
+        "predicted": 3688,
+        "matched": 1073,
+        "at75": 582,
+        "fp": 2615,
+        "missed": 1316,
+        "precision": 0.29094360086767895,
+        "recall": 0.4491419003767267,
+        "meanMatchedOrZeroIoU": 0.2531585080198828
+      },
+      "combined": {
+        "predicted": 4179,
+        "matched": 1190,
+        "at75": 663,
+        "fp": 2989,
+        "missed": 1199,
+        "precision": 0.2847571189279732,
+        "recall": 0.4981163666806195,
+        "meanMatchedOrZeroIoU": 0.24768113069087022
+      },
+      "retained": 1073,
+      "lost": 0,
+      "gained": 117,
+      "added": 491,
+      "addedMatched": 117
+    },
+    "controls": {
+      "frames": 174,
+      "annotations": 0,
+      "baseline": {
+        "predicted": 537,
+        "matched": 0,
+        "at75": 0,
+        "fp": 537,
+        "missed": 0,
+        "precision": 0,
+        "recall": null,
+        "meanMatchedOrZeroIoU": 0,
+        "framesWithFalsePositives": 125
+      },
+      "combined": {
+        "predicted": 744,
+        "matched": 0,
+        "at75": 0,
+        "fp": 744,
+        "missed": 0,
+        "precision": 0,
+        "recall": null,
+        "meanMatchedOrZeroIoU": 0,
+        "framesWithFalsePositives": 139
+      },
+      "retained": 0,
+      "lost": 0,
+      "gained": 0,
+      "added": 207,
+      "addedMatched": 0
+    }
+  }
+}
