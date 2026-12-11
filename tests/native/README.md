@@ -1358,3 +1358,23 @@ On the moving-carton recording, box matches fell from 5 to 1 of 14 and
 unmatched detections fell from 19 to 11. The empty conveyor still produced
 70 detections in eight frames, down from 73. The mined checkpoint fails
 the recall and empty-conveyor checks and remains experimental.
+
+### Can a confidence threshold recover moving cartons?
+
+Diagnostic on the same eight frames of each conveyor recording. Score
+every candidate with each frozen classifier, enumerate the distinct scores,
+and retain boxes at or above each score. For each classifier, the table
+uses the highest threshold that still matches 11 of the 14 reference boxes.
+The last column instead sets the threshold strictly above the maximum
+score observed on the empty conveyor and reports the resulting carton hits.
+
+| Classifier | Threshold for 11 hits (rounded) | Unmatched on carton video | Detections on empty video | Hits with zero empty detections |
+| --- | ---: | ---: | ---: | ---: |
+| Original appearance | 0.04973 | 27 | 31 | 5 |
+| Stacked training | 0.13374 | 57 | 13 | 0 |
+| Spatial features | 0.07838 | 51 | 92 | 0 |
+| Spatial with mined negatives | 0.01623 | 65 | 100 | 0 |
+
+Raw masks localize 13 of the 14 appearances before the classifier. These
+retrospective operating points diagnose score overlap with equipment;
+they use evaluation labels and must not be used as deployment thresholds.
