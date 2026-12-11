@@ -210,10 +210,13 @@ def load(runtime, *, include_tiles=False, verify_moderate=False, coreml=False, b
             out.append(q)
         return out
 
-    def infer(frame):
+    def infer(frame, *, include_selected=False):
         raw = [q for q in estimate(frame) if q[0] >= .30]
         initial = [q[1] for q in raw if q[0] >= 0.4]
-        checked = [q[1] for q in select(raw, [q for q in estimate(frame, True) if q[0] >= .30]) if supported(frame, q)]
+        selected = select(raw, [q for q in estimate(frame, True) if q[0] >= .30])
+        checked = [q[1] for q in selected if supported(frame, q)]
+        if include_selected:
+            return initial, [q[1] for q in selected], checked
         return (initial, checked)
     if batch_tiles:
         return infer, estimate, supported, many

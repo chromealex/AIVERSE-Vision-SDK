@@ -26,13 +26,17 @@ def compare(video, xml, infer):
                 pixels = reader.stdout.read(640 * 480 * 3)
                 frame = Image.frombytes('RGB', (640, 480), pixels)
                 boxes = [dict(box=[v * 640 / 384 for v in row['box']]) for row in rows]
-                initial, verified = infer(frame)
+                initial, selected, verified = infer(frame, include_selected=True)
                 before = set(assign(boxes, initial))
+                middle = set(assign(boxes, selected))
                 after = set(assign(boxes, verified))
                 counts = dict(annotated=len(rows), initialMatched=len(before),
                               verifiedMatched=len(after), initialUnmatched=len(initial)-len(before),
                               verifiedUnmatched=len(verified)-len(after), gained=len(after-before),
-                              lost=len(before-after))
+                              lost=len(before-after), selectedMatched=len(middle),
+                              selectedUnmatched=len(selected)-len(middle),
+                              selectionLost=len(before-middle), selectionGained=len(middle-before),
+                              verificationLost=len(middle-after), verificationGained=len(after-middle))
                 frames.append(dict(frame=index, **counts))
                 totals.update(counts)
             if reader.stdout.read(1) or reader.wait():
@@ -49,12 +53,16 @@ if __name__ == '__main__':
     parser.add_argument('runtime', type=Path)
     parser.add_argument('data', type=Path)
     parser.add_argument('output', type=Path)
+    parser.add_argument('--extra', nargs=2, type=Path, action='append', default=[],
+                        metavar=('VIDEO', 'XML'), help='Additional annotated 384x288 CAVIAR clip')
     args = parser.parse_args()
     infer = load(args.runtime)
     reports = []
     for view, prefix in [('cor', 'c'), ('front', 'f')]:
         reports.append(compare(args.data / f'EnterExitCrossingPaths1{view}.mpg',
                                args.data / f'{prefix}eecp1gt.xml', infer))
+    for video, xml in args.extra:
+        reports.append(compare(video, xml, infer))
     args.output.write_text(json.dumps(reports, indent=2) + '\n')
     for report in reports:
         print(report['clip'], len(report['frames']), report['totals'])
