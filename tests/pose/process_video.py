@@ -25,7 +25,7 @@ def decode_command(source, width, height, fps):
             '-vf', filters, '-pix_fmt', 'rgb24', '-f', 'rawvideo', 'pipe:1']
 
 
-def process(source, runtime, output, *, mirror_agreement=False, cpu_threads=4, timings=None, overlap_export=False):
+def process(source, runtime, output, *, mirror_agreement=False, cpu_threads=4, timings=None, overlap_export=False, coreml=False):
     started = perf_counter()
     infer_seconds = render_seconds = write_seconds = 0.
     if not output.name.endswith('.pose.json'):
@@ -35,7 +35,7 @@ def process(source, runtime, output, *, mirror_agreement=False, cpu_threads=4, t
     for name in ('rtmo.zip', 'rtm.zip'):
         if hashlib.sha256((runtime / name).read_bytes()).hexdigest() != digests['Runtime/' + name]:
             raise ValueError('Unexpected model archive: ' + name)
-    infer = load(runtime, cpu_threads=cpu_threads)
+    infer = load(runtime, cpu_threads=cpu_threads, coreml=coreml)
     width, height, fps = 640, 480, 12
     size = width * height * 3
     decode = decode_command(source, width, height, fps)
@@ -85,7 +85,7 @@ def process(source, runtime, output, *, mirror_agreement=False, cpu_threads=4, t
         report.replace(output)
     if timings is not None:
         elapsed = perf_counter() - started
-        timings.update(frames=len(rows), cpuThreads=cpu_threads, elapsedSeconds=elapsed,
+        timings.update(frames=len(rows), provider='coreml' if coreml else 'cpu', cpuThreads=cpu_threads, elapsedSeconds=elapsed,
                        exportFps=len(rows)/elapsed,
                        inferenceSeconds=infer_seconds, renderSeconds=render_seconds,
                        encoderInputSeconds=write_seconds)
@@ -100,6 +100,8 @@ if __name__ == '__main__':
                         help='Include experimental poses supported by corresponding mirrored joints')
     parser.add_argument('--cpu-threads', type=int, default=4,
                         help='Number of CPU threads per ONNX inference session (default: 4)')
+    parser.add_argument('--coreml', action='store_true',
+                        help='Use Core ML for supported pose detector layers on macOS')
     parser.add_argument('--overlap-export', action='store_true',
                         help='Render and encode the previous skeleton frame during inference')
     parser.add_argument('--timings', action='store_true',
@@ -109,7 +111,7 @@ if __name__ == '__main__':
         parser.error('CPU thread count must be positive')
     timings = {} if args.timings else None
     count = process(args.source, args.runtime, args.output, mirror_agreement=args.mirror_agreement,
-                    cpu_threads=args.cpu_threads, timings=timings, overlap_export=args.overlap_export)
+                    cpu_threads=args.cpu_threads, timings=timings, overlap_export=args.overlap_export, coreml=args.coreml)
     if args.timings:
         print(json.dumps(timings))
     else:

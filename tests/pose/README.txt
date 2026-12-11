@@ -786,3 +786,14 @@ runs in serial/overlap/overlap/serial order exported at 5.19/5.38/5.41/5.18
 frames/s. The four embedded MP4s and frame counts matched byte for byte.
 The packaged panel in Chrome played the 12 fps review at half speed and
 showed the matching counter on all 20 sampled frames. This is a local offline export measurement.
+
+For custom skeleton-only video exports on macOS, pass --coreml to
+process_video.py to use the existing Core ML provider for supported detector
+layers. The separate pose verification model runs on CPU. Add --timings
+to record the provider and complete wall-clock rate, including model startup,
+decoding, rendering, encoding and packaging. With --overlap-export and four
+CPU threads, two 36-frame retail excerpts yielded 5.40 and 5.26 FPS on CPU
+versus 12.30 and 11.80 FPS with Core ML on this Mac (one run per setting).
+For each clip the two encoded MP4 checksums and all 36 count rows matched.
+This compares backend parity on those frames; misses shared by both backends
+remain possible. Real-time camera latency is outside this offline test.
