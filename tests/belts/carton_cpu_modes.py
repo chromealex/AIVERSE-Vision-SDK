@@ -11,7 +11,7 @@ import numpy as np
 import torch
 from ultralytics import FastSAM, YOLO
 
-from carton_masked_crops import crop_selector
+from carton_masked_crops import crop_selector, size_selector
 from carton_video_resolution import decode
 from carton_visible_mask_audit import compare, visible_masks
 
@@ -46,7 +46,8 @@ def run(args):
         if not candidate.get('shared'):
             raise ValueError('Expected a classifier trained with shared full-frame features')
         shared = crop_selector(YOLO(args.backbone).model.cpu().eval(), candidate)
-        modes = [('baseline', 8, plain), ('shared', 8, shared)]
+        mixed = size_selector(YOLO(args.backbone).model.cpu().eval(), candidate, head)
+        modes = [('baseline', 8, plain), ('shared', 8, shared), ('small_crops', 8, mixed)]
     else:
         encoder = YOLO(args.backbone).model.cpu().eval().fuse(verbose=False)
         fused = crop_selector(encoder, head)

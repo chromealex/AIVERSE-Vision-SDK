@@ -319,6 +319,26 @@ def crop_selector(backbone, head):
     return select
 
 
+def size_selector(backbone, shared_head, detail_head):
+    """Use the crop encoder for proposals smaller than 32 squared on the 304 scoring raster."""
+    if not shared_head.get('shared') or detail_head.get('shared'):
+        raise ValueError('Expected a shared classifier and a separate crop classifier')
+    if shared_head.get('negative_source') != detail_head.get('negative_source'):
+        raise ValueError('Both heads must have the same negative-recording exclusion')
+    detail, shared = crop_selector(backbone, detail_head), crop_selector(backbone, shared_head)
+    def select(image, proposals):
+        masks = list(proposals)
+        small, large = [], []
+        for mask in masks:
+            area = np.count_nonzero(mask)
+            if area:
+                group = small if area * 304**2 < 32**2 * mask.size else large
+                group.append(mask)
+        accepted = {id(mask) for mask in detail(image, small) + shared(image, large)}
+        return [mask for mask in masks if id(mask) in accepted]
+    return select
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('sam', 'backbone', 'head'):
@@ -344,7 +364,10 @@ def main():
     variants = packages.add_mutually_exclusive_group()
     variants.add_argument('--original-crops', action='store_true', help='Classify from original pixels using 304-raster proposals')
     variants.add_argument('--tiles', action='store_true', help='Add nonduplicate contours from four overlapping views')
-    sub.add_parser('sorting').add_argument('replay', type=Path)
+    sorting = sub.add_parser('sorting')
+    sorting.add_argument('replay', type=Path)
+    for check_mode in (check, packages, sorting):
+        check_mode.add_argument('--small-head', type=Path, help='Use separate crop features for small mask proposals')
     args = parser.parse_args()
     torch.set_num_threads(3)
     backbone = YOLO(args.backbone).model.cpu().eval()
@@ -352,7 +375,11 @@ def main():
         fit(args, backbone)
         return
     head = torch.load(args.head, map_location='cpu', weights_only=True)
-    select = crop_selector(backbone, head)
+    if args.small_head:
+        detail = torch.load(args.small_head, map_location='cpu', weights_only=True)
+        select = size_selector(backbone, head, detail)
+    else:
+        select = crop_selector(backbone, head)
     if args.command in ('packages', 'sorting'):
         archive = getattr(args, 'originals', None)
         tiles = getattr(args, 'tiles', False)
@@ -368,7 +395,7 @@ def main():
                           controls=evaluate(args.controls, args.sam, crop_filter=select, exclude=head.get('negative_source')),
                           training={k: head[k] for k in ('images', 'positives', 'negatives', 'negative_source', 'mined_count') if k in head},
                           weights={k: hashlib.sha256(getattr(args,k).read_bytes()).hexdigest()
-                                   for k in ('sam', 'backbone', 'head')}), indent=2))
+                                   for k in ('sam', 'backbone', 'head', 'small_head') if getattr(args, k)}), indent=2))
 
 
 if __name__ == '__main__':
