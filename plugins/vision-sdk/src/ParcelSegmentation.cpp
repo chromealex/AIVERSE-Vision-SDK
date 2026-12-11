@@ -118,17 +118,50 @@ bool passesTextureGate(const uint8_t* data, int channels) {
         for (double s : {total,sq,corners,edges}) add(s/count);
         for (int bin : bins) add(double(bin)/count);
     }
+    // All block origins and extents align to four pixels. Sum each 4x4 cell
+    // once, then use an integral image of these cells for the overlapping blocks.
+    // Gray levels are multiples of 1/4. Even full-frame squared sums are
+    // exactly representable in double, so regrouping does not move histogram bins.
+    static_assert(side % 4 == 0);
+    struct TileStats {
+        double gray, square, chroma;
+        int light, ink;
+    };
+    constexpr int grid = side/4 + 1;
+    std::vector<TileStats> prefix(grid*grid);
+    const double bright = mean+sd, dark = mean-.6*sd;
+    for (int ty = 1; ty < grid; ++ty) {
+        TileStats row{};
+        for (int tx = 1; tx < grid; ++tx) {
+            for (int j = 0; j < 4; ++j) for (int i = 0; i < 4; ++i) {
+                const int p = ((ty-1)*4+j)*side + (tx-1)*4+i;
+                const double value = gray[p];
+                row.gray += value;
+                row.square += value*value;
+                row.chroma += chroma[p];
+                row.light += value > bright;
+                row.ink += value < dark;
+            }
+            const auto& above = prefix[(ty-1)*grid+tx];
+            prefix[ty*grid+tx] = {above.gray+row.gray, above.square+row.square,
+                                  above.chroma+row.chroma, above.light+row.light, above.ink+row.ink};
+        }
+    }
     for (int span : {8,16,32}) {
         std::array<int,64> hist{};
         int count = 0;
         for (int y = 0; y <= side-span; y += span/2) for (int x = 0; x <= side-span; x += span/2) {
-            double total = 0, sq = 0, colour = 0;
-            int light = 0, ink = 0;
-            for (int j = y; j < y+span; ++j) for (int i = x; i < x+span; ++i) {
-                const int p = j*side+i;
-                total += gray[p]; sq += gray[p]*gray[p]; colour += chroma[p];
-                light += gray[p] > mean+sd; ink += gray[p] < mean-.6*sd;
-            }
+            const int start = y/4*grid + x/4, extent = span/4;
+            const auto& tl = prefix[start];
+            const auto& tr = prefix[start+extent];
+            const auto& bl = prefix[start+extent*grid];
+            const auto& br = prefix[start+extent*grid+extent];
+            auto sumBlock = [&](auto field) {
+                return (br.*field) - (bl.*field) - (tr.*field) + (tl.*field);
+            };
+            const double total = sumBlock(&TileStats::gray), sq = sumBlock(&TileStats::square);
+            const double colour = sumBlock(&TileStats::chroma);
+            const int light = sumBlock(&TileStats::light), ink = sumBlock(&TileStats::ink);
             const int n = span*span;
             const double avg = total/n, sdBlock = std::sqrt(std::max(0., sq/n-avg*avg))/scale;
             const int tone = std::clamp(int(std::floor(2+(avg-mean)/scale)),0,3);

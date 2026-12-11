@@ -35,6 +35,16 @@ python3 tests/native/compare_replay_speed.py before/parcel_rasters after/parcel_
 
 On an Apple M3 Ultra with native arm64 Clang -O3, grouping four output channels in each convolution reduced the median for 292 Package-Seg frames from 7.209 to 4.296 seconds. Boxes and mask runs retained the replay digest above. On the separate 174 parcel-free control frames, both builds returned identical output.
 
+The texture gate now reuses sums from aligned 4 × 4 cells across its overlapping 8-, 16- and 32-pixel blocks. On the same arm64 replay path, the following median times include reading prepared RGB and emitting instance masks. They exclude video decode and Studio rendering.
+
+| Replay | Frames | Before | With shared block sums |
+| --- | ---: | ---: | ---: |
+| Package-Seg test | 292 | 4.308 s | 4.118 s |
+| Parcel2D | 294 | 1.590 s | 1.405 s |
+| Parcel-free controls | 174 | 0.275 s | 0.173 s |
+
+The serialized results matched byte-for-byte in all six timed runs of each replay. A separate comparison of all 192 block histogram counts and the gate decision matched on 913 recorded RGB frames across five sets and on 12 generated RGB/RGBA frames, including near-uniform input.
+
 ## Locate missed instances
 
 Build the optional parcel_proposal_trace diagnostic. It runs the unchanged dense detector on each full frame, including frames that the texture filter would skip. No annotations enter inference. Compare the trace with the normal plugin replay on the same RGB stream:
