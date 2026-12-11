@@ -160,7 +160,7 @@ def mined_background(sam, backbone, replay, source, teacher, context, shared):
         if masks:
             encode = frame_vectors if shared else crop_vectors
             embeddings = encode(backbone, image, masks, context=context)
-            accepted = embeddings @ head['w'] + head['b'] >= 0
+            accepted = projected_features(embeddings, head) @ head['w'] + head['b'] >= 0
             rows.extend(embeddings[accepted])
     if not rows:
         raise ValueError('No false positives found in the selected negative recording')
@@ -209,6 +209,14 @@ def fit(args, backbone):
         sample_weights = torch.cat((sample_weights, torch.full((len(hard),), .1*len(y)/len(hard))))
         x = torch.cat((x, hard))
         y = torch.cat((y, torch.zeros(len(hard))))
+    projection = {}
+    if getattr(args, 'nonlinear', False):
+        # A fixed random Fourier basis adds an RBF-like similarity term to the linear head.
+        generator = torch.Generator().manual_seed(2612)
+        basis = torch.randn(x.shape[1], 256, generator=generator) * 4
+        phase = torch.rand(256, generator=generator) * (2 * np.pi)
+        projection = dict(basis=basis, phase=phase)
+        x = projected_features(x, projection)
     w, b = torch.zeros(x.shape[1], requires_grad=True), torch.zeros((), requires_grad=True)
     opt = torch.optim.LBFGS([w, b], max_iter=100, line_search_fn='strong_wolfe')
     def closure():
@@ -217,7 +225,7 @@ def fit(args, backbone):
         loss.backward()
         return loss
     opt.step(closure)
-    torch.save(dict(w=w.detach(), b=b.detach(), context=args.context, shared=args.shared, images=files, positives=positives, negatives=len(y)-positives,
+    torch.save(dict(**projection, w=w.detach(), b=b.detach(), context=args.context, shared=args.shared, images=files, positives=positives, negatives=len(y)-positives,
                     negative_source=negative_source, mined_count=mined_count),
                args.head)
 
@@ -315,6 +323,13 @@ def score_replay(replay, weights, select, *, sorting=False, originals=None, tile
     return totals
 
 
+def projected_features(vectors, head):
+    if 'basis' not in head:
+        return vectors
+    fourier = torch.cos(vectors @ head['basis'] + head['phase'])
+    return torch.cat((vectors, fourier * (2 / fourier.shape[1])**.5), dim=1)
+
+
 def crop_selector(backbone, head):
     encode = frame_vectors if head.get('shared', False) else crop_vectors
     def select(image, proposals):
@@ -322,7 +337,7 @@ def crop_selector(backbone, head):
         if not masks:
             return []
         vectors = encode(backbone, image, masks, context=head.get('context', False))
-        logits = vectors @ head['w'] + head['b']
+        logits = projected_features(vectors, head) @ head['w'] + head['b']
         return [mask for mask, logit in zip(masks, logits, strict=True) if logit >= 0]
     return select
 
@@ -394,6 +409,7 @@ def main():
     sub.add_parser('fit').add_argument('photos', type=Path)
     sub.add_parser('fit-packages').add_argument('archive', type=Path)
     mixed = sub.add_parser('fit-mixed', help='Fit the same classifier on both training sets')
+    mixed.add_argument('--nonlinear', action='store_true', help='Add fixed Fourier features to the mask classifier')
     mixed.add_argument('--shared', action='store_true', help='Pool all masks from one full-frame feature encoder pass')
     mixed.add_argument('--context', action='store_true', help='Include an unmasked crop with 25% padding per side')
     mixed.add_argument('--mine', nargs=3, metavar=('TEACHER', 'CONTROL_REPLAY', 'SOURCE'),

@@ -1,0 +1,113 @@
+{
+  "baseline": "carton-surface-review-results.json",
+  "variant": "fit-mixed --context --nonlinear; use as --small-head with --neighbors --reject-surfaces",
+  "decision": "Offline experiment only: regressions on sorting pairs and Package-Seg false masks.",
+  "packages": {
+    "images": 124,
+    "matched": 269,
+    "cartons": 1035,
+    "proposals": 532,
+    "touching_pairs": 538,
+    "both_matched": 38,
+    "area": {
+      "under_32_squared": {
+        "references": 634,
+        "matched": 91
+      },
+      "32_to_64_squared": {
+        "references": 379,
+        "matched": 161
+      },
+      "64_squared_and_up": {
+        "references": 22,
+        "matched": 17
+      }
+    }
+  },
+  "sorting": {
+    "images": 16,
+    "matched": 34,
+    "cartons": 70,
+    "proposals": 49,
+    "touching_pairs": 50,
+    "both_matched": 14,
+    "area": {
+      "under_32_squared": {
+        "references": 58,
+        "matched": 27
+      },
+      "32_to_64_squared": {
+        "references": 12,
+        "matched": 7
+      },
+      "64_squared_and_up": {
+        "references": 0,
+        "matched": 0
+      }
+    }
+  },
+  "moving_cartons": {
+    "matched": 8,
+    "cartons": 14,
+    "proposals": 16
+  },
+  "controls": {
+    "Heathrow.ogv": {
+      "frames": 57,
+      "false_masks": 20,
+      "frames_with_false_masks": 13
+    },
+    "Krispy_Kreme.ogv": {
+      "frames": 93,
+      "false_masks": 15,
+      "frames_with_false_masks": 12
+    },
+    "Conveyor.webm": {
+      "frames": 8,
+      "false_masks": 0,
+      "frames_with_false_masks": 0
+    },
+    "Ramgoolam.webm": {
+      "frames": 16,
+      "false_masks": 2,
+      "frames_with_false_masks": 2
+    }
+  },
+  "weights": {
+    "sam": "c9f78716a81c7aff0d608ccc73e1b82ab3aaad86005049f6a92106a0be6d0844",
+    "backbone": "55ed65c56c91713d23e8402371c6c49a6fd84f257f7dce452e8d70e41dcbe152",
+    "head": "6fa17822fbe0a68d4cd3ad31713ed9b44cc117a66ee926521ea8b7bb00d4e903",
+    "small_head": "d958b9323de9575b0f71bbd79c2f5aa53bef3ec3de861dbf29d58c03c3b3993f"
+  },
+  "timing": {
+    "frames": 90,
+    "threads": 3,
+    "clip_sha256": "9862b05d4f654ef670267e2e12983df4b88ad70867f2f8ec3d3c560ec066ed44",
+    "stages": [
+      "proposal",
+      "classifier",
+      "surface"
+    ],
+    "scope": "Warmed CPU inference on successive 304-square frames, alternating mode order. Excludes decoding and display.",
+    "results": {
+      "linear": {
+        "fps": 3.81,
+        "mean_stage_ms": [
+          113.521,
+          148.686,
+          0.021
+        ],
+        "p95_ms": 361.73
+      },
+      "fourier": {
+        "fps": 3.9,
+        "mean_stage_ms": [
+          108.426,
+          148.135,
+          0.024
+        ],
+        "p95_ms": 349.7
+      }
+    }
+  }
+}
