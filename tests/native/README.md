@@ -3010,3 +3010,16 @@ from 177 to 179. Both recordings were excluded from the mix. On 147 Package-Seg
 development photos matches went from 342 to 402 of 1,538, unmatched masks
 from 139 to 270, and fully matched touching pairs from 25 to 33 of 396.
 The comparison covers the whole refit, including the original training photos.
+
+To compare the refit at a development precision floor, run
+`calibrate-parcel-masks.py` with `--size 640 --single-pass --min-precision
+0.7110187110187111 --thresholds {50..94..2}e-2` in Bash or Zsh. The 23
+cutoffs were evaluated only on the 147 development photos. The selected
+0.60 cutoff reproduced its precision (74.59%) and recall (20.61%) in a
+separate direct inference run. The parent at 0.50 had 71.10% and 22.24%.
+With both settings frozen, on 292 Package-Seg test photos (2,389 parcels)
+parent/refit matched 783/647 with 271/536 false masks and detected both
+members of 121/79 touching pairs out of 1,039. All 25 refit images with
+a correct count still had mask errors. On the separate 57 empty Heathrow
+frames detections fell from 177 to 88, but square-input SLAM-2 recall
+remained 1/6. The development precision floor did not transfer to test.

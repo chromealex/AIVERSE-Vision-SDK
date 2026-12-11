@@ -46,13 +46,17 @@ def export_thresholds(weights, dataset, names, size, paths):
                     stream.write(json.dumps(dict(image=name, runs=runs[:count])) + '\n')
 
 
-def calibrate(weights, dataset, size, single_pass=False, min_recall=None, min_precision=None):
+def calibrate(weights, dataset, size, single_pass=False, min_recall=None, min_precision=None, thresholds=None):
     if size <= 0:
         raise ValueError('Expected positive inference size')
     names = json.loads((dataset/'names.json').read_text())
     if len(names) != 147 or len(set(names)) != 147 or not all(n.startswith('images/val/') and '_wugu20230215_' in n for n in names):
         raise ValueError('Expected the Package-Seg development split')
-    thresholds = THRESHOLDS if min_recall is None else (.05, .15, *THRESHOLDS)
+    if thresholds is None:
+        thresholds = THRESHOLDS if min_recall is None else (.05, .15, *THRESHOLDS)
+    elif not thresholds or not all(0 < cut < 1 for cut in thresholds):
+        raise ValueError('Expected confidence thresholds strictly between zero and one')
+    thresholds = sorted(set(thresholds))
     trials = []
     with tempfile.TemporaryDirectory() as tmp:
         paths = {cut: Path(tmp)/f'{cut}.jsonl' for cut in thresholds}
@@ -81,6 +85,8 @@ if __name__ == '__main__':
     parser.add_argument('dataset', type=Path)
     parser.add_argument('--size', type=int, default=480)
     parser.add_argument('--single-pass', action='store_true', help='Reuse masks from the lowest threshold')
+    parser.add_argument('--thresholds', type=float, nargs='+',
+                        help='Search these confidence thresholds on development images')
     floor = parser.add_mutually_exclusive_group()
     floor.add_argument('--min-precision', type=float, help='Choose the highest recall meeting this development precision; null if none qualify')
     floor.add_argument('--min-recall', type=float, help='Choose the most precise cutoff meeting this development recall; null if none qualify')
@@ -89,4 +95,4 @@ if __name__ == '__main__':
         parser.error('--min-recall must be in [0, 1]')
     if args.min_precision is not None and not 0 <= args.min_precision <= 1:
         parser.error('--min-precision must be in [0, 1]')
-    print(json.dumps(calibrate(args.weights, args.dataset, args.size, args.single_pass, args.min_recall, args.min_precision), indent=2))
+    print(json.dumps(calibrate(args.weights, args.dataset, args.size, args.single_pass, args.min_recall, args.min_precision, args.thresholds), indent=2))
