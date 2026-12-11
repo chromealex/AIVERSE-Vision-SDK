@@ -1450,3 +1450,53 @@ Per-reference comparison on Package-Seg test found 743 retained matches,
 356 retained, 13 recovered and nine lost. On moving cartons both classifiers
 matched 10 of 14 appearances, while extras rose from 11 to 13. On the empty
 conveyor, extras fell from 38 to 36. These regressions rule out promotion.
+
+### Coverage before carton classification
+
+Run `python tests/native/parcel_proposal_coverage.py DATASET FastSAM-s.pt`
+on the prepared Package-Seg split. A reference is covered when any raw
+proposal has mask IoU at least 0.50. This diagnostic can credit one proposal
+to multiple references and retains overlaps. It measures the opportunity
+for a selector operating on unchanged masks. It does not measure precision
+or the number of parcels that the plugin can separate simultaneously.
+Pixel-centre rasterization matched the JavaScript scorer byte-for-byte on
+all 3,927 validation and test reference instances.
+
+| Validation input | Network size | Raw proposals | Covered of 1,538 | Covered small parcels of 1,064 |
+| --- | ---: | ---: | ---: | ---: |
+| 360 × 202 | 640 | 4,409 | 647 | 239 |
+| Prepared 304 × 304 | 640 | 3,053 | 582 | 225 |
+| 360 × 202 | 960 | 4,146 | 613 | 234 |
+| Prepared 304 × 304 | 960 | 3,060 | 473 | 196 |
+
+Use `--square` to retain the prepared raster and `--image-size 960` for the
+larger network input. Small parcels occupy less than 1% of the scoring
+image. All four comparisons used the same FastSAM confidence, NMS settings
+and 40-pixel minimum proposal area in the input view. The square benchmark
+raster was already resampled during dataset preparation.
+
+At size 640, the frozen prototype classifier on the square validation
+input produced 444 matched disjoint masks and 475 extras, compared with
+365 and 433 on the rectangular input. On the separate test set it produced
+802 matches and 1,453 extras, versus 774 and 1,029. Changing the raster can
+improve final recall even when fewer unfiltered proposals cover references,
+but the extra false detections prevent using the change as a release default.
+
+The `--tiles` variant keeps the full 360 × 202 view and adds four 176-square
+crops covering the full prepared image with 48 pixels of overlap. Each crop
+goes through the same rectangular preprocessing. Count all five views before
+classification and deduplication. Use `--archive package-seg.zip` separately
+to run on the original JPEGs; all 439 source JPEGs in these splits are 640-square.
+
+| Split and view, size 640 | Proposals | Covered references | Covered small parcels |
+| --- | ---: | ---: | ---: |
+| Validation, full rectangular | 4,409 | 647 / 1,538 | 239 / 1,064 |
+| Validation, full plus tiles | 10,597 | 692 / 1,538 | 279 / 1,064 |
+| Validation, original JPEG | 2,434 | 443 / 1,538 | 182 / 1,064 |
+| Test, full rectangular | 7,584 | 1,456 / 2,389 | 694 / 1,415 |
+| Test, full plus tiles | 20,199 | 1,520 / 2,389 | 737 / 1,415 |
+| Test, original JPEG | 5,358 | 1,080 / 2,389 | 517 / 1,415 |
+
+Even with five views, 869 test references have no individual raw mask at
+IoU 0.50. Reaching the 90% recall gate requires changes to mask generation
+or refinement beyond selecting the current candidate set.

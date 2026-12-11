@@ -27,8 +27,8 @@ def score(boxes, labels):
     return len(found), len(boxes)-len(found)
 
 
-def segment(model, frame):
-    result, = model.predict(frame, imgsz=640, conf=.4, iou=.9, retina_masks=True, device='cpu', verbose=False)
+def segment(model, frame, image_size=640):
+    result, = model.predict(frame, imgsz=image_size, conf=.4, iou=.9, retina_masks=True, device='cpu', verbose=False)
     if result.masks is not None:
         for mask in result.masks.data.cpu().numpy():
             visible = mask > .5

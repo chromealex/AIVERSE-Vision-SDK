@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'belts'))
 from parcel_instance_masks import encode_instances
 
 
-def evaluate(sample, weights, checkpoints, export=None, package=False):
+def evaluate(sample, weights, checkpoints, export=None, package=False, image_size=640, square=False):
     if export and len(checkpoints) != 1:
         raise ValueError('Mask export requires exactly one classifier')
     replay = []
@@ -37,17 +37,18 @@ def evaluate(sample, weights, checkpoints, export=None, package=False):
     totals = {name:[0,0] for name in ['raw', *heads]}
     references = 0
     for rgb, row in zip(images, rows, strict=True):
-        image = cv2.resize(rgb, (360,202), interpolation=cv2.INTER_AREA)
+        image = rgb if square else cv2.resize(rgb, (360,202), interpolation=cv2.INTER_AREA)
+        height, width = image.shape[:2]
         labels = []
         for parts in row['instances']:
             xy = np.concatenate([np.asarray(p).reshape(-1,2) for p in parts])
-            xy = xy * [360/row['width'], 202/row['height']]
+            xy = xy * [width/row['width'], height/row['height']]
             left, top = xy.min(0)
             w, h = xy.max(0) - xy.min(0)
             labels.append((left,top,w,h))
         references += len(labels)
         boxes, masks = [], []
-        for mask, box in segment(sam, np.ascontiguousarray(image[..., ::-1])):
+        for mask, box in segment(sam, np.ascontiguousarray(image[..., ::-1]), image_size):
             boxes.append(box)
             masks.append(mask.astype(np.uint8))
         variants = {'raw':boxes}
@@ -77,6 +78,8 @@ if __name__ == '__main__':
     parser.add_argument('sample', type=Path)
     parser.add_argument('weights', type=Path)
     parser.add_argument('checkpoints', nargs='+', type=Path)
+    parser.add_argument('--image-size', type=int, choices=(640,960), default=640)
+    parser.add_argument('--square', action='store_true', help='Keep the prepared 304-square raster')
     parser.add_argument('--package', action='store_true', help='Use a prepared Package-Seg validation or test split')
     parser.add_argument('--export', type=Path, help='Write disjoint instance masks for stacked-carton-score.cjs')
     evaluate(**vars(parser.parse_args()))
