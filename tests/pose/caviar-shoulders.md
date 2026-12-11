@@ -494,3 +494,18 @@ additional pose from its corresponding crop.
 | OneShopOneWait2front | 43/72 | 13/36 | 0 | 0/10 | 12.26 |
 | ThreePastShop2front | 44/96 | 0/36 | 0 | 0/40 | 10.68 |
 | TwoLeaveShop2front | 16/72 | 3/36 | 0 | 0/6 | 11.51 |
+
+Run `python tests/pose/retail_scale_review.py DATA RUNTIME --coreml` to
+compare these options on the ShopAssistant1cor corridor view, uniformly
+sampling every 25th source frame starting at frame 12. Among 67 frames,
+34 had no annotated person, nine had one and 24 had groups. This camera
+was previously reviewed in the shoulder benchmark. Full uses mirror
+agreement; sides and scale also process overlapping side views. Exact group
+frames require every annotated person and zero extra skeletons.
+
+| Mode | Single matches | Group matches | Exact group frames | Unpaired group poses | Poses on empty frames | Group shoulders within 10% of height |
+|---|---:|---:|---:|---:|---:|---:|
+| default | 8/9 | 58/66 | 6/24 | 16 | 10 | 114/120 |
+| full | 8/9 | 58/66 | 5/24 | 18 | 11 | 114/120 |
+| sides | 8/9 | 59/66 | 0/24 | 44 | 41 | 115/120 |
+| scale | 8/9 | 58/66 | 4/24 | 28 | 16 | 114/120 |
