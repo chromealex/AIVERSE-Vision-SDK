@@ -1,6 +1,7 @@
 """Fit a masked-crop parcel classifier on LSCD photos and test on separate videos."""
 import argparse
 from collections import defaultdict
+from contextlib import nullcontext
 import hashlib
 from itertools import chain
 import json
@@ -168,7 +169,38 @@ def fit(args, backbone):
                args.head)
 
 
-def score_replay(replay, weights, select, *, sorting=False):
+def tiled_additions(model, image, full_masks):
+    # Four overlapping views. Discard masks cut by an interior crop edge.
+    masks = list(full_masks)
+    areas = [np.count_nonzero(mask) for mask in masks]
+    side = 384
+    height, width = image.shape[:2]
+    for y in (0, height-side):
+        for x in (0, width-side):
+            tile = image[y:y+side, x:x+side]
+            result, = model.predict(tile, imgsz=640, conf=.4, iou=.9, retina_masks=True, device='cpu', verbose=False)
+            if result.masks is None:
+                continue
+            for local in result.masks.data.cpu().numpy() > .5:
+                if ((x and local[:, 0].any()) or (y and local[0].any()) or
+                    (x+side < width and local[:, -1].any()) or (y+side < height and local[-1].any())):
+                    continue
+                count = np.count_nonzero(local)
+                if not count:
+                    continue
+                for other, area in zip(masks, areas, strict=True):
+                    intersection = np.count_nonzero(local & other[y:y+side, x:x+side])
+                    if intersection >= .6 * (count + area - intersection):
+                        break
+                else:
+                    candidate = np.zeros((height, width), bool)
+                    candidate[y:y+side, x:x+side] = local
+                    masks.append(candidate)
+                    areas.append(count)
+    return masks
+
+
+def score_replay(replay, weights, select, *, sorting=False, originals=None, tiles=False, original_crops=False):
     names = json.loads((replay / 'names.json').read_text())
     polygons = json.loads((replay / 'polygons.json').read_text())
     if sorting:
@@ -189,14 +221,35 @@ def score_replay(replay, weights, select, *, sorting=False):
             continue
         groups.add(group)
         image = np.ascontiguousarray(rgb[:, :, ::-1])
+        native = image
+        if originals is not None:
+            native = cv2.imdecode(np.frombuffer(originals.read(name), np.uint8), cv2.IMREAD_COLOR)
+            if native is None or native.shape[:2] != (640, 640):
+                raise ValueError(f'Expected a 640 x 640 Package-Seg original: {name}')
+            if not original_crops:
+                image = native
         result, = model.predict(image, imgsz=640, conf=.4, iou=.9, retina_masks=True, device='cpu', verbose=False)
         proposals = [] if result.masks is None else result.masks.data.cpu().numpy() > .5
+        if tiles:
+            proposals = tiled_additions(model, image, proposals)
         refs = []
         for outline in outlines:
             ref = np.zeros((304, 304), np.uint8)
             cv2.fillPoly(ref, [np.rint(outline).astype(np.int32).reshape(-1, 2)], 1)
             refs.append(ref.astype(bool))
-        for stage, masks in [('raw', proposals), ('selected', select(image, proposals))]:
+        if original_crops:
+            enlarged = [cv2.resize(m.astype(np.uint8), (640, 640), interpolation=cv2.INTER_NEAREST_EXACT).astype(bool)
+                        for m in proposals]
+            # Keep the original geometry and ordering for scoring. Selection returns members of its input.
+            original_by_id = {id(mask): p for mask, p in zip(enlarged, proposals, strict=True)}
+            selected = [original_by_id[id(mask)] for mask in select(native, enlarged)]
+        else:
+            selected = select(image, proposals)
+        for stage, masks in [('raw', proposals), ('selected', selected)]:
+            if originals is not None and not original_crops:
+                # Match on the same raster as the baseline, after selecting masks at source resolution.
+                masks = [cv2.resize(mask.astype(np.float32), (304, 304), interpolation=cv2.INTER_AREA) >= .5
+                         for mask in masks]
             row = compare(masks, refs, by_area=True, touching=True)
             total = totals.setdefault(stage, dict(images=0, matched=0, cartons=0, proposals=0,
                                                  touching_pairs=0, both_matched=0, area={}))
@@ -228,7 +281,12 @@ def main():
     check.add_argument('video', type=Path)
     check.add_argument('controls', type=Path)
     check.add_argument('--review', type=Path, help='Save annotated and predicted moving-carton masks side by side')
-    sub.add_parser('packages').add_argument('replay', type=Path)
+    packages = sub.add_parser('packages')
+    packages.add_argument('replay', type=Path)
+    packages.add_argument('--originals', type=Path, help='Detect and classify on original Package-Seg JPEGs')
+    variants = packages.add_mutually_exclusive_group()
+    variants.add_argument('--original-crops', action='store_true', help='Classify from original pixels using 304-raster proposals')
+    variants.add_argument('--tiles', action='store_true', help='Add nonduplicate contours from four overlapping views')
     sub.add_parser('sorting').add_argument('replay', type=Path)
     args = parser.parse_args()
     torch.set_num_threads(3)
@@ -245,7 +303,15 @@ def main():
         logits = vectors @ head['w'] + head['b']
         return [mask for mask, logit in zip(masks, logits, strict=True) if logit >= 0]
     if args.command in ('packages', 'sorting'):
-        print(json.dumps(score_replay(args.replay, args.sam, select, sorting=args.command == 'sorting'), indent=2))
+        archive = getattr(args, 'originals', None)
+        tiles = getattr(args, 'tiles', False)
+        original_crops = getattr(args, 'original_crops', False)
+        if (tiles or original_crops) and not archive:
+            parser.error('This variant requires --originals')
+        with ZipFile(archive) if archive else nullcontext() as originals:
+            report = score_replay(args.replay, args.sam, select, sorting=args.command == 'sorting', originals=originals,
+                                  tiles=tiles, original_crops=original_crops)
+        print(json.dumps(report, indent=2))
         return
     print(json.dumps(dict(cartons=audit(args.video, args.sam, 'fastsam', crop_filter=select, review=args.review),
                           controls=evaluate(args.controls, args.sam, crop_filter=select, exclude=head.get('negative_source')),
