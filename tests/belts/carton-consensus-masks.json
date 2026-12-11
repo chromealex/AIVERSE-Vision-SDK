@@ -1,0 +1,235 @@
+{
+  "match": "one-to-one pixel mask IoU >= 0.50",
+  "specialist_sha256": "a9a20a02503d30dbfd76c57282f35f0e5bf5cea3eb28a2ffc8b6d25ff868c8ee",
+  "specialist_threshold": 0.85,
+  "dfine_threshold": 0.5,
+  "support_box_iou": 0.5,
+  "maximum_occupied_fraction": 0.2,
+  "results": {
+    "Package-Seg test": {
+      "frames": 292,
+      "annotations": 2389,
+      "baseline": {
+        "predicted": 484,
+        "matched": 406,
+        "at75": 272,
+        "fp": 78,
+        "missed": 1983,
+        "precision": 0.8388429752066116,
+        "recall": 0.169945583926329,
+        "meanMatchedOrZeroIoU": 0.7029872002025327
+      },
+      "combined": {
+        "predicted": 490,
+        "matched": 412,
+        "at75": 278,
+        "fp": 78,
+        "missed": 1977,
+        "precision": 0.8408163265306122,
+        "recall": 0.17245709501883633,
+        "meanMatchedOrZeroIoU": 0.7052472209469408
+      },
+      "retained": 406,
+      "lost": 0,
+      "gained": 6,
+      "added": 6,
+      "addedMatched": 6
+    },
+    "Parcel2D Real test": {
+      "frames": 294,
+      "annotations": 408,
+      "baseline": {
+        "predicted": 288,
+        "matched": 272,
+        "at75": 193,
+        "fp": 16,
+        "missed": 136,
+        "precision": 0.9444444444444444,
+        "recall": 0.6666666666666666,
+        "meanMatchedOrZeroIoU": 0.7627637319437209
+      },
+      "combined": {
+        "predicted": 288,
+        "matched": 272,
+        "at75": 193,
+        "fp": 16,
+        "missed": 136,
+        "precision": 0.9444444444444444,
+        "recall": 0.6666666666666666,
+        "meanMatchedOrZeroIoU": 0.7627637319437209
+      },
+      "retained": 272,
+      "lost": 0,
+      "gained": 0,
+      "added": 0,
+      "addedMatched": 0
+    },
+    "LSCD validation sample": {
+      "frames": 40,
+      "annotations": 541,
+      "baseline": {
+        "predicted": 15,
+        "matched": 1,
+        "at75": 0,
+        "fp": 14,
+        "missed": 540,
+        "precision": 0.06666666666666667,
+        "recall": 0.0018484288354898336,
+        "meanMatchedOrZeroIoU": 0.2199449018864141
+      },
+      "combined": {
+        "predicted": 15,
+        "matched": 1,
+        "at75": 0,
+        "fp": 14,
+        "missed": 540,
+        "precision": 0.06666666666666667,
+        "recall": 0.0018484288354898336,
+        "meanMatchedOrZeroIoU": 0.2199449018864141
+      },
+      "retained": 1,
+      "lost": 0,
+      "gained": 0,
+      "added": 0,
+      "addedMatched": 0
+    },
+    "Negative controls": {
+      "frames": 174,
+      "annotations": 0,
+      "baseline": {
+        "predicted": 0,
+        "matched": 0,
+        "at75": 0,
+        "fp": 0,
+        "missed": 0,
+        "precision": null,
+        "recall": null,
+        "meanMatchedOrZeroIoU": null
+      },
+      "combined": {
+        "predicted": 0,
+        "matched": 0,
+        "at75": 0,
+        "fp": 0,
+        "missed": 0,
+        "precision": null,
+        "recall": null,
+        "meanMatchedOrZeroIoU": null
+      },
+      "retained": 0,
+      "lost": 0,
+      "gained": 0,
+      "added": 0,
+      "addedMatched": 0
+    },
+    "Sorting outlines": {
+      "frames": 16,
+      "annotations": 70,
+      "baseline": {
+        "predicted": 35,
+        "matched": 35,
+        "at75": 31,
+        "fp": 0,
+        "missed": 35,
+        "precision": 1,
+        "recall": 0.5,
+        "meanMatchedOrZeroIoU": 0.8368992186216007
+      },
+      "combined": {
+        "predicted": 35,
+        "matched": 35,
+        "at75": 31,
+        "fp": 0,
+        "missed": 35,
+        "precision": 1,
+        "recall": 0.5,
+        "meanMatchedOrZeroIoU": 0.8368992186216007
+      },
+      "retained": 35,
+      "lost": 0,
+      "gained": 0,
+      "added": 0,
+      "addedMatched": 0
+    },
+    "Sorting replay": {
+      "frames": 8,
+      "annotations": 31,
+      "baseline": {
+        "predicted": 14,
+        "matched": 14,
+        "at75": 13,
+        "fp": 0,
+        "missed": 17,
+        "precision": 1,
+        "recall": 0.45161290322580644,
+        "meanMatchedOrZeroIoU": 0.8451953754144867
+      },
+      "combined": {
+        "predicted": 14,
+        "matched": 14,
+        "at75": 13,
+        "fp": 0,
+        "missed": 17,
+        "precision": 1,
+        "recall": 0.45161290322580644,
+        "meanMatchedOrZeroIoU": 0.8451953754144867
+      },
+      "retained": 14,
+      "lost": 0,
+      "gained": 0,
+      "added": 0,
+      "addedMatched": 0
+    },
+    "Sorting groups": {
+      "frames": 6,
+      "annotations": 22,
+      "baseline": {
+        "predicted": 12,
+        "matched": 12,
+        "at75": 10,
+        "fp": 0,
+        "missed": 10,
+        "precision": 1,
+        "recall": 0.5454545454545454,
+        "meanMatchedOrZeroIoU": 0.7905869527973911
+      },
+      "combined": {
+        "predicted": 12,
+        "matched": 12,
+        "at75": 10,
+        "fp": 0,
+        "missed": 10,
+        "precision": 1,
+        "recall": 0.5454545454545454,
+        "meanMatchedOrZeroIoU": 0.7905869527973911
+      },
+      "retained": 12,
+      "lost": 0,
+      "gained": 0,
+      "added": 0,
+      "addedMatched": 0
+    }
+  },
+  "primary_candidate_counts": {
+    "Package-Seg test": {
+      "specialist": 14,
+      "confirmed": 10,
+      "added": 6
+    },
+    "Parcel2D Real test": {
+      "specialist": 4,
+      "confirmed": 4,
+      "added": 0
+    },
+    "LSCD validation sample": {
+      "specialist": 2,
+      "confirmed": 0,
+      "added": 0
+    },
+    "Negative controls": {
+      "specialist": 0,
+      "confirmed": 0,
+      "added": 0
+    }
+  }
+}
