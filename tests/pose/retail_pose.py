@@ -90,10 +90,14 @@ class RetailPose:
         self.compact_grid = compact_grid
         self.retry_small = retry_small
         self.grid_pool = None
+        self.empty_tiles = None
         self.detector = session(detector, DETECTOR, coreml)
         self.pose = session(assets/'Runtime/rtm.zip', JOINTS)
 
     def estimate(self, image, threshold=.50):
+        return self._scan(image, threshold, check_empty=False)[0]
+
+    def _scan(self, image, threshold=.50, *, check_empty=True):
         dets, labels = self.detector.run(None, {'input': prepare(image)})
         ratio = max(image.size)/640
         crops = []
@@ -131,7 +135,9 @@ class RetailPose:
                 if upright_retry(points,anchors,span):
                     # Retry candidates sort after all first-pass poses across tiles.
                     output.append((confidence-1,points))
-        return output
+        empty = check_empty and not any(label == 0 and box[4] >= .25
+                        for box, label in zip(dets[0], labels[0], strict=True))
+        return output, empty
 
     def grid_candidates(self, image):
         """Scan the whole frame in overlapping tiles at twice the linear scale or more."""
@@ -143,15 +149,19 @@ class RetailPose:
         side = min(width,height,max(1,round(max(image.size)*fraction)))
         tiles = candidate_tiles(image,side)
         pool = getattr(self, 'grid_pool', None)
-        if pool is None:
-            rows = ((x,y,self.estimate(tile)) for x,y,tile in tiles)
-        else:
-            # Keep scan order even if concurrent crops finish out of order.
-            # Tie-breaking in supplement() and badge layout both depend on it.
-            parts = list(tiles)
-            results = pool.map(self.estimate, (tile for _,_,tile in parts))
-            rows = ((x,y,items) for (x,y,_),items in zip(parts,results,strict=True))
+        # Preserve tie-breaking order even with concurrent inference.
+        parts = list(tiles)
+        memo = getattr(self, 'empty_tiles', None)
+        if memo is not None:
+            parts = memo.select(parts)
+        scan = self._scan if memo is not None else self.estimate
+        results = (pool.map if pool else map)(scan, (tile for _,_,tile in parts))
+        rows = ((x,y,items) for (x,y,_),items in zip(parts,results,strict=True))
         for x,y,items in rows:
+            if memo is not None:
+                items, empty = items
+                if empty:
+                    memo.remember(x, y)
             for confidence,pose in items:
                 yield confidence,{j:(a+x,b+y) for j,(a,b) in pose.items()}
 
@@ -168,3 +178,30 @@ class RetailPose:
             if not any(same(pose, q) or nested(pose, q) or nested(q, pose) for q in result):
                 result.append(pose)
         return result
+
+
+class EmptyTiles:
+    """One clip, one secondary scan at a time. Never reuse a skeleton."""
+
+    def __init__(self):
+        self.cache = {}
+        self.skipped = 0
+
+    def select(self, parts):
+        # Consume every entry. Only newly evaluated tiles can repopulate it.
+        previous, self.cache = self.cache, {}
+        self.skipped = 0
+        self.current = {}
+        pending = []
+        for x, y, tile in parts:
+            signature = np.asarray(tile.reduce(6), dtype=np.int16)
+            old = previous.get((x, y))
+            if old is not None and old[0] == tile.size and np.max(np.abs(signature-old[1])) <= 32:
+                self.skipped += 1
+                continue
+            self.current[x, y] = tile.size, signature
+            pending.append((x, y, tile))
+        return pending
+
+    def remember(self, x, y):
+        self.cache[x, y] = self.current[x, y]

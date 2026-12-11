@@ -88,6 +88,7 @@ def audit(rows):
     grid_modes = set()
     grid_workers = set()
     compact_modes = set()
+    reuse_modes = set()
     retry_modes = set()
     prefetch = {'grid_work_ms' in r for r in rows}
     if len(prefetch) != 1:
@@ -153,6 +154,13 @@ def audit(rows):
         if type(retry) is not bool or (retry and 'grid_added' not in row):
             raise ValueError('Invalid small pose retry mode')
         retry_modes.add(retry)
+        reuse = 'skipped_empty_tiles' in row
+        reuse_modes.add(reuse)
+        skipped = count(row.get('skipped_empty_tiles', 0))
+        if reuse and ('grid_added' not in row or skipped > (8 if compact else 15)
+                      or (i == 0 and skipped)):
+            raise ValueError('Invalid empty tile reuse')
+        metrics['skippedEmptyTiles'] = metrics.get('skippedEmptyTiles', 0) + skipped
         added = count(row.get('grid_added',0))
         if 'grid_added' in row and ('confirmed' not in row or added + row['confirmed'] > n):
             raise ValueError('Invalid grid supplement count')
@@ -216,6 +224,8 @@ def audit(rows):
         raise ValueError('Mixed small pose modes')
     if len(compact_modes) != 1:
         raise ValueError('Mixed compact grid modes')
+    if len(reuse_modes) != 1:
+        raise ValueError('Mixed empty tile reuse modes')
     if len(retry_modes) != 1:
         raise ValueError('Mixed small pose retry modes')
     if len(fast_modes) != 1:
@@ -248,7 +258,7 @@ def audit(rows):
         details['figureDetails'] = changes
         if True in grid_modes:
             checks['gridPreservesMatches'] = not any(c['lost'] for c in changes)
-    return dict(**details, retry_small=retry_modes.pop(), compact_grid=compact_modes.pop(), prefetch_grid=prefetch.pop(), parallel_grid=grid_workers.pop(), retail_grid=grid_modes.pop(), confirm_nearby=confirmation_modes.pop(), fast_batches=fast_modes.pop(), small_poses=small_modes.pop(), batch_tiles=batch_modes.pop(), parallel_tiles=parallel_modes.pop(), mirror_check=mirror_modes.pop(), groupSizes=group_sizes, provider=providers.pop(), fraction=scales.pop(), verify_moderate=verification.pop(), clips=per_clip, total=total, checks=checks,
+    return dict(**details, reuse_empty_tiles=reuse_modes.pop(), retry_small=retry_modes.pop(), compact_grid=compact_modes.pop(), prefetch_grid=prefetch.pop(), parallel_grid=grid_workers.pop(), retail_grid=grid_modes.pop(), confirm_nearby=confirmation_modes.pop(), fast_batches=fast_modes.pop(), small_poses=small_modes.pop(), batch_tiles=batch_modes.pop(), parallel_tiles=parallel_modes.pop(), mirror_check=mirror_modes.pop(), groupSizes=group_sizes, provider=providers.pop(), fraction=scales.pop(), verify_moderate=verification.pop(), clips=per_clip, total=total, checks=checks,
                 passedSampleChecks=all(checks.values()), precision=None,
                 limitations=['Partial figure labels', 'Familiar clips', 'Decode and encode excluded'])
 

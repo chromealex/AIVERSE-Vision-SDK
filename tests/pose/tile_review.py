@@ -240,6 +240,8 @@ def confirmed_frames(stream, supplement=None, coordinator=None):
                     result = supplement.merge_grid(before, values)
                     report['grid_work_ms'] = round(elapsed, 2)
                     report['grid_ms'] = round(1000*(time.perf_counter()-grid_start), 2)
+                if getattr(supplement, 'empty_tiles', None) is not None:
+                    report['skipped_empty_tiles'] = supplement.empty_tiles.skipped
                 report['grid_added'] = len(result)-len(before)
                 if manual is not None:
                     report['prior_boxes'] = matched_boxes(before, manual)
@@ -407,7 +409,11 @@ if __name__=='__main__':
                         help='Use the existing Core ML worker pool for independent retail tiles')
     parser.add_argument('--prefetch-grid',action='store_true',
                         help='Scan the pending image while processing the next full frame')
+    parser.add_argument('--reuse-empty-tiles', action='store_true',
+                        help='Skip at most one secondary scan of a nearly unchanged empty tile')
     args=parser.parse_args()
+    if args.reuse_empty_tiles and not args.retail_detector:
+        parser.error('--reuse-empty-tiles requires --retail-detector')
     if args.retry_small and not args.retail_detector:
         parser.error('--retry-small requires --retail-detector')
     if args.compact_grid and not args.retail_detector:
@@ -448,6 +454,9 @@ if __name__=='__main__':
         if args.parallel_grid:
             supplement.grid_pool = grid_pool or pool
         for key in ["dock-1","dock-2","new","empty","shop"]:
+            if args.reuse_empty_tiles:
+                from retail_pose import EmptyTiles
+                supplement.empty_tiles = EmptyTiles()
             tick=time.perf_counter()
             overlays[key]=run(key,out,log,args.fraction,args.verify_moderate,args.coreml,pool,args.steady_overlay,args.mirror_check,args.parallel_tiles,args.small_poses,args.fast_batches,args.confirm_nearby,args.overlap_export,supplement,coordinator)
             elapsed[key]=time.perf_counter()-tick
