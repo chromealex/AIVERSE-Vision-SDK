@@ -11,7 +11,7 @@ from ultralytics import FastSAM
 
 from conveyor_motion_audit import CONTROL
 from slam_localization import iou
-from parcel_shape_verifier import features, scorer
+from parcel_shape_verifier import scorer
 
 
 def score(boxes, labels):
@@ -45,7 +45,7 @@ def proposals(model, frame, moving, classify=None):
     for visible, box in segment(model, frame):
         all_masks.append(box)
         if classify:
-            vectors.append(features(frame[..., ::-1], visible.astype(np.uint8)))
+            vectors.append(classify.features(frame[..., ::-1], visible.astype(np.uint8)))
         if np.count_nonzero(moving & visible) >= .5*visible.sum():
             supported.append(box)
     choices = dict(motion=motion, segmentation=all_masks, combined=supported)

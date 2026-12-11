@@ -34,6 +34,28 @@ def features(image, mask):
             *np.abs(inner.mean(0) - outer.mean(0))]
 
 
+def spatial_features(image, mask):
+    """Add a 4x4 grid of foreground occupancy and unsigned edge orientations."""
+    vector = features(image, mask)
+    x, y, w, h = cv2.boundingRect(mask)
+    roi = np.s_[y:y+h, x:x+w]
+    gray = cv2.cvtColor(image[roi], cv2.COLOR_RGB2GRAY)
+    patch = cv2.resize(gray, (32,32), interpolation=cv2.INTER_AREA).astype(np.float32)
+    visible = cv2.resize(mask[roi], (32,32), interpolation=cv2.INTER_NEAREST) != 0
+    gx = cv2.Sobel(patch, cv2.CV_32F, 1, 0)
+    gy = cv2.Sobel(patch, cv2.CV_32F, 0, 1)
+    strength, angle = cv2.cartToPolar(gx, gy, angleInDegrees=True)
+    orientation = np.floor((angle % 180) / 30).astype(int).clip(0,5)
+    for row in range(0,32,8):
+        for col in range(0,32,8):
+            cell = np.s_[row:row+8, col:col+8]
+            inside = visible[cell]
+            histogram = np.bincount(orientation[cell][inside], weights=strength[cell][inside], minlength=6)
+            vector.append(inside.mean())
+            vector.extend(histogram / max(1., histogram.sum()))
+    return vector
+
+
 def replay(dataset, predictions):
     names = json.loads((dataset/'names.json').read_text())
     images = np.memmap(dataset/'test.rgb', mode='r', dtype=np.uint8).reshape(len(names), 304, 304, 3)
@@ -112,6 +134,7 @@ def scorer(model):
     def score(batch):
         values = torch.tensor(np.asarray(batch), dtype=torch.float32)
         return net((values - state['mean']) / state['scale']).flatten().sigmoid()
+    score.features = spatial_features if state.get('spatial') else features
     return score
 
 
@@ -121,7 +144,7 @@ def filter_native(args):
         for name, image, runs in replay(args.dataset, args.proposals):
             nonempty = [r for r in runs if r]
             if nonempty:
-                probabilities = score([features(image, mask_for(r)) for r in nonempty])
+                probabilities = score([score.features(image, mask_for(r)) for r in nonempty])
                 nonempty = [r for r, prob in zip(nonempty, probabilities, strict=True)
                             if prob >= args.threshold]
             print(json.dumps(dict(image=name, runs=nonempty), separators=(',', ':')), file=out)
@@ -142,7 +165,7 @@ def apply(args):
                 mask = mask_for(runs)
                 if runs and not (occupied & mask).any():
                     additions.append(runs)
-                    x.append(features(image, mask))
+                    x.append(score.features(image, mask))
             if x:
                 accepted = score(x) >= .9
                 original['runs'].extend(r for r, keep in zip(additions, accepted, strict=True) if keep)

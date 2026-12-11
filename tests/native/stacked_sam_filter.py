@@ -8,7 +8,7 @@ import numpy as np
 from ultralytics import FastSAM
 
 from moving_carton_masks import score, segment
-from parcel_shape_verifier import features, scorer
+from parcel_shape_verifier import scorer
 
 
 def evaluate(sample, weights, checkpoints):
@@ -31,12 +31,13 @@ def evaluate(sample, weights, checkpoints):
             w, h = xy.max(0) - xy.min(0)
             labels.append((left,top,w,h))
         references += len(labels)
-        boxes, vectors = [], []
+        boxes, masks = [], []
         for mask, box in segment(sam, np.ascontiguousarray(image[..., ::-1])):
             boxes.append(box)
-            vectors.append(features(image, mask.astype(np.uint8)))
+            masks.append(mask.astype(np.uint8))
         variants = {'raw':boxes}
         for name, classify in heads.items():
+            vectors = [classify.features(image, mask) for mask in masks]
             probabilities = classify(vectors) if vectors else []
             variants[name] = [box for box,p in zip(boxes, probabilities, strict=True) if p >= .5]
         for name, candidates in variants.items():

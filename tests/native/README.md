@@ -1317,3 +1317,23 @@ polygons. Repeat the two-video evaluation above with the expanded checkpoint.
 Raw FastSAM produced 428 matches and 1232 unmatched predictions on LSCD.
 Adding stack photos improved within-dataset recall substantially but raised
 unmatched counts on both conveyor recordings. This checkpoint is experimental.
+
+### Spatial edge and occupancy features
+
+Add `--spatial` to the stacked training command to append a 4×4 grid of
+foreground occupancy and six unsigned gradient-orientation bins per cell.
+The checkpoint records the feature selection. Compare the two checkpoints
+using stacked_sam_filter.py on each of the two separate 40-image LSCD
+samples, and moving_carton_masks.py on the same videos. Training proposals,
+labels, stopping epoch and decision threshold remain identical.
+
+| Evaluation set | Stacked baseline matches / unmatched | With spatial features |
+| --- | ---: | ---: |
+| LSCD first 40 (541 annotations) | 305 / 131 | 307 / 123 |
+| LSCD next 40 (412 annotations) | 308 / 145 | 276 / 157 |
+| Moving cartons (14 annotations) | 3 / 14 | 5 / 19 |
+| Empty conveyor (eight frames) | 0 / 2 | 0 / 73 |
+
+The two extra matches on the moving conveyor came with substantially more
+false positives on empty machinery, and the gain on the first LSCD sample
+did not repeat on the second. Spatial features remain an offline option.
