@@ -25,3 +25,24 @@ The initial run used the frozen Studio model from version 0.7.39, the experiment
 | Same pilot, 640 source and inference | 43 | 177 | 2 |
 
 The additional resolution recovered some cartons and produced more spurious masks. The 40 images contain no empty scene. Use separate negative recordings to assess false positives on empty belts. This sample now serves as a development regression and requires a separate untouched set for release acceptance.
+
+## Training on stacked cartons
+
+The mixed training set contained 128 LSCD training images (1,391 carton polygons), 128 Package-Seg training images with distinct original names before Roboflow augmentation, and the 30 reviewed empty training crops from the background experiment. Selection is deterministic. None of the 128 stacked training files had the same byte digest as a selected validation image. The validation photos and training photos may include similar scenes. No unseen-site claim follows from this split.
+
+```sh
+python3 tests/belts/stacked-carton-train.py LSCD_TRAIN PACKAGE_SEG REVIEWED_BACKGROUNDS LSCD_SAMPLE_IMAGES NEW_RUN
+yolo segment train data=NEW_RUN/data.yaml model=pilot.pt imgsz=480 epochs=3 batch=8 workers=0 device=mps amp=False optimizer=AdamW lr0=0.0004 warmup_epochs=0 seed=42 plots=False mosaic=0 val=False project=NEW_RUN name=training
+```
+
+LSCD_TRAIN contains instances_train2017.json and images/ with the training JPEGs. Use the validation JPEGs selected by the sample preparation for LSCD_SAMPLE_IMAGES. The final epoch, selected in advance, is training/weights/last.pt. The MPS training validator reported NMS timeouts. All numbers below come from separate CPU replay of the saved weights at confidence 0.25. For the 40 stacked scenes use the original images at 640 as above. For the four existing regression sets use parcel_instance_masks.py on each prepared RGB directory and full-frame-mask-score.cjs to score predictions at the original 320 inference setting.
+
+| Sample | Labelled | Pilot matched / false | Transfer matched / false |
+| --- | ---: | ---: | ---: |
+| LSCD, 40 stacked scenes | 541 | 43 / 177 | 300 / 196 |
+| Package-Seg, 292 frames | 2,389 | 960 / 1,653 | 344 / 338 |
+| Parcel2D Real, 294 frames | 408 | 251 / 98 | 174 / 11 |
+| Sorting videos, 6 labelled frames | 22 | 10 / 51 | 1 / 3 |
+| Four negative clips, 174 frames | 0 | 0 / 617 | 0 / 142 |
+
+The specialist reached 55.5% mask recall on the stacks and returned a correct count on 6/40 frames. It lost recall on all three earlier positive sets. On the negative recordings, 86/174 frames still had a false positive. Keep this checkpoint experimental. The Studio and native defaults use their existing models. See [the full metrics and checkpoint digest](stacked-carton-transfer.json).

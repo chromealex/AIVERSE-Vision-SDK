@@ -1,0 +1,183 @@
+{
+  "training": {
+    "stackedImages": 128,
+    "stackedInstances": 1391,
+    "packageImages": 128,
+    "reviewedBackgroundCrops": 30,
+    "epochs": 3,
+    "inferenceConfidence": 0.25,
+    "checkpointSha256": "a9a20a02503d30dbfd76c57282f35f0e5bf5cea3eb28a2ffc8b6d25ff868c8ee"
+  },
+  "samples": {
+    "stacks": {
+      "pilot": {
+        "frames": 40,
+        "labels": 541,
+        "predictions": 220,
+        "matches": 43,
+        "falsePositives": 177,
+        "missed": 498,
+        "precision": 0.19545454545454546,
+        "recall": 0.07948243992606285,
+        "exactCount": 0.05,
+        "positiveExactCount": 0.05,
+        "meanAbsoluteError": 9.725,
+        "empty": 7,
+        "negative": 0,
+        "falseFrames": 0
+      },
+      "transfer": {
+        "frames": 40,
+        "labels": 541,
+        "predictions": 496,
+        "matches": 300,
+        "falsePositives": 196,
+        "missed": 241,
+        "precision": 0.6048387096774194,
+        "recall": 0.5545286506469501,
+        "exactCount": 0.15,
+        "positiveExactCount": 0.15,
+        "meanAbsoluteError": 5.225,
+        "empty": 0,
+        "negative": 0,
+        "falseFrames": 0
+      }
+    },
+    "pkg": {
+      "pilot": {
+        "frames": 292,
+        "labels": 2389,
+        "predictions": 2613,
+        "matches": 960,
+        "falsePositives": 1653,
+        "missed": 1429,
+        "precision": 0.36739380022962115,
+        "recall": 0.40184177480117206,
+        "exactCount": 0.1404109589041096,
+        "positiveExactCount": 0.1404109589041096,
+        "meanAbsoluteError": 2.4794520547945207,
+        "empty": 0,
+        "negative": 0,
+        "falseFrames": 0
+      },
+      "transfer": {
+        "frames": 292,
+        "labels": 2389,
+        "predictions": 682,
+        "matches": 344,
+        "falsePositives": 338,
+        "missed": 2045,
+        "precision": 0.5043988269794721,
+        "recall": 0.14399330263708665,
+        "exactCount": 0.0410958904109589,
+        "positiveExactCount": 0.0410958904109589,
+        "meanAbsoluteError": 5.9006849315068495,
+        "empty": 27,
+        "negative": 0,
+        "falseFrames": 0
+      }
+    },
+    "real": {
+      "pilot": {
+        "frames": 294,
+        "labels": 408,
+        "predictions": 349,
+        "matches": 251,
+        "falsePositives": 98,
+        "missed": 157,
+        "precision": 0.7191977077363897,
+        "recall": 0.6151960784313726,
+        "exactCount": 0.47278911564625853,
+        "positiveExactCount": 0.47278911564625853,
+        "meanAbsoluteError": 0.6632653061224489,
+        "empty": 65,
+        "negative": 0,
+        "falseFrames": 0
+      },
+      "transfer": {
+        "frames": 294,
+        "labels": 408,
+        "predictions": 185,
+        "matches": 174,
+        "falsePositives": 11,
+        "missed": 234,
+        "precision": 0.9405405405405406,
+        "recall": 0.4264705882352941,
+        "exactCount": 0.391156462585034,
+        "positiveExactCount": 0.391156462585034,
+        "meanAbsoluteError": 0.7721088435374149,
+        "empty": 129,
+        "negative": 0,
+        "falseFrames": 0
+      }
+    },
+    "sorting": {
+      "pilot": {
+        "frames": 6,
+        "labels": 22,
+        "predictions": 61,
+        "matches": 10,
+        "falsePositives": 51,
+        "missed": 12,
+        "precision": 0.16393442622950818,
+        "recall": 0.45454545454545453,
+        "exactCount": 0,
+        "positiveExactCount": 0,
+        "meanAbsoluteError": 6.5,
+        "empty": 0,
+        "negative": 0,
+        "falseFrames": 0
+      },
+      "transfer": {
+        "frames": 6,
+        "labels": 22,
+        "predictions": 4,
+        "matches": 1,
+        "falsePositives": 3,
+        "missed": 21,
+        "precision": 0.25,
+        "recall": 0.045454545454545456,
+        "exactCount": 0,
+        "positiveExactCount": 0,
+        "meanAbsoluteError": 3,
+        "empty": 2,
+        "negative": 0,
+        "falseFrames": 0
+      }
+    },
+    "controls": {
+      "pilot": {
+        "frames": 174,
+        "labels": 0,
+        "predictions": 617,
+        "matches": 0,
+        "falsePositives": 617,
+        "missed": 0,
+        "precision": 0,
+        "recall": 0,
+        "exactCount": 0.16091954022988506,
+        "positiveExactCount": 0,
+        "meanAbsoluteError": 3.545977011494253,
+        "empty": 0,
+        "negative": 174,
+        "falseFrames": 146
+      },
+      "transfer": {
+        "frames": 174,
+        "labels": 0,
+        "predictions": 142,
+        "matches": 0,
+        "falsePositives": 142,
+        "missed": 0,
+        "precision": 0,
+        "recall": 0,
+        "exactCount": 0.5057471264367817,
+        "positiveExactCount": 0,
+        "meanAbsoluteError": 0.8160919540229885,
+        "empty": 0,
+        "negative": 174,
+        "falseFrames": 86
+      }
+    }
+  }
+}
