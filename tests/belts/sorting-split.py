@@ -34,8 +34,36 @@ def sample(video, ref):
     return rgb, labels, ids
 
 
-def decode(video, output, second=None, holdout=False, extra=False):
-    if second is None:
+def visible_bounds(polygon):
+    if (len(polygon) < 6 or len(polygon) % 2 or
+            not all(type(v) in (float, int) and 0 <= v <= 304 for v in polygon)):
+        raise ValueError('Invalid visible polygon')
+    x, y = polygon[::2], polygon[1::2]
+    if not sum(a*d-b*c for a, b, c, d in zip(x, y, x[1:]+x[:1], y[1:]+y[:1])):
+        raise ValueError('Degenerate visible polygon')
+    return [min(x), min(y), max(x)-min(x), max(y)-min(y)]
+
+
+def polygon_inputs(directory, manifest):
+    if manifest['raster'] != [304, 304]:
+        raise ValueError('Expected 304-pixel reference coordinates')
+    inputs, polygons = [], []
+    for name, clip in zip(('file-004.mp4', 'file-005.mp4'), manifest['clips'], strict=True):
+        ids = [(2*i+1)*clip['frameCount']//16 for i in range(8)]
+        if clip['file'] != name or list(clip['frames']) != list(map(str, ids)):
+            raise ValueError('Unexpected sorting recording or sample positions')
+        boxes = {key: [visible_bounds(p) for p in row] for key, row in clip['frames'].items()}
+        inputs.append((directory/name, dict(clip, raster=manifest['raster'], frames=boxes)))
+        polygons.extend(clip['frames'].values())
+    return inputs, polygons
+
+
+def decode(video, output, second=None, holdout=False, extra=False, outlines=False):
+    polygons = None
+    if outlines:
+        manifest = json.loads(Path(__file__).with_name('sorting-polygons.json').read_text())
+        inputs, polygons = polygon_inputs(video, manifest)
+    elif second is None:
         manifest = 'sorting-extra.json' if extra else 'sorting-holdout.json' if holdout else 'sorting-reference.json'
         ref = json.loads(Path(__file__).with_name(manifest).read_text())
         expected = ([1800+3600*i for i in range(6)] if extra else
@@ -55,6 +83,8 @@ def decode(video, output, second=None, holdout=False, extra=False):
         names.extend(f"{ref['file']}#{i}" for i in ids)
     rgb = b''.join(buffers)
     output.mkdir()
+    if polygons is not None:
+        (output/'polygons.json').write_text(json.dumps(polygons))
     (output/'test.rgb').write_bytes(rgb)
     (output/'names.json').write_text(json.dumps(names))
     (output/'test.json').write_text(json.dumps(labels))
@@ -65,9 +95,11 @@ if __name__ == '__main__':
     parser.add_argument('video', type=Path)
     parser.add_argument('output', type=Path)
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--outlines', action='store_true',
+                      help='Use a folder containing file-004.mp4 and file-005.mp4')
     mode.add_argument('--extra', action='store_true', help='Six additional file-002 timestamps')
     mode.add_argument('--holdout', action='store_true', help='Use file-002.mp4')
     mode.add_argument('--grasp-second', type=Path,
                         help='Use the grasp regression with top.mp4 as video and file-001.mp4 here')
     args = parser.parse_args()
-    decode(args.video, args.output, args.grasp_second, args.holdout, args.extra)
+    decode(args.video, args.output, args.grasp_second, args.holdout, args.extra, args.outlines)

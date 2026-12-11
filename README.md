@@ -27,7 +27,7 @@ Import timestamped detections for any category as JSON. Draw outlines on photos,
 
 ## Independent Studio panel · preview
 
-[Download Vision SDK 0.7.28](https://github.com/chromealex/AIVERSE-Vision-SDK/releases/download/v0.7.28/Vision-SDK-0.7.28.zip). Extract the ZIP into the StudioPlugins user directory. Open Plugin Manager, click Reload installed, then Open Vision SDK. Requires the generic aiverse-panel-1 loader. Training is separate. The 3D demo is independent of the video. Older Studio builds without the panel loader cannot open this package. The UI is in Russian. WebGL and gzip support are required. The first 3D load can take more than 30 seconds.
+[Download Vision SDK 0.7.29](https://github.com/chromealex/AIVERSE-Vision-SDK/releases/download/v0.7.29/Vision-SDK-0.7.29.zip). Extract the ZIP into the StudioPlugins user directory. Open Plugin Manager, click Reload installed, then Open Vision SDK. Requires the generic aiverse-panel-1 loader. Training is separate. The 3D demo is independent of the video. Older Studio builds without the panel loader cannot open this package. The UI is in Russian. WebGL and gzip support are required. The first 3D load can take more than 30 seconds.
 
 - macOS and Linux · `~/.aiverse/StudioPlugins/vision-sdk/panel.json`
 - Windows · `%LOCALAPPDATA%/AIVERSE/StudioPlugins/vision-sdk/panel.json`
@@ -44,7 +44,40 @@ Keep `panel.html` beside the manifest. Verify the SHA-256 from the release befor
 | Example · Warehouse layout | Trace shelves and aisles on a paused overhead frame. Heights are illustrative. |
 | Example · 3D warehouse | Inspect a sample warehouse with selectable cameras, lighting and roof. The 3D scene is independent of the video. |
 
-Build from this checkout with `python3 -B scripts/studio_package.py`. The media desk, camera and example pages, and the logo are the inputs. No Studio checkout is required. Run `node tests/studio-package-browser.cjs packages/Vision-SDK-0.7.28.zip path/to/conveyor.mp4` with Playwright and Chrome for a smoke test.
+Build from this checkout with `python3 -B scripts/studio_package.py`. The media desk, camera and example pages, and the logo are the inputs. No Studio checkout is required. Run `node tests/studio-package-browser.cjs packages/Vision-SDK-0.7.29.zip path/to/conveyor.mp4` with Playwright and Chrome for a smoke test.
+
+### Sorting mask benchmark in 0.7.29
+
+The [sorting manifest](tests/belts/sorting-polygons.json) pins two further overhead recordings from [puheliang](https://huggingface.co/datasets/puheliang/dual_arm_collaborative_express_parcel_sorting_20260525_all_merged) (Apache 2.0) by SHA-256. It contains approximate visible polygons drawn for this review before running inference. Each sample is the midpoint of one eighth of the clip. Partially visible parcels are included. The same setup appears in training. The 16 frames are now regression data and cannot validate performance on a new camera.
+
+| Mode on identical 304 px frames | Mask matches at IoU >= 0.50 | Unmatched predictions | Exact counts |
+| --- | ---: | ---: | ---: |
+| Browser single pass | 4 / 70 | 0 | 0 / 16 |
+| Browser three scales | 4 / 70 | 0 | 0 / 16 |
+| Offline DINOv2 | 57 / 70 | 2 | 8 / 16 |
+| Offline DINOv2 with zoom | 60 / 70 | 2 | 10 / 16 |
+
+All three additional matches were in close groups. The zoom run retained all previous matches. Two predictions had no matching reference and ten labels were missed. These clips contain no empty controls. Model weights and defaults are unchanged.
+
+Download both files from the manifest's source URLs into the same directory. Set `VIDEOS` to that directory, `DINO` to the verified DINOv2 Small checkpoint described below and `WORK` to an existing scratch directory. The decoder creates a fresh split. The browser checks run the same quantized code as the panel using Node.js. The offline checks require the Python parcel dependencies. FFmpeg is required.
+
+```sh
+B=tests/belts
+S="$WORK/sorting"
+python3 "$B/sorting-split.py" "$VIDEOS" "$S" --outlines
+node "$B/mask-audit.cjs" "$S" - "$S/single-mask.json" --sorting --single
+node "$B/mask-audit.cjs" "$S" - "$S/multi-mask.json" --sorting --multi-size
+for mode in base zoom; do
+  extra=""
+  if [ "$mode" = zoom ]; then extra=--retry-zoom; fi
+  python3 "$B/parcel_model/audit_dual.py" "$S" "$S/$mode.json" --backbone "$DINO" --retry-empty --retry-reduced --retry-gaps $extra
+  node "$B/mask-audit.cjs" "$S" "$S/$mode.json" "$S/$mode-mask.json" --sorting --cached
+done
+node "$B/sorting-metrics.cjs" "$S" "$S/metrics.json"
+python3 "$B/mask_review.py" "$S/test.rgb" "$S" "$S/base-mask.json" "$S/zoom-mask.json" "$S/review.html"
+```
+
+The report verifies one-to-one mask scores from pixel runs, lists missed label numbers per frame, and separates the two recordings. The local interactive HTML embeds the sampled frames. The release includes metrics and no footage.
 
 ### Enlarged neighbour checks in 0.7.28
 
@@ -211,7 +244,7 @@ On the familiar Package-Seg test split, matches at mask IoU ≥ 0.50 increased f
 
 Run the offline grid export and tile_report.py described in tests/pose/README.txt. In Vision SDK choose Позы людей → Открыть записи and select one or more .pose.json files. Step through frames or select a reviewed frame to compare the visible skeleton count against manual labels. Amber marks indicate a missed figure or an unmatched prediction. Unlabelled frames have no accuracy score.
 
-Each file embeds the rendered MP4. Treat it as video footage even though the report omits individual coordinates and persistent IDs. Playback supports the five benchmark clips at 12 FPS, up to 32 MiB per file. The panel does not run inference. To check a built ZIP, run node tests/pose-review-browser.cjs packages/Vision-SDK-0.7.28.zip /path/to/grid-output with Playwright and Chrome installed.
+Each file embeds the rendered MP4. Treat it as video footage even though the report omits individual coordinates and persistent IDs. Playback supports the five benchmark clips at 12 FPS, up to 32 MiB per file. The panel does not run inference. To check a built ZIP, run node tests/pose-review-browser.cjs packages/Vision-SDK-0.7.29.zip /path/to/grid-output with Playwright and Chrome installed.
 
 ### Distant poses in 0.7.12
 
