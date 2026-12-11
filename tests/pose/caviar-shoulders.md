@@ -298,3 +298,39 @@ At the original cutoff none of the eight small figures had a matching
 person box. Relaxing the body-joint display check in isolation cannot recover
 these misses. The results only establish localization on this recording;
 the XML does not provide joint coordinates for anatomical verification.
+
+### Separate full-frame person detector and crop pose estimator
+
+Run `python tests/pose/shop_exit_stages.py "$DATA" yolo11s.pt --joint-archive "$DATA/rtm.zip"`.
+The detector uses the person class only. The existing RTMPose crop transform
+and joint decoder process every returned person box; reference locations are
+used only in scoring. The optional `--partial` mode uses the existing 0.20
+partial-joint cutoff and requires four in-frame body joints and three links.
+The strict crop decoder uses 0.25, both shoulders and hips, six joints and five
+links. The YOLO11s detector file SHA-256 is
+`85a76fe86dd8afe384648546b56a7a78580c7cb7b404fc595f97969322d502d5`.
+The RTMPose archive is verified at load. All rows use the same 24 shop exit
+frames and 1280 detector input.
+
+| Person box source | Cutoff | Small boxes matched / 8 | Small poses / 8 | Larger poses / 24 | Unmatched poses on occupied frames | Poses on empty frames |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| YOLO11n-seg | 0.3 | 0 | 0 | 10 | 2 | 0 |
+| YOLO11n-seg | 0.1 | 0 | 0 | 13 | 3 | 0 |
+| YOLO11s | 0.3 | 0 | 0 | 13 | 0 | 0 |
+| YOLO11s | 0.1 | 2 | 0 | 16 | 1 | 0 |
+| YOLO11m-pose boxes | 0.3 | 0 | 0 | 15 | 0 | 0 |
+| YOLO11m-pose boxes | 0.1 | 1 | 0 | 15 | 1 | 0 |
+| YOLO11s, partial joints | 0.3 | 0 | 0 | 14 | 3 | 0 |
+| YOLO11s, partial joints | 0.1 | 2 | 0 | 19 | 11 | 2 |
+
+Repeat the YOLO11s + strict RTMPose command with `--shop-entrance` for the
+separate 66-frame entrance sample. This includes seven empty frames and up
+to four annotated people per frame.
+
+| Cutoff | Small boxes | Small poses | Larger poses | Unmatched poses on occupied frames | Poses on empty frames |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 0.3 | 1 / 45 | 0 / 45 | 26 / 83 | 1 | 0 |
+| 0.1 | 5 / 45 | 0 / 45 | 43 / 83 | 5 | 0 |
+
+These are centre-based localization results. They do not measure anatomical
+joint accuracy or prove performance in a different building.

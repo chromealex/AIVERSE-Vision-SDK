@@ -5,23 +5,48 @@ import hashlib
 import json
 from pathlib import Path
 
+from PIL import Image
 import numpy as np
 from ultralytics import YOLO
 
 from backend import mirror_agreement, unmirror_pose
 from caviar_single_pass import candidates
-from mall_review import SHOP_EXIT, SHOP_EXIT_SHA, assign_centres, references, samples
+from mall_review import ENTRANCE, ENTRANCE_SHA, SHOP_EXIT, SHOP_EXIT_SHA, assign_centres, references, samples
+from overlay import links
+from retail_pose import JOINTS, crop, joints, session
 from tile_review import geom
 
 
-def score(directory, weights):
-    name, annotation, length = SHOP_EXIT
-    for filename, digest in SHOP_EXIT_SHA.items():
+def crop_poses(result, image, model, partial):
+    for box in result.boxes.xyxy.cpu().numpy():
+        tensor, transform = crop(image, box)
+        xx, yy = model.run(None, {'input': tensor[None]})
+        pose = joints(xx[0], yy[0], transform, image.size, partial=partial)
+        if partial and (len(pose) < 4 or sum(a in pose and b in pose for a,b in links) < 3):
+            pose = {}
+        yield box, pose
+
+
+def score(directory, weights, joint_archive=None, partial=False, shop_entrance=False):
+    name, annotation, length = ENTRANCE[0] if shop_entrance else SHOP_EXIT
+    hashes = ENTRANCE_SHA if shop_entrance else SHOP_EXIT_SHA
+    for filename in (name+'.mpg', annotation+'.xml'):
+        digest = hashes[filename]
         if hashlib.sha256((directory / filename).read_bytes()).hexdigest() != digest:
             raise ValueError(f'Unexpected file: {filename}')
     net = YOLO(str(weights.resolve(strict=True)))
-    if net.task != 'pose':
+    joint_model = session(joint_archive, JOINTS) if joint_archive else None
+    if joint_model and net.names.get(0) != 'person':
+        raise ValueError('Expected COCO person detector')
+    if not joint_model and net.task != 'pose':
         raise ValueError('Expected COCO pose weights')
+    def predict(bgr, cutoff):
+        result, = net.predict(bgr, imgsz=1280, conf=cutoff, classes=[0], device='cpu', verbose=False)
+        return result
+
+    def decode(result, image):
+        return crop_poses(result, image, joint_model, partial) if joint_model else candidates(result, image)
+
     refs = references(directory / (annotation+'.xml'), name, length)
     totals = defaultdict(lambda: defaultdict(Counter))
     for index, image in samples(directory / (name+'.mpg'), length, refs):
@@ -30,14 +55,14 @@ def score(directory, weights):
         rows = refs[index]
         bgr = np.asarray(image)[:, :, ::-1].copy()
         for cutoff in (.10, .30):
-            result, = net.predict(bgr, imgsz=1280, conf=cutoff, device='cpu', verbose=False)
+            result = predict(bgr, cutoff)
             raw, supported, skeletons, verified = [], [], [], []
             if cutoff == .10:
-                opposite, = net.predict(bgr[:, ::-1].copy(), imgsz=1280, conf=cutoff,
-                                        device='cpu', verbose=False)
-                reflected = [unmirror_pose(p, image.width) for _, p in candidates(opposite, image) if p]
+                opposite = predict(bgr[:, ::-1].copy(), cutoff)
+                flipped = image.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+                reflected = [unmirror_pose(p, image.width) for _, p in decode(opposite, flipped) if p]
             scores = result.boxes.conf.cpu().tolist()
-            for confidence, ((l,t,r,b), pose) in zip(scores, candidates(result, image), strict=True):
+            for confidence, ((l,t,r,b), pose) in zip(scores, decode(result, image), strict=True):
                 centre = ((l+r)/2, (t+b)/2)
                 raw.append(centre)
                 if pose:
@@ -64,4 +89,10 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ('directory','weights'):
         parser.add_argument(key, type=Path)
-    print(json.dumps(score(**vars(parser.parse_args())), indent=2))
+    parser.add_argument('--joint-archive', type=Path, help='Estimate poses on person boxes using the pinned RTMPose archive')
+    parser.add_argument('--partial', action='store_true', help='Accept four joints and three links on RTMPose crops')
+    parser.add_argument('--shop-entrance', action='store_true', help='Repeat on the separate shop entrance recording')
+    args = parser.parse_args()
+    if args.partial and not args.joint_archive:
+        parser.error('--partial requires --joint-archive')
+    print(json.dumps(score(**vars(args)), indent=2))
