@@ -27,6 +27,12 @@ def score(boxes, labels):
     return len(found), len(boxes)-len(found)
 
 
+def local_contrast(bgr):
+    lab = cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB)
+    lab[..., 0] = cv2.createCLAHE(clipLimit=2., tileGridSize=(8, 8)).apply(lab[..., 0])
+    return cv2.cvtColor(lab, cv2.COLOR_LAB2BGR)
+
+
 def segment(model, frame, image_size=640):
     result, = model.predict(frame, imgsz=image_size, conf=.4, iou=.9, retina_masks=True, device='cpu', verbose=False)
     if result.masks is not None:
@@ -89,7 +95,7 @@ def proposals(model, frame, moving, flow, textured, classify=None, specialist=No
     return choices
 
 
-def evaluate(source, model, classify=None, specialist=None):
+def evaluate(source, model, classify=None, specialist=None, clahe=False):
     belts = Path(__file__).resolve().parents[1] / 'belts'
     digest = hashlib.sha256(source.read_bytes()).hexdigest()
     if digest == json.loads((belts/'parcel-passes.json').read_text())['cartons.mp4']['sha256']:
@@ -124,7 +130,8 @@ def evaluate(source, model, classify=None, specialist=None):
                 flow -= np.median(flow.reshape(-1, 2), axis=0)
                 corners = cv2.cornerMinEigenVal(gray, blockSize=3)
                 textured = corners >= max(1e-6, .01 * corners.max())
-                masks = proposals(model, frame, moving.astype(bool), flow, textured, classify, specialist)
+                proposal_frame = local_contrast(frame) if clahe else frame
+                masks = proposals(model, proposal_frame, moving.astype(bool), flow, textured, classify, specialist)
                 samples.append(dict(frame=index, boxes=masks['segmentation']))
                 for name, boxes in masks.items():
                     hits, extras = score(boxes, truth[index//50])
@@ -151,6 +158,7 @@ if __name__ == '__main__':
     parser.add_argument('videos', nargs='+', type=Path)
     parser.add_argument('--classifier', type=Path)
     parser.add_argument('--parcel-weights', type=Path, help='Also score single-category parcel masks supported by FastSAM')
+    parser.add_argument('--clahe', action='store_true', help='Apply local luminance equalization before segmentation')
     args = parser.parse_args()
     if hashlib.sha256(args.weights.read_bytes()).hexdigest() != 'c9f78716a81c7aff0d608ccc73e1b82ab3aaad86005049f6a92106a0be6d0844':
         raise ValueError('Unexpected FastSAM-s weights')
@@ -160,4 +168,4 @@ if __name__ == '__main__':
     if specialist is not None and (specialist.task != 'segment' or len(specialist.names) != 1):
         raise ValueError('Expected single-category segmentation weights')
     for video in args.videos:
-        print(json.dumps({video.name:evaluate(video,sam,classify,specialist)}), flush=True)
+        print(json.dumps({video.name:evaluate(video,sam,classify,specialist,args.clahe)}), flush=True)

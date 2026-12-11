@@ -8,7 +8,7 @@ import cv2
 import numpy as np
 from ultralytics import FastSAM
 
-from moving_carton_masks import score, segment
+from moving_carton_masks import score, segment, local_contrast
 from parcel_shape_verifier import scorer
 
 
@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'belts'))
 from parcel_instance_masks import encode_instances
 
 
-def evaluate(sample, weights, checkpoints, export=None, package=False, image_size=640, square=False):
+def evaluate(sample, weights, checkpoints, export=None, package=False, image_size=640, square=False, clahe=False):
     if export and len(checkpoints) != 1:
         raise ValueError('Mask export requires exactly one classifier')
     replay = []
@@ -38,6 +38,10 @@ def evaluate(sample, weights, checkpoints, export=None, package=False, image_siz
     references = 0
     for rgb, row in zip(images, rows, strict=True):
         image = rgb if square else cv2.resize(rgb, (360,202), interpolation=cv2.INTER_AREA)
+        bgr = np.ascontiguousarray(image[..., ::-1])
+        if clahe:
+            bgr = local_contrast(bgr)
+            image = bgr[..., ::-1]
         height, width = image.shape[:2]
         labels = []
         for parts in row['instances']:
@@ -48,7 +52,7 @@ def evaluate(sample, weights, checkpoints, export=None, package=False, image_siz
             labels.append((left,top,w,h))
         references += len(labels)
         boxes, masks = [], []
-        for mask, box in segment(sam, np.ascontiguousarray(image[..., ::-1]), image_size):
+        for mask, box in segment(sam, bgr, image_size):
             boxes.append(box)
             masks.append(mask.astype(np.uint8))
         variants = {'raw':boxes}
@@ -79,6 +83,7 @@ if __name__ == '__main__':
     parser.add_argument('weights', type=Path)
     parser.add_argument('checkpoints', nargs='+', type=Path)
     parser.add_argument('--image-size', type=int, choices=(640,960), default=640)
+    parser.add_argument('--clahe', action='store_true', help='Apply local luminance equalization before segmentation')
     parser.add_argument('--square', action='store_true', help='Keep the prepared 304-square raster')
     parser.add_argument('--package', action='store_true', help='Use a prepared Package-Seg validation or test split')
     parser.add_argument('--export', type=Path, help='Write disjoint instance masks for stacked-carton-score.cjs')

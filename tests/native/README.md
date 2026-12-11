@@ -1523,3 +1523,32 @@ unmatched detections. Requiring a FastSAM mask at IoU 0.5 reduced those ten
 to one, with zero matches recovered. Both specialized variants returned
 zero detections on the eight empty-conveyor frames. Requiring specialist
 agreement would discard all true matches on this positive recording.
+
+### Parcel contrast on the original evaluation raster
+
+Use the frozen stacked prototype filter and add `--clahe` to
+stacked_sam_filter.py or moving_carton_masks.py. CLAHE is applied to the
+Lab lightness channel with an 8 × 8 grid and clip limit 2.0. Geometry,
+model weights and thresholds are fixed. Score the exported masks normally.
+Run `node tests/belts/parcel-luminance.cjs DATASET ORIGINAL.jsonl CLAHE.jsonl`
+to compare each reference, including previously matched parcels that were lost.
+
+Dark means mean original mask luma below 64 (0–255). Low contrast means
+absolute mean luma difference at most 16 from nearby unannotated pixels
+sampled at four-pixel horizontal and vertical offsets, with at least 20
+distinct background samples. This is a local brightness measure, not a
+material or belt colour annotation. Inference never sees these groups.
+
+| Evaluation | Original matches / references | With CLAHE | Extra masks before → after |
+| --- | ---: | ---: | ---: |
+| Package-Seg validation | 365 / 1,538 | 384 | 433 → 502 |
+| Validation, dark and low contrast | 6 / 144 | 7 | — |
+| Package-Seg test | 774 / 2,389 | 841 | 1,029 → 1,127 |
+| Test, dark | 46 / 354 | 52 | — |
+| Test, dark and low contrast | 9 / 154 | 11 | — |
+
+Of previously matched test parcels, 53 were lost while 120 new ones were
+recovered. Complete touching pairs increased from 124 to 126 of 1,039.
+The conveyor recording retained 10 matches and 11 extras across 14
+reference appearances. Empty-conveyor detections fell from 38 to 36.
+Local equalization alone fails the precision and empty-conveyor checks.
