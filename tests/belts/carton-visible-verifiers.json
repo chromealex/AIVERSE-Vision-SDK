@@ -1,0 +1,441 @@
+{
+  "trained": {
+    "mode": "fastsam",
+    "weights_sha256": "c9f78716a81c7aff0d608ccc73e1b82ab3aaad86005049f6a92106a0be6d0844",
+    "options": {
+      "imgsz": 640,
+      "conf": 0.4,
+      "iou": 0.9,
+      "verifier_sha256": "f2559791795e321c7da5ab5180acb62039df9b31fcc598f34d5a733dd0e6f401",
+      "verifier_threshold": 0.5
+    },
+    "totals": {
+      "matched": 5,
+      "cartons": 14,
+      "proposals": 15
+    },
+    "frames": [
+      {
+        "matched": 0,
+        "cartons": 1,
+        "proposals": 1,
+        "best_iou": [
+          0.0
+        ]
+      },
+      {
+        "matched": 1,
+        "cartons": 2,
+        "proposals": 2,
+        "best_iou": [
+          0.001,
+          0.866
+        ]
+      },
+      {
+        "matched": 1,
+        "cartons": 2,
+        "proposals": 2,
+        "best_iou": [
+          0.876,
+          0.003
+        ]
+      },
+      {
+        "matched": 1,
+        "cartons": 3,
+        "proposals": 3,
+        "best_iou": [
+          0.901,
+          0.004,
+          0.0
+        ]
+      },
+      {
+        "matched": 1,
+        "cartons": 2,
+        "proposals": 3,
+        "best_iou": [
+          0.868,
+          0.006
+        ]
+      },
+      {
+        "matched": 0,
+        "cartons": 2,
+        "proposals": 1,
+        "best_iou": [
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "matched": 0,
+        "cartons": 1,
+        "proposals": 0,
+        "best_iou": [
+          0.0
+        ]
+      },
+      {
+        "matched": 1,
+        "cartons": 1,
+        "proposals": 3,
+        "best_iou": [
+          0.893
+        ]
+      }
+    ]
+  },
+  "spatial": {
+    "mode": "fastsam",
+    "weights_sha256": "c9f78716a81c7aff0d608ccc73e1b82ab3aaad86005049f6a92106a0be6d0844",
+    "options": {
+      "imgsz": 640,
+      "conf": 0.4,
+      "iou": 0.9,
+      "verifier_sha256": "2a962a24dfba13116cb91415d76f5d8de493fdbcc04d2e6ac0b6302aec6c8534",
+      "verifier_threshold": 0.5
+    },
+    "totals": {
+      "matched": 2,
+      "cartons": 14,
+      "proposals": 26
+    },
+    "frames": [
+      {
+        "matched": 0,
+        "cartons": 1,
+        "proposals": 2,
+        "best_iou": [
+          0.0
+        ]
+      },
+      {
+        "matched": 1,
+        "cartons": 2,
+        "proposals": 6,
+        "best_iou": [
+          0.86,
+          0.0
+        ]
+      },
+      {
+        "matched": 0,
+        "cartons": 2,
+        "proposals": 2,
+        "best_iou": [
+          0.0,
+          0.002
+        ]
+      },
+      {
+        "matched": 1,
+        "cartons": 3,
+        "proposals": 5,
+        "best_iou": [
+          0.901,
+          0.004,
+          0.0
+        ]
+      },
+      {
+        "matched": 0,
+        "cartons": 2,
+        "proposals": 4,
+        "best_iou": [
+          0.0,
+          0.002
+        ]
+      },
+      {
+        "matched": 0,
+        "cartons": 2,
+        "proposals": 3,
+        "best_iou": [
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "matched": 0,
+        "cartons": 1,
+        "proposals": 3,
+        "best_iou": [
+          0.0
+        ]
+      },
+      {
+        "matched": 0,
+        "cartons": 1,
+        "proposals": 1,
+        "best_iou": [
+          0.0
+        ]
+      }
+    ]
+  },
+  "spatial-mined": {
+    "mode": "fastsam",
+    "weights_sha256": "c9f78716a81c7aff0d608ccc73e1b82ab3aaad86005049f6a92106a0be6d0844",
+    "options": {
+      "imgsz": 640,
+      "conf": 0.4,
+      "iou": 0.9,
+      "verifier_sha256": "f41c9f1b96ed5c3fa0ad2f4a71ab665a78f696f41e63aae585488739041d78b4",
+      "verifier_threshold": 0.5
+    },
+    "totals": {
+      "matched": 0,
+      "cartons": 14,
+      "proposals": 9
+    },
+    "frames": [
+      {
+        "matched": 0,
+        "cartons": 1,
+        "proposals": 1,
+        "best_iou": [
+          0.001
+        ]
+      },
+      {
+        "matched": 0,
+        "cartons": 2,
+        "proposals": 2,
+        "best_iou": [
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "matched": 0,
+        "cartons": 2,
+        "proposals": 0,
+        "best_iou": [
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "matched": 0,
+        "cartons": 3,
+        "proposals": 2,
+        "best_iou": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "matched": 0,
+        "cartons": 2,
+        "proposals": 0,
+        "best_iou": [
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "matched": 0,
+        "cartons": 2,
+        "proposals": 1,
+        "best_iou": [
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "matched": 0,
+        "cartons": 1,
+        "proposals": 2,
+        "best_iou": [
+          0.0
+        ]
+      },
+      {
+        "matched": 0,
+        "cartons": 1,
+        "proposals": 1,
+        "best_iou": [
+          0.0
+        ]
+      }
+    ]
+  },
+  "stacked": {
+    "mode": "fastsam",
+    "weights_sha256": "c9f78716a81c7aff0d608ccc73e1b82ab3aaad86005049f6a92106a0be6d0844",
+    "options": {
+      "imgsz": 640,
+      "conf": 0.4,
+      "iou": 0.9,
+      "verifier_sha256": "0d1d4bdac23dca13d4c1e2c11778a2ee41569524c246d3d92fb636ec79d4a6cc",
+      "verifier_threshold": 0.5
+    },
+    "totals": {
+      "matched": 0,
+      "cartons": 14,
+      "proposals": 6
+    },
+    "frames": [
+      {
+        "matched": 0,
+        "cartons": 1,
+        "proposals": 1,
+        "best_iou": [
+          0.0
+        ]
+      },
+      {
+        "matched": 0,
+        "cartons": 2,
+        "proposals": 1,
+        "best_iou": [
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "matched": 0,
+        "cartons": 2,
+        "proposals": 0,
+        "best_iou": [
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "matched": 0,
+        "cartons": 3,
+        "proposals": 2,
+        "best_iou": [
+          0.005,
+          0.003,
+          0.0
+        ]
+      },
+      {
+        "matched": 0,
+        "cartons": 2,
+        "proposals": 0,
+        "best_iou": [
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "matched": 0,
+        "cartons": 2,
+        "proposals": 1,
+        "best_iou": [
+          0.003,
+          0.004
+        ]
+      },
+      {
+        "matched": 0,
+        "cartons": 1,
+        "proposals": 0,
+        "best_iou": [
+          0.0
+        ]
+      },
+      {
+        "matched": 0,
+        "cartons": 1,
+        "proposals": 1,
+        "best_iou": [
+          0.0
+        ]
+      }
+    ]
+  },
+  "motion": {
+    "mode": "fastsam",
+    "weights_sha256": "c9f78716a81c7aff0d608ccc73e1b82ab3aaad86005049f6a92106a0be6d0844",
+    "options": {
+      "imgsz": 640,
+      "conf": 0.4,
+      "iou": 0.9,
+      "motion": true
+    },
+    "totals": {
+      "matched": 1,
+      "cartons": 14,
+      "proposals": 8
+    },
+    "frames": [
+      {
+        "matched": 1,
+        "cartons": 1,
+        "proposals": 1,
+        "best_iou": [
+          0.763
+        ]
+      },
+      {
+        "matched": 0,
+        "cartons": 2,
+        "proposals": 1,
+        "best_iou": [
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "matched": 0,
+        "cartons": 2,
+        "proposals": 0,
+        "best_iou": [
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "matched": 0,
+        "cartons": 3,
+        "proposals": 2,
+        "best_iou": [
+          0.005,
+          0.003,
+          0.002
+        ]
+      },
+      {
+        "matched": 0,
+        "cartons": 2,
+        "proposals": 2,
+        "best_iou": [
+          0.003,
+          0.006
+        ]
+      },
+      {
+        "matched": 0,
+        "cartons": 2,
+        "proposals": 1,
+        "best_iou": [
+          0.003,
+          0.004
+        ]
+      },
+      {
+        "matched": 0,
+        "cartons": 1,
+        "proposals": 0,
+        "best_iou": [
+          0.0
+        ]
+      },
+      {
+        "matched": 0,
+        "cartons": 1,
+        "proposals": 1,
+        "best_iou": [
+          0.0
+        ]
+      }
+    ]
+  }
+}

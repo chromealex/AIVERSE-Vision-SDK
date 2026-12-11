@@ -4,6 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 import subprocess
+import sys
 
 import cv2
 import numpy as np
@@ -32,7 +33,32 @@ def compare(proposals, truth):
                 proposals=len(proposals), best_iou=overlaps.max(axis=1, initial=0).round(3).tolist())
 
 
-def audit(source, weights, mode):
+def verified_masks(image, masks, verify):
+    # The verifier learned pixel dimensions on the 304 x 304 training raster.
+    rgb = cv2.resize(cv2.cvtColor(image, cv2.COLOR_BGR2RGB), (304, 304))
+    candidates, vectors = [], []
+    for mask in masks:
+        scaled = cv2.resize(mask.astype(np.uint8), (304, 304), interpolation=cv2.INTER_NEAREST)
+        if scaled.any():
+            candidates.append(mask)
+            vectors.append(verify.features(rgb, scaled))
+    if not vectors:
+        return []
+    return [mask for mask, p in zip(candidates, verify(vectors), strict=True) if p >= .5]
+
+
+def moving_masks(previous, image, masks):
+    from moving_carton_masks import textured_displacement
+
+    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+    prior = cv2.cvtColor(previous, cv2.COLOR_BGR2GRAY)
+    flow = cv2.calcOpticalFlowFarneback(gray, prior, None, .5, 3, 15, 3, 5, 1.2, 0)
+    flow -= np.median(flow.reshape(-1, 2), axis=0)
+    textured = cv2.cornerMinEigenVal(gray, 3) > .0001
+    return [mask for mask in masks if textured_displacement(flow, mask, textured)]
+
+
+def audit(source, weights, mode, verifier=None, motion=False):
     root = Path(__file__).parent
     annotation = json.loads((root / 'cartons-visible-outlines.json').read_text())
     expected = json.loads((root / 'parcel-passes.json').read_text())[annotation['source']]['sha256']
@@ -40,18 +66,36 @@ def audit(source, weights, mode):
         raise ValueError('Video does not match the annotated recording')
     width, height = annotation['raster']
     labels = annotation['frames']
+    sys.path.insert(0, str(root.parent / 'native'))
     filters = rf'fps=50,scale={width}:{height},select=eq(mod(n\,50)\,24)'
+    samples_per_frame = 1
+    if motion:
+        filters += r'+eq(mod(n\,50)\,20)'
+        samples_per_frame = 2
     data = subprocess.check_output(['ffmpeg', '-v', 'error', '-i', str(source), '-vf', filters,
-                                    '-frames:v', str(len(labels)), '-pix_fmt', 'bgr24', '-fps_mode',
+                                    '-frames:v', str(len(labels) * samples_per_frame), '-pix_fmt', 'bgr24', '-fps_mode',
                                     'passthrough', '-f', 'rawvideo', '-'])
-    images = np.frombuffer(data, np.uint8).reshape(len(labels), height, width, 3)
+    images = np.frombuffer(data, np.uint8).reshape(len(labels), samples_per_frame, height, width, 3)
     model = (FastSAM if mode == 'fastsam' else YOLO)(weights)
     options = dict(imgsz=640, conf=.4, iou=.9) if mode == 'fastsam' else dict(imgsz=480, conf=.02, iou=.95)
+    verify = None
+    if verifier:
+        from parcel_shape_verifier import scorer
+        verify = scorer(verifier)
     report = []
-    for image, frame in zip(images, labels, strict=True):
+    for samples, frame in zip(images, labels, strict=True):
+        image = samples[-1]
         result, = model.predict(image, retina_masks=True, device='cpu', verbose=False, **options)
         masks = [] if result.masks is None else result.masks.data.cpu().numpy() > .5
+        if motion:
+            masks = moving_masks(samples[0], image, masks)
+        if verify:
+            masks = verified_masks(image, masks, verify)
         report.append(compare(masks, list(visible_masks(frame, width, height))))
+    if motion:
+        options.update(motion=True)
+    if verifier:
+        options.update(verifier_sha256=hashlib.sha256(verifier.read_bytes()).hexdigest(), verifier_threshold=.5)
     return dict(mode=mode, weights_sha256=hashlib.sha256(weights.read_bytes()).hexdigest(),
                 options=options, totals={k: sum(row[k] for row in report)
                                          for k in ('matched', 'cartons', 'proposals')}, frames=report)
@@ -62,5 +106,7 @@ if __name__ == '__main__':
     parser.add_argument('source', type=Path)
     parser.add_argument('weights', type=Path)
     parser.add_argument('--mode', required=True, choices=('fastsam', 'parcel'))
+    parser.add_argument('--verifier', type=Path, help='Pretrained parcel shape classifier')
+    parser.add_argument('--motion', action='store_true', help='Require coherent motion on textured pixels')
     args = parser.parse_args()
-    print(json.dumps(audit(args.source, args.weights, args.mode), indent=2))
+    print(json.dumps(audit(args.source, args.weights, args.mode, args.verifier, args.motion), indent=2))
