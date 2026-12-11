@@ -21,7 +21,10 @@ def package():
             entry = zipfile.ZipInfo(name)
             entry.create_system = 3
             entry.external_attr = 0o100644 << 16
-            archive.writestr(entry, path.read_bytes(), compress_type=zipfile.ZIP_DEFLATED)
+            data = path.read_bytes()
+            if path.suffix in {'.cpp', '.h', '.json', '.md'}:
+                data = data.replace(b'\r\n', b'\n')
+            archive.writestr(entry, data, compress_type=zipfile.ZIP_DEFLATED)
     print(hashlib.sha256(output.read_bytes()).hexdigest(), output.name)
 
 

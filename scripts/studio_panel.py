@@ -57,12 +57,31 @@ summary{cursor:pointer;color:#afbdd2;padding:12px 9px}details{border-top:1px sol
 button:hover{background:#1b2737}button[aria-pressed=true]{color:white;background:#225985}
 main{display:grid;grid-template-rows:auto minmax(0,1fr);min-height:0}section{padding:12px 18px;background:#1a222f}p{font-size:13px;margin:6px 0 0;color:#b6c8dc;line-height:1.55;max-width:96ch}iframe{border:0;width:100%;height:100%;display:block}iframe[hidden],#status[hidden]{display:none}
 @media(max-width:850px){body{grid-template-columns:100%;grid-template-rows:auto minmax(0,1fr)}nav{flex-direction:row;overflow-x:auto;white-space:nowrap;padding:5px}header{padding:4px}section{padding:8px 12px;max-height:105px;overflow:auto}}
+[hidden]{display:none!important}
+#overview{overflow:auto;padding:16px clamp(12px,3vw,36px) 28px}
+#overview h2{margin:18px 0 8px;font-size:19px}
+.samples,.links{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,225px),1fr));gap:10px}
+figure{margin:0}figure img{display:block;width:100%;height:auto;border-radius:6px}
+figcaption{font-size:13px;margin:6px 0;color:#d4dfeb}
+#overview a{color:#96caff}.links button{border:1px solid #354354;background:#182332;color:white}
+.links small{display:block;font-weight:400;color:#aec2d6;margin-top:3px}
+#overview code{color:#d2e8ff;overflow-wrap:anywhere}
 </style>
 <script id="i18n">__I18N__</script>
 <nav aria-label="Инструменты"><header>__LOGO__Vision SDK</header></nav>
-<main><section aria-live="polite"><strong></strong><p></p></section><div id="status" role="status">Vision SDK…</div></main>
+<main><section aria-live="polite"><strong></strong><p></p></section><article id="overview" hidden>
+<div class="samples">
+<figure><img src="__PARCEL__" alt="Посылки с контурами и номерами на конвейере"><figcaption>Контуры и номера посылок</figcaption></figure>
+<figure><img src="__VEHICLE__" alt="Результат распознавания машин на видео с дороги"><figcaption>Транспорт · пример с внешней моделью</figcaption></figure>
+</div>
+<h2>Подключение к проекту</h2>
+<p>Для игры на AIVERSE распакуйте архив Vision-SDK-Runtime в папку <code>plugins/</code> проекта, включите <code>"vision-sdk": {}</code> в разделе <code>plugins</code> файла <code>game.json</code> и пересоберите игру. Через C++ и Lua можно получить список камер, назначить источник первой и добавить следующие. Анализ видео, просмотр поз и разметка доступны в демо Studio.</p>
+<h2>Открыть демо</h2><div class="links"></div>
+<details><summary>Источники кадров</summary><p>Кадры уменьшены и дополнены разметкой. SLAM machine — Marc Auledas Noguera, CC BY 4.0. Motorway A40 — Kathinka Engels, Sounds of Changes, CC BY 3.0. Ссылки на оригиналы и лицензии приведены в README пакета Vision SDK.</p></details>
+</article><div id="status" role="status">Vision SDK…</div></main>
 <script>
 const tools=[
+  ["home","Обзор Vision SDK","Примеры анализа видео и подключения камер в проектах AIVERSE."],
   [
     "models",
     "Модели",
@@ -116,20 +135,33 @@ function select(key){
  for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-pressed',String(b.id===key));
  current=key;show();
 }
+const demos={
+ models:'Встроенные и внешние модели',media:'Воспроизведение, FPS и пропущенные кадры',
+ cameras:'Калибровка и синхронизация ракурсов',datasets:'Разметка фотографий и экспорт',
+ parcels:'Контуры, сегментация и подсчёт',poses:'Видео с готовой разметкой скелета',
+ forecast:'Прогноз по истории загрузки',layout:'Создание плана по кадру',warehouse:'Пример объёмной сцены'
+};
 const examples=document.createElement('details');
 examples.innerHTML='<summary>Примеры</summary>';
 for(const [id,title] of tools){
- const b=document.createElement('button');b.textContent=title;b.id=id;b.onclick=()=>select(id);( ['models','media','cameras','datasets','poses'].includes(id)?document.querySelector('nav'):examples ).append(b);
+ if(id!=='home'){
+  const link=document.createElement('button'), caption=document.createElement('small');
+  link.textContent=title;caption.textContent=demos[id];link.append(caption);
+  link.onclick=()=>select(id);document.querySelector('.links').append(link);
+ }
+ const b=document.createElement('button');b.textContent=title;b.id=id;b.onclick=()=>select(id);( ['home','models','media','cameras','datasets','poses'].includes(id)?document.querySelector('nav'):examples ).append(b);
 }
 document.querySelector('nav').append(examples);
 const assets=__ASSETS__,views=new Map();
-let current='cameras';
+let current='home';
 function show(){
- const key=['models','cameras','media','poses'].includes(current)?current:'warehouse';
+ const key=['home','models','cameras','media','poses'].includes(current)?current:'warehouse';
+ document.getElementById('overview').hidden=key!=='home';
  for(const [id,frame] of views){
   frame.hidden=id!==key;
   frame.contentWindow.postMessage(frame.hidden?'pause':current,'*');
  }
+ if(key==='home'){document.getElementById('status').hidden=true;return}
  if(views.has(key))return;
  const frame=document.createElement('iframe');
  frame.title=key;
@@ -179,8 +211,12 @@ addEventListener('message',e=>{if(e.source===parent&&e.data==='pause')pauseBoth(
     inventory = (root / 'studio' / 'models.html').read_text(encoding='utf-8').encode()
     pages['models'] = base64.b64encode(gzip.compress(inventory, mtime=0)).decode()
     logo = (root / 'docs/brand/icon-on-dark.svg').read_text(encoding='utf-8')
+    shell = SHELL
+    for marker, name in [('__PARCEL__', 'parcel-preview.jpg'), ('__VEHICLE__', 'vehicle-preview.jpg')]:
+        preview = base64.b64encode((root / 'studio' / name).read_bytes()).decode()
+        shell = shell.replace(marker, 'data:image/jpeg;base64,' + preview)
     i18n = (root / 'studio' / 'i18n.js').read_text(encoding='utf-8').replace('</script', '<\\/script')
-    data = SHELL.replace('__I18N__', i18n).replace('__LOGO__', logo).replace('__ASSETS__', json.dumps(pages, separators=(',', ':'))).encode()
+    data = shell.replace('__I18N__', i18n).replace('__LOGO__', logo).replace('__ASSETS__', json.dumps(pages, separators=(',', ':'))).encode()
     if len(data) > 1024**2:
         raise ValueError('Studio bundle exceeds 1 MiB')
     return data

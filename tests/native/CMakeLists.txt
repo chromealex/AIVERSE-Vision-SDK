@@ -1,0 +1,29 @@
+cmake_minimum_required(VERSION 3.20)
+project(vision_camera_registry_test LANGUAGES CXX)
+enable_testing()
+set(AIVERSE_ROOT "" CACHE PATH "AIVERSE engine checkout")
+set(AIVERSE_BUILD "" CACHE PATH "Engine build containing aiverse_engine and aiverse_lua")
+find_library(engine_library NAMES aiverse_engine PATHS "${AIVERSE_BUILD}" NO_DEFAULT_PATH REQUIRED)
+find_library(lua_library NAMES aiverse_lua PATHS "${AIVERSE_BUILD}" NO_DEFAULT_PATH REQUIRED)
+set(engine_sources
+    apps/client/ClientServices.cpp
+    engine/data/Json.cpp
+    engine/platform/PluginJson.cpp
+    engine/platform/Plugins.cpp
+    engine/services/Ads.cpp
+    engine/services/Analytics.cpp
+    engine/services/Consent.cpp
+    engine/services/Links.cpp
+    engine/services/Privacy.cpp
+    engine/services/Push.cpp
+    engine/services/Social.cpp
+    engine/ui/UiLua.cpp)
+list(TRANSFORM engine_sources PREPEND "${AIVERSE_ROOT}/")
+add_executable(camera_registry camera_registry.cpp ../../plugins/vision-sdk/src/VisionPlugin.cpp ${engine_sources})
+target_compile_features(camera_registry PRIVATE cxx_std_20)
+target_include_directories(camera_registry PRIVATE "${AIVERSE_ROOT}" "${AIVERSE_ROOT}/third_party/lua")
+target_link_libraries(camera_registry PRIVATE "${engine_library}" "${lua_library}")
+if(APPLE)
+    target_link_options(camera_registry PRIVATE -Wl,-dead_strip)
+endif()
+add_test(NAME camera_registry COMMAND camera_registry)

@@ -1,3 +1,7 @@
+// Integration checks run in release builds as well.
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
 #include "apps/client/ClientServices.h"
 #include "engine/platform/PluginJson.h"
 #include "engine/platform/Plugins.h"
