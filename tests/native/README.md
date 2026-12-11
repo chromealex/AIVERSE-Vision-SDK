@@ -384,3 +384,20 @@ node tests/belts/mask-audit.cjs "$D" - multi.json --early --multi-size
 | Studio multi-size | 13 | 12 | 1 | 3 |
 
 At IoU 0.50, the first recording yielded 4 of 9 and 1 of 7 matched masks in the multi-size path. On the second recording it yielded 5 of 5 and 3 of 4. In the native trace, 17 missed instances lacked an aligned dense candidate before suppression, five had a candidate on a rejected frame, and two lost aligned candidates during final selection. The four-frame sample is a regression case for cluttered printed cartons; it cannot establish general video accuracy.
+
+### Whole-frame scale agreement
+
+Build the isolated offline executables with `python3 tests/native/build_scale_replays.py "$NEW_DIR"` on a C++17 host. Each takes the same 304-square RGB stream as parcel_rasters. Dense variants resize internally to 160, 112 or 192 pixels and retain the original filters. Sorting variants use the printed-carton weights from sortingLayers at 224 and 256 pixels, replace the frame texture gate with per-candidate evidence, and require at least 90 foreground-core logits above 2, over 10% blue ink pixels and over 40% white pixels in the box. These tests use no per-camera configuration or annotations during inference.
+
+Run corroborate_parcels.py as above with the original 224 output first. For dense agreement pass the 160 output as additions and 112 as witness; for the third scale use the combined result as additions with 192 as witness. For printed-carton agreement use sorting-224 and sorting-256. Cells show matched / unmatched masks / fully matched touching pairs.
+
+| Dataset | Original 224 | Dense 160+112 additions | With third scale 192 | Printed 224+256 additions |
+| --- | ---: | ---: | ---: | ---: |
+| Early sorting sample | 1 / 1 / 0 | 1 / 1 / 0 | 1 / 1 / 0 | 6 / 1 / 0 |
+| Sorting groups | 2 / 0 / 0 | 2 / 0 / 0 | 2 / 0 / 0 | 7 / 0 / 0 |
+| Package-Seg development | 168 / 35 / 6 | 171 / 35 / 6 | 169 / 35 / 6 | 168 / 35 / 6 |
+| Package-Seg test | 338 / 85 / 27 | 358 / 86 / 29 | 351 / 86 / 29 | 338 / 87 / 27 |
+| Parcel2D Real | 21 / 17 / 0 | 24 / 17 / 0 | 21 / 17 / 0 | 21 / 17 / 0 |
+| Empty controls | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 1 / 0 |
+
+All 338 previously matched Package-Seg test references remained matched after the two-scale dense additions. The extra 192 pass discarded seven correct test additions without reducing the unmatched count. The printed model contributed five additional matches in each sorting sample, but added two unmatched masks on Package-Seg and one false detection on a parcel-free control. Both paths remain offline.
