@@ -102,11 +102,33 @@ def fit(args):
     print(f'{sum(y)} matched and {len(y)-sum(y)} unmatched training proposals')
 
 
-def apply(args):
-    state = torch.load(args.model, map_location='cpu', weights_only=True)
+def scorer(model):
+    state = torch.load(model, map_location='cpu', weights_only=True)
     net = classifier(len(state['mean']))
     net.load_state_dict(state['weights'])
     net.eval()
+
+    @torch.inference_mode()
+    def score(batch):
+        values = torch.tensor(np.asarray(batch), dtype=torch.float32)
+        return net((values - state['mean']) / state['scale']).flatten().sigmoid()
+    return score
+
+
+def filter_native(args):
+    score = scorer(args.model)
+    with args.output.open('x') as out:
+        for name, image, runs in replay(args.dataset, args.proposals):
+            nonempty = [r for r in runs if r]
+            if nonempty:
+                probabilities = score([features(image, mask_for(r)) for r in nonempty])
+                nonempty = [r for r, prob in zip(nonempty, probabilities, strict=True)
+                            if prob >= args.threshold]
+            print(json.dumps(dict(image=name, runs=nonempty), separators=(',', ':')), file=out)
+
+
+def apply(args):
+    score = scorer(args.model)
     with args.baseline.open() as base, args.output.open('x') as out:
         for (name, image, candidates), line in zip(replay(args.dataset, args.proposals), base, strict=True):
             original = json.loads(line)
@@ -122,10 +144,7 @@ def apply(args):
                     additions.append(runs)
                     x.append(features(image, mask))
             if x:
-                values = torch.tensor(np.asarray(x), dtype=torch.float32)
-                with torch.inference_mode():
-                    probabilities = net((values-state['mean'])/state['scale']).flatten().sigmoid()
-                accepted = probabilities >= .9
+                accepted = score(x) >= .9
                 original['runs'].extend(r for r, keep in zip(additions, accepted, strict=True) if keep)
             print(json.dumps(original, separators=(',', ':')), file=out)
 
@@ -142,5 +161,8 @@ if __name__ == '__main__':
     p = sub.add_parser('apply')
     p.add_argument('baseline', type=Path)
     p.add_argument('output', type=Path)
+    f = sub.add_parser('filter-native')
+    f.add_argument('output', type=Path)
+    f.add_argument('--threshold', type=float, choices=(.1, .5), default=.1)
     args = parser.parse_args()
-    (fit if args.command == 'fit' else apply)(args)
+    {'fit': fit, 'apply': apply, 'filter-native': filter_native}[args.command](args)

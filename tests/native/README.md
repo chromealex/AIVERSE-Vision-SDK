@@ -850,3 +850,14 @@ Neither transfer recording contributed to training this head. Native matches
 were preserved on all six replays. The verifier only appends masks: all 22
 false native predictions on the baggage recording survived. A release-safe
 solution must address the native detector's errors as well as additions.
+
+### Checking native masks before accepting them
+
+Use the hard-negative shape verifier with the native replay as input:
+`python tests/native/parcel_shape_verifier.py "$D" baseline.jsonl head.pt filter-native kept.jsonl --threshold .1`.
+Repeat with .5 and compare both outputs against baseline using parcel_pair_coverage.cjs.
+This isolated evaluation does not add supplementary masks. At .1 the head retained
+all 338 Package-Seg test matches and all 85 unmatched predictions. At .5 it kept
+322 matches and 66 unmatched. The thresholds retained 20 and 12 of 21 Parcel2D
+matches respectively. Neither removed any of the 22 baggage equipment errors.
+These results do not support applying this veto in the native runtime.
