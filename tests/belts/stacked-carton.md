@@ -154,7 +154,7 @@ The continued model recovered 417 more matched Package-Seg parcels and 124 more 
 
 ### Confidence calibration for the dense continuation
 
-Run `python3 tests/belts/calibrate-parcel-masks.py last.pt PACKAGE_DEVELOPMENT` on the 147 development frames. This sample shares no pre-augmentation filenames with the 292 Package-Seg test frames. The selection rule maximizes recall among thresholds reaching 95% mask precision. If no threshold qualifies it maximizes F0.5, which favors precision. The tested grid is 0.25 to 0.75 in increments of 0.10. Ties use the lower threshold.
+Run `python3 tests/belts/calibrate-parcel-masks.py last.pt PACKAGE_DEVELOPMENT` on the 147 development frames. This sample shares no pre-augmentation filenames with the 292 Package-Seg test frames. The selection rule maximizes recall among thresholds reaching 95% mask precision. If no threshold qualifies it maximizes F0.5, which favors precision. The tested grid is 0.25 to 0.75 in increments of 0.10. Ties use the lower threshold. Add `--single-pass` to run CPU inference once at 0.25 and score the six confidence cutoffs from those masks. On the suitcase-negative checkpoint at input size 480, both methods produced identical validation reports across 147 frames. All six mask lists also matched for each of the eight most densely annotated validation frames.
 
 No tested threshold reached 95% validation precision. The fallback selected 0.55. Apply it unchanged with `--confidence .55` at 480 square on each of the six regression samples.
 

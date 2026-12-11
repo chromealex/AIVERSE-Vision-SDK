@@ -29,18 +29,25 @@ def load_model(weights):
     return model
 
 
-def predict_batch(model, images, device, *, image_size=320, confidence_threshold=.25):
+def scored_batch(model, images, device, *, image_size=320, confidence_threshold=.25):
     results = model.predict(images, imgsz=image_size, conf=confidence_threshold, retina_masks=True, device=device, verbose=False)
     for result in results:
         if not len(result.boxes):
-            yield [], []
+            yield [], [], []
             continue
         masks = result.masks.data.cpu().numpy().astype(bool)
         if masks.shape != (len(result.boxes), 304, 304):
             raise ValueError('Mask and source dimensions differ')
         confidence = result.boxes.conf.cpu().numpy()
-        coords = result.boxes.xyxy.cpu().numpy()[np.argsort(-confidence, kind='stable')]
-        yield coords, encode_instances(masks, confidence)
+        order = np.argsort(-confidence, kind='stable')
+        coords = result.boxes.xyxy.cpu().numpy()[order]
+        yield coords, encode_instances(masks, confidence), confidence[order]
+
+
+def predict_batch(model, images, device, *, image_size=320, confidence_threshold=.25):
+    for coords, runs, _ in scored_batch(model, images, device, image_size=image_size,
+                                        confidence_threshold=confidence_threshold):
+        yield coords, runs
 
 
 def export(weights, dataset, output, device, *, image_size=320, confidence_threshold=.25):
