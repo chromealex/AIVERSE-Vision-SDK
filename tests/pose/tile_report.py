@@ -11,49 +11,59 @@ import subprocess
 import numpy as np
 
 def verify(mp4,rows,width,height,*,slots=None):
-    player=subprocess.Popen(['ffmpeg','-nostdin','-loglevel','error','-i',str(mp4),'-f','rawvideo','-pix_fmt','rgb24','-'],stdout=subprocess.PIPE)
-    counts=[]
-    while raw:=player.stdout.read(width*height*3):
-        im=np.frombuffer(raw,'uint8').reshape(height,width,3)
-        row=rows[len(counts)]
-        if "badges" in row:
-            from nearby import WIDTH, HEIGHT
-            locations=[]
-            for _,_,x,y in row["badges"]:
-                if not (0 <= x <= width-WIDTH and 0 <= y <= height-HEIGHT):
-                    raise ValueError("Caption outside frame")
-                if any(abs(x-u)<WIDTH and abs(y-v)<HEIGHT for u,v in locations):
-                    raise ValueError("Overlapping captions")
-                crop=im[y+7:y+30,x:x+WIDTH].astype('int16')
-                ink=(np.abs(crop[:,60:]-[7,24,39])<35).all(axis=2).mean()
-                tint=max((np.abs(crop[:,8:53]-color)<45).all(axis=2).mean()
-                         for color in ([130,202,255],[255,211,107],[86,239,208]))
-                if ink<.43 or tint<.43:
-                    raise ValueError((mp4,len(counts),x,y,ink,tint))
-                locations.append((x,y))
-            counts.append(len(locations))
-            if slots is not None:
-                slots.append(locations)
-            continue
-        n=0
-        badges=[]
-        for y in ([round(height*.205)+32*j for j in range(5)] if width<height else [height-70]):
-            strip=im[y+7:y+30].astype('int16')
-            dark=(np.abs(strip-[7,24,39])<22).all(axis=2)
-            blocks=np.convolve(dark.mean(axis=0),np.ones(76)/76,'valid')
-            seen=[]
-            for color in ([130,202,255],[255,211,107],[86,239,208]):
-                badge=(np.abs(strip-color)<40).all(axis=2).mean(axis=0)
-                bc=np.convolve(badge,np.ones(43)/43,'valid')
-                good=np.flatnonzero((bc[:len(blocks)-56]>.43)&(blocks[56:]>.43))
-                for x in good:
-                    if all(abs(prev-x)>56 for prev in seen):
-                        seen.append(x)
-            n+=len(seen)
-            badges.extend((int(x),y) for x in seen)
-        counts.append(n)
-        if slots is not None:
-            slots.append(sorted(badges))
+    probe = subprocess.check_output(['ffprobe', '-v', 'error', '-select_streams', 'v:0',
+        '-show_entries', 'stream=width,height', '-of', 'json', str(mp4)])
+    stream, = json.loads(probe)['streams']
+    if (stream['width'], stream['height']) != (width, height):
+        raise ValueError(f"Unexpected encoded dimensions in {mp4}")
+    with subprocess.Popen(['ffmpeg','-nostdin','-loglevel','error','-i',str(mp4),'-f','rawvideo','-pix_fmt','rgb24','-'],stdout=subprocess.PIPE) as player:
+        try:
+            counts=[]
+            while raw:=player.stdout.read(width*height*3):
+                if len(raw) != width*height*3 or len(counts) >= len(rows):
+                    raise ValueError(f"Unexpected decoded frame {len(counts)} in {mp4}")
+                im=np.frombuffer(raw,'uint8').reshape(height,width,3)
+                row=rows[len(counts)]
+                if "badges" in row:
+                    from nearby import WIDTH, HEIGHT
+                    locations=[]
+                    for _,_,x,y in row["badges"]:
+                        if not (0 <= x <= width-WIDTH and 0 <= y <= height-HEIGHT):
+                            raise ValueError("Caption outside frame")
+                        if any(abs(x-u)<WIDTH and abs(y-v)<HEIGHT for u,v in locations):
+                            raise ValueError("Overlapping captions")
+                        crop=im[y+7:y+30,x:x+WIDTH].astype('int16')
+                        ink=(np.abs(crop[:,60:]-[7,24,39])<35).all(axis=2).mean()
+                        tint=max((np.abs(crop[:,8:53]-color)<45).all(axis=2).mean()
+                                 for color in ([130,202,255],[255,211,107],[86,239,208]))
+                        if ink<.43 or tint<.43:
+                            raise ValueError((mp4,len(counts),x,y,ink,tint))
+                        locations.append((x,y))
+                    counts.append(len(locations))
+                    if slots is not None:
+                        slots.append(locations)
+                    continue
+                n=0
+                badges=[]
+                for y in ([round(height*.205)+32*j for j in range(5)] if width<height else [height-70]):
+                    strip=im[y+7:y+30].astype('int16')
+                    dark=(np.abs(strip-[7,24,39])<22).all(axis=2)
+                    blocks=np.convolve(dark.mean(axis=0),np.ones(76)/76,'valid')
+                    seen=[]
+                    for color in ([130,202,255],[255,211,107],[86,239,208]):
+                        badge=(np.abs(strip-color)<40).all(axis=2).mean(axis=0)
+                        bc=np.convolve(badge,np.ones(43)/43,'valid')
+                        good=np.flatnonzero((bc[:len(blocks)-56]>.43)&(blocks[56:]>.43))
+                        for x in good:
+                            if all(abs(prev-x)>56 for prev in seen):
+                                seen.append(x)
+                    n+=len(seen)
+                    badges.extend((int(x),y) for x in seen)
+                counts.append(n)
+                if slots is not None:
+                    slots.append(sorted(badges))
+        finally:
+            player.stdout.close()
     if player.wait() or counts!=[r['after'] for r in rows]:
         raise ValueError((mp4,len(counts),[(i,c,row['after']) for i,(c,row) in enumerate(zip(counts,rows)) if c!=row['after']]))
     return len(counts)
