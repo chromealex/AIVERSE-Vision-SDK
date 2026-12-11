@@ -2,6 +2,7 @@
 import argparse
 from collections import defaultdict
 import hashlib
+from itertools import chain
 import json
 import random
 from zipfile import ZipFile
@@ -87,7 +88,12 @@ def package_examples(archive):
 def fit(args, backbone):
     sam = FastSAM(args.sam)
     vectors, classes, files = [], [], []
-    examples = package_examples(args.archive) if args.command == 'fit-packages' else lscd_examples(args.photos)
+    sources = []
+    if args.command in ('fit', 'fit-mixed'):
+        sources.append(lscd_examples(args.photos))
+    if args.command in ('fit-packages', 'fit-mixed'):
+        sources.append(package_examples(args.archive))
+    examples = chain.from_iterable(sources)
     for name, image, refs in examples:
         result, = sam.predict(image, imgsz=640, conf=.4, iou=.9, retina_masks=True, device='cpu', verbose=False)
         files.append(name)
@@ -121,15 +127,21 @@ def fit(args, backbone):
                args.head)
 
 
-def score_packages(replay, weights, select):
+def score_replay(replay, weights, select, *, sorting=False):
     names = json.loads((replay / 'names.json').read_text())
     polygons = json.loads((replay / 'polygons.json').read_text())
+    if sorting:
+        manifest = json.loads(Path(__file__).with_name('sorting-polygons.json').read_text())
+        expected = {f"{clip['file']}#{frame}": outline for clip in manifest['clips']
+                    for frame, outline in clip['frames'].items()}
+        if len(set(names)) != len(names) or set(names) != set(expected) or polygons != [expected[n] for n in names]:
+            raise ValueError('Sorting frames and outlines must match the annotated recordings')
     frames = np.memmap(replay / 'test.rgb', mode='r', dtype=np.uint8).reshape(len(names), 304, 304, 3)
     model = FastSAM(weights)
     groups = set()
     totals = {}
     for name, rgb, outlines in zip(names, frames, polygons, strict=True):
-        if not name.startswith('images/test/'):
+        if not sorting and not name.startswith('images/test/'):
             raise ValueError('Expected Package-Seg test images')
         group = name.split('.rf.')[0]
         if group in groups:
@@ -163,14 +175,18 @@ def main():
     sub = parser.add_subparsers(dest='command', required=True)
     sub.add_parser('fit').add_argument('photos', type=Path)
     sub.add_parser('fit-packages').add_argument('archive', type=Path)
+    mixed = sub.add_parser('fit-mixed', help='Fit the same classifier on both training sets')
+    mixed.add_argument('photos', type=Path)
+    mixed.add_argument('archive', type=Path)
     check = sub.add_parser('check')
     check.add_argument('video', type=Path)
     check.add_argument('controls', type=Path)
     sub.add_parser('packages').add_argument('replay', type=Path)
+    sub.add_parser('sorting').add_argument('replay', type=Path)
     args = parser.parse_args()
     torch.set_num_threads(3)
     backbone = YOLO(args.backbone).model.cpu().eval()
-    if args.command in ('fit', 'fit-packages'):
+    if args.command in ('fit', 'fit-packages', 'fit-mixed'):
         fit(args, backbone)
         return
     head = torch.load(args.head, map_location='cpu', weights_only=True)
@@ -180,8 +196,8 @@ def main():
             return []
         logits = crop_vectors(backbone, image, masks) @ head['w'] + head['b']
         return [mask for mask, logit in zip(masks, logits, strict=True) if logit >= 0]
-    if args.command == 'packages':
-        print(json.dumps(score_packages(args.replay, args.sam, select), indent=2))
+    if args.command in ('packages', 'sorting'):
+        print(json.dumps(score_replay(args.replay, args.sam, select, sorting=args.command == 'sorting'), indent=2))
         return
     print(json.dumps(dict(cartons=audit(args.video, args.sam, 'fastsam', crop_filter=select),
                           controls=evaluate(args.controls, args.sam, crop_filter=select),
