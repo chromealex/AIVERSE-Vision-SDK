@@ -3,6 +3,8 @@ import argparse
 from collections import defaultdict
 import hashlib
 import json
+import random
+from zipfile import ZipFile
 from pathlib import Path
 
 import cv2
@@ -27,17 +29,15 @@ def crop_vectors(backbone, image, masks):
     return features(backbone, patches)
 
 
-def fit(args, backbone):
-    labels = json.loads((args.photos / 'instances_train2017.json').read_text())
+def lscd_examples(photos):
+    labels = json.loads((photos / 'instances_train2017.json').read_text())
     if [c['name'] for c in labels['categories']] != ['Carton']:
         raise ValueError('Expected single-category LSCD training annotations')
     objects = defaultdict(list)
     for annotation in labels['annotations']:
         objects[annotation['image_id']].append(annotation['segmentation'])
-    sam = FastSAM(args.sam)
-    vectors, classes, files = [], [], []
     for item in labels['images']:
-        path = args.photos / 'images' / item['file_name']
+        path = photos / 'images' / item['file_name']
         if not path.is_file():
             continue
         image = cv2.imread(str(path))
@@ -51,8 +51,46 @@ def fit(args, backbone):
                 points = np.array(polygon).reshape(-1, 2) * [304/item['width'], 304/item['height']]
                 cv2.fillPoly(ref, [np.rint(points).astype(np.int32)], 1)
             refs.append(ref.astype(bool))
+        yield path.name, image, refs
+
+
+def package_examples(archive):
+    with ZipFile(archive) as source:
+        photos = sorted(n for n in source.namelist() if n.startswith('images/') and n.endswith('.jpg'))
+        def group(name):
+            return Path(name).name.split('.rf.')[0]
+        used = {group(n) for n in photos if not n.startswith('images/train/')}
+        train = [n for n in photos if n.startswith('images/train/')]
+        random.Random(2612).shuffle(train)
+        count = 0
+        for name in train:
+            if group(name) in used:
+                continue
+            used.add(group(name))
+            image = cv2.imdecode(np.frombuffer(source.read(name), np.uint8), cv2.IMREAD_COLOR)
+            image = cv2.resize(image, (304, 304), interpolation=cv2.INTER_AREA)
+            masks = []
+            for line in source.read(name.replace('images/', 'labels/')[:-3] + 'txt').splitlines():
+                category, *coords = line.split()
+                if int(category) != 0:
+                    raise ValueError('Expected package labels')
+                points = np.rint(np.array(coords, float).reshape(-1, 2) * 304).astype(np.int32)
+                mask = np.zeros((304, 304), np.uint8)
+                cv2.fillPoly(mask, [points], 1)
+                masks.append(mask.astype(bool))
+            yield name, image, masks
+            count += 1
+            if count == 256:
+                break
+
+
+def fit(args, backbone):
+    sam = FastSAM(args.sam)
+    vectors, classes, files = [], [], []
+    examples = package_examples(args.archive) if args.command == 'fit-packages' else lscd_examples(args.photos)
+    for name, image, refs in examples:
         result, = sam.predict(image, imgsz=640, conf=.4, iou=.9, retina_masks=True, device='cpu', verbose=False)
-        files.append(path.name)
+        files.append(name)
         if result.masks is None:
             continue
         selected = []
@@ -89,7 +127,7 @@ def score_packages(replay, weights, select):
     frames = np.memmap(replay / 'test.rgb', mode='r', dtype=np.uint8).reshape(len(names), 304, 304, 3)
     model = FastSAM(weights)
     groups = set()
-    totals = dict(images=0, matched=0, cartons=0, proposals=0)
+    totals = {}
     for name, rgb, outlines in zip(names, frames, polygons, strict=True):
         if not name.startswith('images/test/'):
             raise ValueError('Expected Package-Seg test images')
@@ -105,10 +143,16 @@ def score_packages(replay, weights, select):
             ref = np.zeros((304, 304), np.uint8)
             cv2.fillPoly(ref, [np.rint(outline).astype(np.int32).reshape(-1, 2)], 1)
             refs.append(ref.astype(bool))
-        row = compare(select(image, proposals), refs)
-        totals['images'] += 1
-        for key in ('matched', 'cartons', 'proposals'):
-            totals[key] += row[key]
+        for stage, masks in [('raw', proposals), ('selected', select(image, proposals))]:
+            row = compare(masks, refs, by_area=True)
+            total = totals.setdefault(stage, dict(images=0, matched=0, cartons=0, proposals=0, area={}))
+            total['images'] += 1
+            for key in ('matched', 'cartons', 'proposals'):
+                total[key] += row[key]
+            for label, counts in row['area'].items():
+                band = total['area'].setdefault(label, dict(references=0, matched=0))
+                for key, value in counts.items():
+                    band[key] += value
     return totals
 
 
@@ -118,6 +162,7 @@ def main():
         parser.add_argument(name, type=Path)
     sub = parser.add_subparsers(dest='command', required=True)
     sub.add_parser('fit').add_argument('photos', type=Path)
+    sub.add_parser('fit-packages').add_argument('archive', type=Path)
     check = sub.add_parser('check')
     check.add_argument('video', type=Path)
     check.add_argument('controls', type=Path)
@@ -125,7 +170,7 @@ def main():
     args = parser.parse_args()
     torch.set_num_threads(3)
     backbone = YOLO(args.backbone).model.cpu().eval()
-    if args.command == 'fit':
+    if args.command in ('fit', 'fit-packages'):
         fit(args, backbone)
         return
     head = torch.load(args.head, map_location='cpu', weights_only=True)

@@ -21,7 +21,7 @@ def visible_masks(frame, width, height):
         yield mask.astype(bool)
 
 
-def compare(proposals, truth):
+def compare(proposals, truth, *, by_area=False):
     overlaps = np.zeros((len(truth), len(proposals)))
     for i, reference in enumerate(truth):
         for j, candidate in enumerate(proposals):
@@ -29,8 +29,17 @@ def compare(proposals, truth):
     # Maximize the number of distinct matches first, then their combined IoU.
     score = (len(truth) + 1) * (overlaps >= .5) + overlaps
     rows, cols = linear_sum_assignment(score, maximize=True)
-    return dict(matched=int((overlaps[rows, cols] >= .5).sum()), cartons=len(truth),
+    hits = rows[overlaps[rows, cols] >= .5]
+    report = dict(matched=len(hits), cartons=len(truth),
                 proposals=len(proposals), best_iou=overlaps.max(axis=1, initial=0).round(3).tolist())
+    if by_area:
+        areas = np.array([np.count_nonzero(ref) for ref in truth])
+        report['area'] = {}
+        for label, small, large in [('under_32_squared', 0, 32**2), ('32_to_64_squared', 32**2, 64**2),
+                                    ('64_squared_and_up', 64**2, np.inf)]:
+            group = (areas >= small) & (areas < large)
+            report['area'][label] = dict(references=int(group.sum()), matched=int(group[hits].sum()))
+    return report
 
 
 def verified_masks(image, masks, verify):
