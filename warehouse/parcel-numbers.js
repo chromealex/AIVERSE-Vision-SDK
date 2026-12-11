@@ -28,7 +28,7 @@ function sameParcelAppearance(previous,current){
   const differences=previous.map((v,i)=>Math.abs(v-current[i])).sort((a,b)=>a-b);
   return differences[Math.floor(differences.length/2)]<=24;
 }
-function parcelNumbers(){
+function parcelNumbers({crossingTimes=false}={}){
   const observeCrossing = typeof observeLineCrossing === "function"
     ? observeLineCrossing : require("../vision/line-crossing.js").observeLineCrossing;
   let next=1,active=[],total=0,last=null,recent=[];
@@ -97,16 +97,25 @@ function parcelNumbers(){
         // Refresh both labels only on a shared silhouette. Cap at two gaps
         // from the older separate observation even if the join persists.
         p.until=hidden.until=Math.min(ms+450,Math.min(p.ms,hidden.ms)+900);
-        return {...box,id:p.id,done:p.done};
+        return {...box,id:p.id,done:p.done,...p.event};
       }
       const stable=sample && p.box && ms-p.ms<=450 &&
         Math.abs(p.box.x+p.box.w/2-box.x-box.w/2)<=4 &&
         Math.abs(p.box.y+p.box.h/2-box.y-box.h/2)<=4;
       p.steady=stable?(p.steady||0)+1:0;
       p.appearance=p.steady>=3?sample(box):null;
+      if (crossingTimes && !p.done && p.side && p.box) {
+        const offset = b => (vertical ? b.x+b.w/2 : b.y+b.h/2)-line;
+        const before = offset(p.box)*p.side, now = offset(box)*p.side;
+        if (p.ms !== previousFrame || now > 0) p.crossingInterval = undefined;
+        else if (before > 0 && now <= 0) p.crossingInterval = [p.ms, ms];
+      }
       p.ms=ms;p.box=box;p.until=undefined;
-      if (observeCrossing(p, box, vertical, line)) total++;
-      return {...box,id:p.id,done:p.done};
+      if (observeCrossing(p, box, vertical, line)) {
+        total++;
+        if (crossingTimes) p.event = {confirmedAtMs:ms, crossedBetweenMs:p.crossingInterval || null};
+      }
+      return {...box,id:p.id,done:p.done,...p.event};
     });
     return recent;
   }

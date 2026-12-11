@@ -47,3 +47,19 @@ test('A joined carton silhouette cannot steal the next carton’s crossing',()=>
  assert.equal(right.done,true);
  assert.equal(belt.total,1);
 });
+test('Crossing timestamps distinguish observed centre passage from later confirmation',()=>{
+ const belt=parcelNumbers({crossingTimes:true});
+ let out;
+ for(const [i,x] of [34,39,41,39,41,44].entries()) out=belt.frame([box(x)],i*40,true,50)[0];
+ assert.deepEqual(out.crossedBetweenMs,[120,160]);
+ assert.equal(out.confirmedAtMs,200);
+ assert.equal(belt.total,1);
+});
+test('A missed observation leaves crossing time unknown when confirmation follows the gap',()=>{
+ const belt=parcelNumbers({crossingTimes:true});
+ belt.frame([box(35)],0,true,50);
+ belt.frame([],40,true,50);
+ const [out]=belt.frame([box(44)],80,true,50);
+ assert.equal(out.crossedBetweenMs,null);
+ assert.equal(out.confirmedAtMs,80);
+});

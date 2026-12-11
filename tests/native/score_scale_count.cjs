@@ -18,7 +18,7 @@ function eventIoU(box, [a,b,c,d]) {
 }
 const windows = positive ? require('../belts/slam-crossing-reference.json') : [];
 for (const [mode, frames] of Object.entries(series)) {
-  const tracker = parcelNumbers(), counted = new Set(), events = [];
+  const tracker = parcelNumbers({crossingTimes:true}), counted = new Set(), events = [];
   let boxes = 0, nonempty = 0;
   const localized = [];
   for (const [i, row] of frames.entries()) {
@@ -30,7 +30,7 @@ for (const [mode, frames] of Object.entries(series)) {
       if (done && !counted.has(id)) {
         events.push(i/25);
         if (positive && eventTargets.has(i)) {
-          localized.push({frame:i, id, boxIoU:eventIoU(box, eventTargets.get(i))});
+          localized.push({frame:i, id, crossedBetweenMs:box.crossedBetweenMs, confirmedAtMs:box.confirmedAtMs, boxIoU:eventIoU(box, eventTargets.get(i))});
         }
         counted.add(id);
       }

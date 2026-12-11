@@ -30,7 +30,7 @@ function boxIoU([x, y, w, h], box) {
   const intersection = overlapWidth * overlapHeight;
   return intersection / (w*h + box.w*box.h - intersection);
 }
-const tracker = parcelNumbers(), events = [];
+const tracker = parcelNumbers({crossingTimes:true}), events = [];
 const counted = new Set(), eventBoxes = [];
 for (let frame = 0; frame < 250; frame++) {
   const pixels = raw.subarray(frame * stride, (frame + 1) * stride);
@@ -40,11 +40,11 @@ for (let frame = 0; frame < 250; frame++) {
     localization.push({frame, reference, bestIoU: Math.max(0, ...boxes.map(box => boxIoU(reference, box)))});
   }
   const visible = tracker.frame(boxes, frame * 1000 / fps, true, width / 2);
-  for (const {id, done, x, y, w, h} of visible) {
+  for (const {id, done, x, y, w, h, crossedBetweenMs, confirmedAtMs} of visible) {
     if (!done || counted.has(id)) continue;
     counted.add(id);
     events.push(frame / fps);
-    eventBoxes.push({frame, id, x, y, w, h});
+    eventBoxes.push({frame, id, x, y, w, h, crossedBetweenMs, confirmedAtMs});
   }
   assert.equal(events.length, tracker.total);
 }

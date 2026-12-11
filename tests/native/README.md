@@ -670,3 +670,18 @@ one. The previously published strict temporal scores still apply; the 30 and
 140 ms offsets are relative to the annotated window ends rather than measured
 latencies from exact physical crossing times. This additional check concerns
 the observed events on one recording, with targets annotated after the run.
+
+### Timing of observed parcel-centre crossings
+
+The Studio conveyor counter accepts `parcelNumbers({crossingTimes:true})`.
+For a confirmed parcel its returned box includes `confirmedAtMs` and
+`crossedBetweenMs`. The latter contains adjacent video timestamps bracketing
+the detected box centre reaching or passing the line. A return to the
+starting side invalidates a tentative interval. A missed observation can
+leave the interval null. Both times refer to detector geometry on the
+recording; camera exposure and physical latency are unmeasured.
+
+On the 25 fps SLAM live belt replay six of seven confirmed events had a
+40 ms observed interval. The event at 8.04 s had a centre crossing bracket
+of 7.92–7.96 s. The event at 3.44 s had no continuous bracket. In the
+two-scale model replay all three combined events lacked such a bracket.
