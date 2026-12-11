@@ -2372,3 +2372,18 @@ The midpoint resolved 126 pairs overall versus 123 and 120, yet lost 177
 previously matched Package-Seg instances and recovered only 56 relative to
 the original. It matched two of six SLAM-2 labels and produced false masks
 on every Heathrow frame. This checkpoint does not meet the release criteria.
+
+To check whether unresolved neighbors have a common predicted mask, rerun
+the saved full-frame predictions with the native merge diagnostic:
+
+```sh
+node tests/belts/full-frame-mask-score.cjs "$TEST" predictions.jsonl merges.json --merges
+```
+
+On the 292 Package-Seg test images the original refit left 916 touching pairs
+unresolved. A predicted mask covered at least half the exclusive pixels of
+each parcel, with at least half of its own pixels inside their union, for
+54 of those pairs. The midpoint gave 38 of 913 and the dense refit 23 of
+919. These counts describe the saved predictions at cutoff 0.45. They cannot
+distinguish absent proposals from discarded proposals. Splitting only masks
+that pass this geometry check would leave most unresolved pairs untouched.
