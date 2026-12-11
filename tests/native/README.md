@@ -34,3 +34,28 @@ python3 tests/native/compare_replay_speed.py before/parcel_rasters after/parcel_
 ```
 
 On an Apple M3 Ultra with native arm64 Clang -O3, grouping four output channels in each convolution reduced the median for 292 Package-Seg frames from 7.209 to 4.296 seconds. Boxes and mask runs retained the replay digest above. On the separate 174 empty control frames, both builds returned identical output.
+
+## Locate missed instances
+
+Build the optional parcel_proposal_trace diagnostic. It runs the unchanged dense detector on each full frame, including frames that the texture filter would skip. No annotations enter inference. Compare the trace with the normal plugin replay on the same RGB stream:
+
+```sh
+cmake --build build --target parcel_rasters parcel_proposal_trace
+build/parcel_proposal_trace < "$D/test.rgb" > stages.jsonl
+build/parcel_rasters < "$D/test.rgb" > output.jsonl
+node tests/native/proposal_losses.cjs "$D" stages.jsonl output.jsonl
+```
+
+The audit first records the actual one-to-one mask matches at IoU ≥ 0.50. For each remaining reference it compares the bounding box of its rasterized polygon to every candidate after suppression, using box IoU ≥ 0.50. A box can cover more than one reference in this diagnostic. The groups locate likely bottlenecks; they do not estimate how many correct masks a relaxed filter would recover.
+
+| Reference outcome | Package-Seg test | Development sample |
+| --- | ---: | ---: |
+| Labelled instances | 2,389 | 1,538 |
+| Mask matched | 338 | 168 |
+| No reference pixels at 304 square | 1 | 0 |
+| No aligned proposal after suppression | 1,776 | 1,206 |
+| Aligned proposal on a rejected frame | 16 | 0 |
+| Aligned proposal but no aligned box survived foreground filtering | 241 | 160 |
+| Aligned final box but no mask match | 17 | 4 |
+
+In a separate experiment the dense input size was changed from 224 to 288, keeping the 304-square source, weights and all thresholds fixed. Test matches increased from 338 to 414, while unmatched predictions increased from 85 to 241. Development matches fell from 168 to 162 and unmatched predictions increased from 35 to 82. The 174 empty controls remained clear at both sizes. The plugin continues to use the 224-pixel input.
