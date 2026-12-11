@@ -350,3 +350,20 @@ missing joints count as misses at both coordinate tolerances.
 All unmatched poses occurred on occupied frames. All three settings missed
 all 14 person appearances under 32 pixels tall. The median error among returned
 shoulders was 1.41 source pixels on either side at each setting.
+
+### Visible shoulder when its counterpart is occluded
+
+The default Studio review backend was rerun on OneShopOneWait2front with the
+`caviar_shoulders.py --held-out` evaluation above. Each row scores only visible
+shoulders. The opposite shoulder's XML visibility determines the group. A
+missing person or missing visible joint counts as a miss.
+
+| Opposite shoulder | Visible points | Returned | Within 5% of person height | Within 10% |
+| --- | ---: | ---: | ---: | ---: |
+| Visible | 128 | 100 | 74 | 88 |
+| Occluded | 32 | 12 | 9 | 12 |
+
+On these 58 frames the default matched 63 of 120 person appearances and had
+zero unmatched poses. With one shoulder occluded, all 12 returned visible
+shoulders fell within 10% of annotated height. The other 20 had no returned
+coordinate. This comparison covers one camera and only the shoulder joints.

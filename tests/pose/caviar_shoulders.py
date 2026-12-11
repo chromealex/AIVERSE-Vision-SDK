@@ -58,6 +58,7 @@ def evaluate(folder, metadata, infer, estimate):
                '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-']
     observed = {'left': [], 'right': []}
     groups = defaultdict(list)
+    visibility = defaultdict(list)
     coverage = defaultdict(lambda: defaultdict(Counter))
     people = matched = predictions = 0
     with subprocess.Popen(command, stdout=subprocess.PIPE) as stream:
@@ -110,7 +111,14 @@ def evaluate(folder, metadata, infer, estimate):
                         if expected is None:
                             continue
                         actual = poses[pairs[i]].get(joint) if i in pairs else None
-                        observed[side].append((actual, expected, row['height']))
+                        observation = (actual, expected, row['height'])
+                        observed[side].append(observation)
+                        other_side = 'right' if side == 'left' else 'left'
+                        other = row['person'].find('body/shoulders/'+other_side)
+                        other_state = 'unscored'
+                        if other is not None and other.get('evaluation') == '1':
+                            other_state = {'yes': 'occluded', 'no': 'visible'}.get(other.get('occluded'), 'unscored')
+                        visibility[other_state].append(observation)
                         opposite = poses[pairs[i]].get(11-joint) if i in pairs else None
                         origin = origins[pairs[i]] if i in pairs else 'unmatched'
                         axis = row['person'].findtext('orientation', 'unset')
@@ -128,7 +136,8 @@ def evaluate(folder, metadata, infer, estimate):
             'reported_PCK10_hits': sum(a is not None and dist(a, e) <= .10*h for a,b,e,h in items),
             'swapped_PCK10_hits': sum(b is not None and dist(b, e) <= .10*h for a,b,e,h in items),
         }
-    return {'diagnostic': diagnostics, 'coverage': coverage, 'frames': len(samples), 'annotated_people': people, 'predicted_people': predictions,
+    return {'opposite_shoulder': {k: summarize(v) for k, v in visibility.items()},
+            'diagnostic': diagnostics, 'coverage': coverage, 'frames': len(samples), 'annotated_people': people, 'predicted_people': predictions,
             'matched_people': matched}, observed
 
 
