@@ -2174,3 +2174,27 @@ At the same 0.45 cutoff and 640 network size, the larger run matched
 over four frames, losing both earlier matches. Heathrow false detections
 fell from 148 to 118, still affecting 53 of 57 frames. The increased
 training set under this recipe failed to preserve parcel recall.
+
+#### Frozen replay on two sorting recordings
+
+Use the six-frame sorting group fixture as the dataset in the same full-frame
+mask export and scorer. It contains three labelled frames from file-004.mp4
+and three from file-005.mp4. At size 640, the original 96-source refit
+(0.35), 96-source background swap (0.45), and 192-source swap (0.45)
+matched 5, 7 and 6 of 22 parcel appearances, with 11, 20 and 16 unmatched
+predictions respectively. None resolved both members of any of the five
+touching pairs. For the 96-source swap:
+
+| Frame | Reference parcels | Predicted masks | Matched |
+|---|---:|---:|---:|
+| file-004 #6140 | 4 | 4 | 0 |
+| file-004 #15630 | 3 | 5 | 0 |
+| file-004 #24003 | 2 | 5 | 1 |
+| file-005 #2117 | 4 | 3 | 2 |
+| file-005 #5390 | 4 | 4 | 1 |
+| file-005 #8277 | 5 | 6 | 3 |
+
+Of the 15 missed labels, 11 had no overlap with any predicted mask, and
+four overlapped but had no candidate at mask IoU 0.5. The two exact counts
+on this replay both include compensating errors. These annotated appearances
+cannot establish the number of unique parcels traversing either full clip.
