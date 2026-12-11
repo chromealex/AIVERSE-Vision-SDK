@@ -3,6 +3,7 @@ import argparse
 import json
 from pathlib import Path
 
+import cv2
 import numpy as np
 from ultralytics import YOLO
 
@@ -43,13 +44,16 @@ def predict_batch(model, images, device):
         yield coords, encode_instances(masks, confidence)
 
 
-def export(weights, dataset, output, device):
+def export(weights, dataset, output, device, grayscale=False):
     model = load_model(weights)
     names = json.loads((dataset / 'names.json').read_text())
     images = np.memmap(dataset / 'test.rgb', mode='r', dtype=np.uint8).reshape(len(names), 304, 304, 3)
     with output.open('w') as stream:
         for i in range(0, len(names), 8):
             bgr = [np.ascontiguousarray(rgb[:, :, ::-1]) for rgb in images[i:i+8]]
+            if grayscale:
+                bgr = [cv2.cvtColor(cv2.cvtColor(im, cv2.COLOR_BGR2GRAY), cv2.COLOR_GRAY2BGR)
+                       for im in bgr]
             for name, (_, runs) in zip(names[i:i+8], predict_batch(model, bgr, device), strict=True):
                 stream.write(json.dumps(dict(image=name, runs=runs)) + '\n')
 
@@ -59,5 +63,6 @@ if __name__ == '__main__':
     for argument in ('weights', 'dataset', 'output'):
         parser.add_argument(argument, type=Path)
     parser.add_argument('--device', default='cpu')
+    parser.add_argument('--grayscale', action='store_true', help='Repeat luminance across model input channels')
     args = parser.parse_args()
-    export(args.weights, args.dataset, args.output, args.device)
+    export(args.weights, args.dataset, args.output, args.device, args.grayscale)

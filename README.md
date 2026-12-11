@@ -373,6 +373,18 @@ A second offline experiment used supplemental masks when the same model agreed o
 
 Fine-tuning the same pilot on the 1,638 original training images and 30 manually reviewed empty training crops failed the release checks. The final third epoch at the fixed 0.85 cutoff matched 427/2,389 on Package-Seg versus 432 previously. It recovered 18 annotations but lost 23. On Parcel2D it recovered 18 without losing a match (291/408), while six sorting frames remained at 12/22. On 174 negative control frames unmatched masks increased from 25 to 33. Eight prior false masks disappeared and 16 new ones appeared. Keep these weights experimental.
 
+Training with 169 extra dense mosaics raised Package-Seg matches from 432 to 457 of 2,389 at the same two-view cutoff. False masks on the 174 control frames rose from 25 to 39. The checkpoint remains an offline experiment.
+
+For a separate contour experiment, export raw masks at 0.25 as above, then run the following commands with the official [FastSAM-s checkpoint](https://github.com/ultralytics/assets/releases/download/v8.3.0/FastSAM-s.pt). The script checks the checkpoint digest. It uses only image pixels and model predictions. Use the same input directory and scorer before and after refinement.
+
+```sh
+python3 tests/belts/parcel_contour_refinement.py FastSAM-s.pt "$P" masks.jsonl refined.jsonl
+node tests/belts/full-frame-mask-score.cjs "$P" refined.jsonl refined-score.json
+```
+
+On four wrist-camera frames with five annotated parcels, refinement increased final-epoch matches from one to three. Both variants produced six predictions and reported the correct count in three frames. On the first-epoch checkpoint the same procedure reduced validation matches from 487 to 473 of 1,538. A separate grayscale input experiment is available with `parcel_instance_masks.py --grayscale`.
+
+
 Run `python3 tests/belts/background-training.py DATASET PILOT_WEIGHTS EMPTY_OUTPUT_DIR` with the original YOLO-format training and validation directories. The command reconstructs the reviewed background crops and writes the training configuration. Use the final epoch for the comparison above.
 
 Reproduce the supplemental check with the same decoded inputs, five-epoch weights and baseline frames from the mask audit.
