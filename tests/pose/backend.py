@@ -235,8 +235,17 @@ def load(runtime, *, include_tiles=False, verify_moderate=False, coreml=False, b
             out.append(q)
         return out
 
-    def infer(frame, *, include_selected=False, compare_agreement=False, batch_mirror=False):
-        if batch_mirror:
+    def infer(frame, *, include_selected=False, compare_agreement=False, batch_mirror=False, mirror_pool=None):
+        if mirror_pool is not None:
+            if coreml or batch_mirror:
+                raise ValueError('Concurrent mirror inference requires separate CPU calls')
+            pending = mirror_pool.submit(estimate, frame, True)
+            try:
+                raw = estimate(frame)
+            finally:
+                pending.exception()
+            flipped = pending.result()
+        elif batch_mirror:
             if coreml:
                 raise ValueError('Mirror batching requires the dynamic CPU session')
             inputs = np.empty((2, 3, 640, 640), dtype=np.float32)
