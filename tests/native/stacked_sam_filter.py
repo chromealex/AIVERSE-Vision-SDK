@@ -1,6 +1,7 @@
 """Compare carton appearance filters on a fixed LSCD validation sample."""
 import argparse
 import json
+import sys
 from pathlib import Path
 
 import cv2
@@ -11,7 +12,14 @@ from moving_carton_masks import score, segment
 from parcel_shape_verifier import scorer
 
 
-def evaluate(sample, weights, checkpoints):
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'belts'))
+from parcel_instance_masks import encode_instances
+
+
+def evaluate(sample, weights, checkpoints, export=None):
+    if export and len(checkpoints) != 1:
+        raise ValueError('Mask export requires exactly one classifier')
+    replay = []
     rows = json.loads((sample/'cartons.json').read_text())
     names = json.loads((sample/'names.json').read_text())
     if names != [row['file_name'] for row in rows] or len(rows) != 40:
@@ -39,11 +47,21 @@ def evaluate(sample, weights, checkpoints):
         for name, classify in heads.items():
             vectors = [classify.features(image, mask) for mask in masks]
             probabilities = classify(vectors) if vectors else []
-            variants[name] = [box for box,p in zip(boxes, probabilities, strict=True) if p >= .5]
+            selected = [i for i,p in enumerate(probabilities) if p >= .5]
+            variants[name] = [boxes[i] for i in selected]
+            if export:
+                projected = [cv2.resize(masks[i], (304,304), interpolation=cv2.INTER_NEAREST_EXACT)
+                             for i in selected]
+                runs = encode_instances(np.stack(projected).astype(bool), np.asarray(probabilities)[selected]) if selected else []
+                replay.append(dict(image=row['file_name'], runs=runs))
         for name, candidates in variants.items():
             hits, extra = score(candidates, labels)
             totals[name][0] += hits
             totals[name][1] += extra
+    if export:
+        with export.open('x') as out:
+            for frame in replay:
+                print(json.dumps(frame), file=out)
     print(json.dumps(dict(references=references, matches_and_unmatched=totals)))
 
 
@@ -52,4 +70,5 @@ if __name__ == '__main__':
     parser.add_argument('sample', type=Path)
     parser.add_argument('weights', type=Path)
     parser.add_argument('checkpoints', nargs='+', type=Path)
+    parser.add_argument('--export', type=Path, help='Write disjoint instance masks for stacked-carton-score.cjs')
     evaluate(**vars(parser.parse_args()))

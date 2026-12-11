@@ -10,7 +10,7 @@ import numpy as np
 import torch
 from ultralytics import FastSAM
 
-from parcel_shape_verifier import classifier, features, spatial_features
+from parcel_shape_verifier import classifier, features, spatial_features, scorer
 from slam_localization import iou
 
 
@@ -41,7 +41,34 @@ def collect_photo(sam, photo, annotation, vectors, targets, describe):
     collect(sam, image, labels, vectors, targets, describe)
 
 
-def train(weights, archive, equipment, output, stacked=None, spatial=False):
+def hard_negatives(sam, directory, checkpoint, describe):
+    predictor = scorer(checkpoint)
+    if predictor.features is not describe:
+        raise ValueError('Mining checkpoint uses a different feature representation')
+    names = json.loads((directory/'names.json').read_text())
+    refs = json.loads((directory/'polygons.json').read_text())
+    if not names or len(refs) != len(names) or any(refs):
+        raise ValueError('Expected aligned parcel-free control frames')
+    images = np.memmap(directory/'test.rgb', mode='r', dtype=np.uint8).reshape(len(names),304,304,3)
+    # Exclude Conveyor.webm to keep the empty conveyor evaluation source out of training.
+    sources = {'Heathrow.ogv', 'Krispy_Kreme.ogv', 'Ramgoolam.webm'}
+    kept = []
+    for source in sorted(sources):
+        indices = [i for i,name in enumerate(names) if name.rpartition('@')[0] == source]
+        if not indices:
+            raise ValueError(f'Missing training source: {source}')
+        first = len(kept)
+        for i in indices:
+            batch = []
+            image = cv2.resize(images[i,...,::-1], (360,202))
+            collect(sam, image, [], batch, [], describe)
+            if batch:
+                kept.extend(v for v,p in zip(batch, predictor(batch), strict=True) if p >= .5)
+        print(f'{source}: {len(indices)} frames, {len(kept)-first} false proposals')
+    return kept
+
+
+def train(weights, archive, equipment, output, stacked=None, spatial=False, mine=None):
     describe = spatial_features if spatial else features
     sam = FastSAM(str(weights))
     vectors, targets = [], []
@@ -67,6 +94,10 @@ def train(weights, archive, equipment, output, stacked=None, spatial=False):
     images = np.memmap(equipment/'test.rgb', mode='r', dtype=np.uint8).reshape(len(names),304,304,3)
     for rgb in images:
         collect(sam, cv2.resize(rgb[..., ::-1], (360,202)), [], vectors, targets, describe)
+    if mine:
+        negatives = hard_negatives(sam, *mine, describe)
+        vectors.extend(negatives)
+        targets.extend([0.] * len(negatives))
     torch.manual_seed(2612)
     x = torch.tensor(np.asarray(vectors), dtype=torch.float32)
     y = torch.tensor(targets)
@@ -90,4 +121,5 @@ if __name__ == '__main__':
         parser.add_argument(key, type=Path)
     parser.add_argument('--stacked', type=Path, help='Prepared LSCD training subset')
     parser.add_argument('--spatial', action='store_true', help='Include within-mask edge and occupancy grids')
+    parser.add_argument('--mine', nargs=2, type=Path, metavar=('CONTROLS', 'CHECKPOINT'))
     train(**vars(parser.parse_args()))

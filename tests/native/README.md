@@ -1337,3 +1337,24 @@ labels, stopping epoch and decision threshold remain identical.
 The two extra matches on the moving conveyor came with substantially more
 false positives on empty machinery, and the gain on the first LSCD sample
 did not repeat on the second. Spatial features remain an offline option.
+
+### Mining false parcel masks from empty machinery
+
+Train the spatial filter again with `--mine CONTROLS PREVIOUS_CHECKPOINT`
+using the same training inputs and threshold. Mining kept 370 previously
+accepted masks from 166 frames across Heathrow, Krispy Kreme and Ramgoolam.
+The moving-carton and empty-conveyor evaluation recordings were excluded
+from mining. For each LSCD sample, use `stacked_sam_filter.py --export`
+with one checkpoint, then score the exported disjoint masks with
+`stacked-carton-score.cjs`. Unlike the box scores above, the results below
+compare instance masks.
+
+| LSCD validation | Matched masks before → after | Extra masks before → after | Touching pairs with both boxes matched before → after |
+| --- | ---: | ---: | ---: |
+| First 40 images | 305 → 291 | 125 → 115 | 276 → 267 of 682 |
+| Next 40 images | 275 → 269 | 158 → 138 | 241 → 236 of 514 |
+
+On the moving-carton recording, box matches fell from 5 to 1 of 14 and
+unmatched detections fell from 19 to 11. The empty conveyor still produced
+70 detections in eight frames, down from 73. The mined checkpoint fails
+the recall and empty-conveyor checks and remains experimental.
