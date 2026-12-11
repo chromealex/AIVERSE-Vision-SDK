@@ -6,6 +6,13 @@ const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {chromium, webkit} = require('playwright');
 
+function launchBrowser() {
+  const name = process.env.PARCEL_BROWSER || 'chrome';
+  if (name === 'webkit') return webkit.launch();
+  assert.equal(name, 'chrome', 'Expected PARCEL_BROWSER=chrome or webkit');
+  return chromium.launch({channel: 'chrome'});
+}
+
 async function openPanel(page, panel) {
   if (!panel.endsWith('.zip')) {
     await page.goto(pathToFileURL(panel).href);
@@ -109,7 +116,7 @@ async function main() {
   const clipHash = digest.digest('hex');
   assert.equal(analysis.sha256, clipHash, 'Review belongs to another video');
   const inventory = reference.sha256 === clipHash ? reference.inventory : null;
-  const browser = process.env.PARCEL_BROWSER === 'webkit' ? await webkit.launch() : await chromium.launch({channel: 'chrome'});
+  const browser = await launchBrowser();
   try {
     for (const panel of panels) {
       const page = await browser.newPage();
@@ -120,5 +127,5 @@ async function main() {
     await browser.close();
   }
 }
-module.exports = {openPanel};
+module.exports = {openPanel,launchBrowser};
 if (require.main === module) main().catch(error => { console.error(error); process.exitCode = 1; });

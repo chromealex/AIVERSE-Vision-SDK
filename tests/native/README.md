@@ -2890,3 +2890,15 @@ FPS in Chrome and 28.8/21.2 in Playwright WebKit. Whole-clip post-initial
 callback coverage was 87/67 and 83/58 out of 89 respectively. WebKit reported
 zero decoder drops even when panel updates were missed. These runs exercise
 the packaged panel outside the native Studio process.
+
+On sorting-3s, the paused multi-scale panel gave four cartons on 13/90
+frames in Playwright WebKit versus 38/90 in Chrome. To reproduce the
+paused inventory and mask review, set PARCEL_BROWSER to webkit or chrome
+for sorting-panel-contours.cjs. With the same arguments (video, panel.zip)
+sorting-browser-raster.cjs intercepts the actual 304-square detector input
+on the five annotated frames and reruns the model in Node. Every browser
+count reproduced from its own pixels; all five RGBA hashes differed across
+engines. This isolates an input difference without separating video decode,
+color conversion and canvas resizing. Requesting high canvas smoothing in
+a trial brought exact counts to 16/90 and 27/90 respectively. The shipped
+sampling setting is unchanged.

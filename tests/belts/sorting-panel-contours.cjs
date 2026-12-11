@@ -2,9 +2,8 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const {createHash} = require('node:crypto');
-const {chromium} = require('playwright');
 const reference = require('./sorting-demo-reference.json');
-const {openPanel} = require('./parcel-panel-playback.cjs');
+const {openPanel,launchBrowser} = require('./parcel-panel-playback.cjs');
 const {raster, evaluate} = require('./mask-metrics.cjs');
 
 async function seek(page, time) {
@@ -57,7 +56,7 @@ async function main() {
   const [video, panel, mode = 'single'] = process.argv.slice(2);
   assert.equal(createHash('sha256').update(fs.readFileSync(video)).digest('hex'), reference.sha256);
   assert.ok(['single','multi'].includes(mode));
-  const browser = await chromium.launch({channel:'chrome'});
+  const browser = await launchBrowser();
   try {
     const page = await openPanel(await browser.newPage(), panel);
     await page.locator('#beltFile').setInputFiles(video);
