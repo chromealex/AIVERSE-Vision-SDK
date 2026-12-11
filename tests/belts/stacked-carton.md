@@ -63,3 +63,16 @@ Use `--second-sample` with stacked-carton-prepare.py. Append `--separation` to a
 | Second, offline specialist at 0.50 | 94 / 412 | 29 | 71 / 514 | 0 | 2 |
 
 Run parcel_rasters with `--printed-cartons` to evaluate the optional pass. For the offline specialist use the same last.pt checkpoint as in the transfer experiment and pass `--confidence .50` to stacked-carton-infer.py for the stricter threshold. The specialist uses a 640-pixel resize of the original photo. The native plugin consumes 304-square RGB. On the second sample the native modes returned byte-identical results and both returned zero masks on 33 of the 40 photos. Their main failure on these scenes is missed cartons. Raising the specialist threshold removed 161 unmatched predictions but lost 150 matched cartons and 194 complete touching pairs.
+
+### Horizontal reflection consistency
+
+Pass `--mirror-check` with the default confidence of 0.25 to run the same checkpoint on the original and horizontally reflected photo. In descending confidence order, match each original mask to one unused reflected mask at IoU ≥ 0.65 on the 304-square scoring grid. Keep the original mask if it matches or its original score is at least 0.50. Only original masks enter the existing per-pixel ownership step.
+
+| LSCD sample | Mode | Matched cartons | Unmatched masks | Complete touching pairs |
+| --- | --- | ---: | ---: | ---: |
+| First | Mirrored check | 270 | 105 | 251 |
+| First | Single pass at 0.35 | 214 | 64 | 183 |
+| Second | Mirrored check | 214 | 114 | 227 |
+| Second | Single pass at 0.35 | 168 | 79 | 179 |
+
+Across 953 labelled cartons the reflection check removed 167 unmatched predictions relative to the single pass at 0.25. It also lost 60 matches and 73 complete touching pairs. This offline experiment requires a second inference on photos with predictions. Recall and the remaining false detections preclude promoting it to the native runtime.
