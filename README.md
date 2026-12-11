@@ -27,7 +27,7 @@ Import timestamped detections for any category as JSON. Draw outlines on photos,
 
 ## Independent Studio panel · preview
 
-[Download Vision SDK 0.7.29](https://github.com/chromealex/AIVERSE-Vision-SDK/releases/download/v0.7.29/Vision-SDK-0.7.29.zip). Extract the ZIP into the StudioPlugins user directory. Open Plugin Manager, click Reload installed, then Open Vision SDK. Requires the generic aiverse-panel-1 loader. Training is separate. The 3D demo is independent of the video. Older Studio builds without the panel loader cannot open this package. The UI is in Russian. WebGL and gzip support are required. The first 3D load can take more than 30 seconds.
+[Download Vision SDK 0.7.30](https://github.com/chromealex/AIVERSE-Vision-SDK/releases/download/v0.7.30/Vision-SDK-0.7.30.zip). Extract the ZIP into the StudioPlugins user directory. Open Plugin Manager, click Reload installed, then Open Vision SDK. Requires the generic aiverse-panel-1 loader. Training is separate. The 3D demo is independent of the video. Older Studio builds without the panel loader cannot open this package. The UI is in Russian. WebGL and gzip support are required. The first 3D load can take more than 30 seconds.
 
 - macOS and Linux · `~/.aiverse/StudioPlugins/vision-sdk/panel.json`
 - Windows · `%LOCALAPPDATA%/AIVERSE/StudioPlugins/vision-sdk/panel.json`
@@ -44,7 +44,23 @@ Keep `panel.html` beside the manifest. Verify the SHA-256 from the release befor
 | Example · Warehouse layout | Trace shelves and aisles on a paused overhead frame. Heights are illustrative. |
 | Example · 3D warehouse | Inspect a sample warehouse with selectable cameras, lighting and roof. The 3D scene is independent of the video. |
 
-Build from this checkout with `python3 -B scripts/studio_package.py`. The media desk, camera and example pages, and the logo are the inputs. No Studio checkout is required. Run `node tests/studio-package-browser.cjs packages/Vision-SDK-0.7.29.zip path/to/conveyor.mp4` with Playwright and Chrome for a smoke test.
+Build from this checkout with `python3 -B scripts/studio_package.py`. The media desk, camera and example pages, and the logo are the inputs. No Studio checkout is required. Run `node tests/studio-package-browser.cjs packages/Vision-SDK-0.7.30.zip path/to/conveyor.mp4` with Playwright and Chrome for a smoke test.
+
+### Printed cartons in 0.7.30
+
+The optional three-scale browser mode adds a small detector for light cartons with blue print. It checks mirrored proposals, the original detector and foreground support before appending boxes. The single-pass mode is unchanged. This is a narrow supplement. Dark, unprinted or very small parcels still rely on the original detector.
+
+On the sorting regression below, one-to-one mask matches rose from 4 to 17 of 70 (11 gains in close groups). No previous matches were lost and no unmatched predictions were added. All 16 counts are still incomplete. The 174 empty controls remained clear. Package-Seg and Parcel2D predictions were unchanged. Thresholds were reviewed on these sets. Treat these numbers as regression results, not independent validation. On 51 local Package-Seg samples the detector plus masks went from 20.4 to 16.9 frames/s in Node, excluding decoding and rendering.
+
+To repeat training, use an empty output directory, the pinned file-001 recording, the offline DINOv2 backbone and the original Package-Seg ZIP. Only load a checkpoint you produced locally. The offline detector generated 1,169 proposals on 405 frames. Every fifth sorted training image from Package-Seg serves as an abstention example for this supplement. Device and decoder differences can change the weights.
+
+```sh
+python3 tests/belts/prepare_printed_cartons.py file-001.mp4 backbone.safetensors work
+python3 tests/belts/train_printed_cartons.py work package-seg.zip
+python3 tests/belts/cluster-export.py work/sorting-60.pt work/printed.js --sorting
+```
+
+Replace the sortingLayers declaration in warehouse/dense-parcel-weights.js with the exported declaration and run python3 package.py to rebuild the panels.
 
 ### Sorting mask benchmark in 0.7.29
 
@@ -244,7 +260,7 @@ On the familiar Package-Seg test split, matches at mask IoU ≥ 0.50 increased f
 
 Run the offline grid export and tile_report.py described in tests/pose/README.txt. In Vision SDK choose Позы людей → Открыть записи and select one or more .pose.json files. Step through frames or select a reviewed frame to compare the visible skeleton count against manual labels. Amber marks indicate a missed figure or an unmatched prediction. Unlabelled frames have no accuracy score.
 
-Each file embeds the rendered MP4. Treat it as video footage even though the report omits individual coordinates and persistent IDs. Playback supports the five benchmark clips at 12 FPS, up to 32 MiB per file. The panel does not run inference. To check a built ZIP, run node tests/pose-review-browser.cjs packages/Vision-SDK-0.7.29.zip /path/to/grid-output with Playwright and Chrome installed.
+Each file embeds the rendered MP4. Treat it as video footage even though the report omits individual coordinates and persistent IDs. Playback supports the five benchmark clips at 12 FPS, up to 32 MiB per file. The panel does not run inference. To check a built ZIP, run node tests/pose-review-browser.cjs packages/Vision-SDK-0.7.30.zip /path/to/grid-output with Playwright and Chrome installed.
 
 ### Distant poses in 0.7.12
 

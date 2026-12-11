@@ -92,6 +92,7 @@ def main():
                 'puheliang</a> · Apache 2.0. Добавлена приблизительная разметка видимых контуров. '
                 'Две записи с одной установки. Красным отмечены пропуски.'+page[end:])
     if args.multi_size:
+        page = page.replace('DINOv2　/　СОРТИРОВКА', 'Три масштаба　/　СОРТИРОВКА')
         page = page.replace('DINOv2 · соседние посылки', 'Три масштаба').replace('DINOv2　/　PARCEL2D', 'Три масштаба　/　PARCEL2D')
     args.output.write_text(page, encoding='utf-8')
 

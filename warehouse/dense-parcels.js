@@ -300,13 +300,50 @@ function restoreMirroredParcels(data,w,h,c,boxes,rejected,medium){
 
 // Optional second look for cartons that cover a large part of the frame.
 // The standard detector keeps priority and the two smaller views must agree.
+// Supplemental detector for light cartons with blue print. Never replace an accepted box.
+let printedCartonModel;
+function printedInk(r,g,b){
+  return g-r>12&&b-r>20&&g>140&&b>165;
+}
+function restorePrintedCartons(data,c,boxes,reference){
+  // A qualifying 14 x 14 crop must contain at least 20 blue pixels.
+  let ink=0;
+  for(let i=0;i<data.length&&ink<20;i+=c)
+    if(printedInk(data[i],data[i+1],data[i+2]))ink++;
+  if(ink<20)return boxes;
+  printedCartonModel??=sortingLayers.map(unpackCluster);
+  const view=flip=>clusterView(data,c,224,flip,printedCartonModel,2.5);
+  let mirror,full;
+  for(const candidate of denseParcelSelect(view(false),0)){
+    const {x,y,w,h}=candidate;
+    if(Math.min(w,h)<14||Math.max(w,h)>64||Math.min(x,y,304-x-w,304-y-h)<3)continue;
+    if(boxes.some(a=>parcelOverlap(a,candidate)>=.25))continue;
+    let blue=0,white=0;
+    for(let j=y;j<y+h;j++)for(let i=x;i<x+w;i++){
+      const k=(304*j+i)*c,r=data[k],g=data[k+1],b=data[k+2];
+      if(printedInk(r,g,b))blue++;
+      if(Math.min(r,g,b)>185)white++;
+    }
+    if(blue<=w*h*.1||white<=w*h*.4)continue;
+    mirror??=view(true);
+    if(!mirror.some(a=>a.score>=0&&parcelOverlap(a,candidate)>=.6))continue;
+    full??=reference();
+    if(!full.some(a=>parcelOverlap(a,candidate)>=.45))continue;
+    let core=0;
+    for(const v of parcelMaskCrop(data,304,304,candidate,c).logits)if(v>2)core++;
+    if(core>=90)boxes.push(candidate);
+  }
+  return boxes;
+}
 function multiSizeParcelBoxes(data,w,h,c=4){
   const first=denseParcelCandidates(data,w,h,c);
   const rejected=[];
   const boxes=selectDenseParcels(data,w,h,c,first,rejected);
+  let full;
   const finish=()=>{
     restoreCartonPatches(data,w,h,c,boxes,rejected);
-    return restoreMirroredParcels(data,w,h,c,boxes,rejected,medium);
+    restoreMirroredParcels(data,w,h,c,boxes,rejected,medium);
+    return restorePrintedCartons(data,c,boxes,()=>full??(first.length?first:clusterView(data,c,224,false,denseParcelModel,2.5)));
   };
   denseParcelModel??=denseParcelLayers.map(unpackCluster);
   const medium=clusterView(data,c,160,false,denseParcelModel,2.5);
@@ -318,7 +355,6 @@ function multiSizeParcelBoxes(data,w,h,c=4){
   if(!proposals.length&&!regions.length)return finish();
   const low=clusterView(data,c,112,false,denseParcelModel,2.5);
   const peers=denseParcelSelect(low,cutoff).filter(separate);
-  let full;
   function quality(b,view){
     return parcelQualityScore(parcelQualityFeatures(data,c,b,view));
   }

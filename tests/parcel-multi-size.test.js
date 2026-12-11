@@ -17,7 +17,7 @@ function scan({first=[box],base=[],medium=[box],low=[box],original=[box],core=10
     const parcelMaskCrop=()=>({logits:new Float32Array(core).fill(3)});
     return multiSizeParcelBoxes;
   `)({first,160:medium,112:low,224:original},base,core,rank);
-  return detect(null,304,304,3);
+  return detect(new Uint8Array(304*304*3),304,304,3);
 }
 
 test('Two smaller views cannot promote the outline of a stack without a matching primary centre',()=>{
