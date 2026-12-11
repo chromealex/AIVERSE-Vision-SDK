@@ -138,7 +138,8 @@ int main(int argc, char** argv) {
     };
     {
         aiverse::client::ClientServices services;
-        services.attach(state, std::make_shared<bool>(true), [](const char*, const aiverse::Json&){});
+        auto luaAlive = std::make_shared<bool>(true);
+        services.attach(state, luaAlive, [](const char*, const aiverse::Json&){});
         run(R"(
             assert(plugins.available("vision-sdk"))
             plugins.call("vision-sdk", "parcels.segment", {channels=3,pixelsBase64=string.rep("A",369664)}, function(ok, frame)
@@ -180,9 +181,44 @@ int main(int argc, char** argv) {
             run("assert(#positiveFrame.objects == expectedBoxes and #positiveFrame.maskRuns == expectedRuns)");
         }
         assert(call("cameras.list", "{}").arr.back()["source"].s == "last.mp4");
+        // Match GameClient::shutdownLua with an accepted Lua request still running.
+        {
+            std::lock_guard<std::mutex> lock(gateMutex);
+            holdWorker = true;
+            workerAtGate = false;
+        }
+        run(R"(
+            plugins.call("vision-sdk", "parcels.segment", {channels=3,pixelsBase64=string.rep("A",369664)}, function()
+                error("Lua callback after VM closure")
+            end)
+        )");
+        {
+            std::unique_lock<std::mutex> lock(gateMutex);
+            assert(gateChanged.wait_for(lock,std::chrono::seconds(5),[]{ return workerAtGate; }));
+        }
+        *luaAlive = false;
         services.detach();
+        lua_close(state);
+        {
+            std::lock_guard<std::mutex> lock(gateMutex);
+            holdWorker = false;
+        }
+        gateChanged.notify_one();
     }
-    lua_close(state);
+    // A successful post-close request proves the worker drained the previous job.
+    // Pump both replies while the old VM no longer exists.
+    bool postCloseDone = false, submitted = false;
+    pumpUntil([&]{
+        if (!submitted && !postCloseDone) {
+            submitted = true;
+            plugins::call("vision-sdk", "parcels.segment", blank, [&](const plugins::Result& r) {
+                submitted = false;
+                postCloseDone = r.ok;
+                assert(r.ok || r.error == "Parcel inference busy");
+            });
+        }
+        return postCloseDone;
+    });
     bool drained = false;
     plugins::call("vision-sdk", "parcels.segment", probe, [&](const plugins::Result& r) {
         assert(r.ok && !drained && std::this_thread::get_id() == gameThread);
