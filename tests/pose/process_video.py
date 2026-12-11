@@ -45,6 +45,7 @@ def process(source, runtime, output, *, mirror_agreement=False, cpu_threads=4, t
         encode = ['ffmpeg', '-nostdin', '-v', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24',
                   '-s', '640x480', '-r', str(fps), '-i', 'pipe:0', '-c:v', 'libx264',
                   '-pix_fmt', 'yuv420p', '-movflags', '+faststart', str(video)]
+        processing_start = perf_counter()
         with subprocess.Popen(decode, stdout=subprocess.PIPE) as reader, subprocess.Popen(encode, stdin=subprocess.PIPE) as writer:
             try:
                 while data := reader.stdout.read(size):
@@ -67,7 +68,8 @@ def process(source, runtime, output, *, mirror_agreement=False, cpu_threads=4, t
                 writer.stdin.close()
         if reader.returncode or writer.returncode or not rows:
             raise ValueError('Could not decode or encode the complete video')
-        package_review(video, rows, width, height, fps=fps)
+        processing_fps = len(rows)/(perf_counter()-processing_start) if timings is not None else None
+        package_review(video, rows, width, height, fps=fps, processing_fps=processing_fps)
         report = video.with_suffix('.pose.json')
         report.replace(output)
     if timings is not None:

@@ -22,6 +22,11 @@ async function review(zip, file) {
     const ui = shell.frameLocator('[title=poses]');
     await ui.locator('#files').setInputFiles(file);
     await ui.locator('#desk').waitFor();
+    const status = await ui.locator('#status').textContent();
+    const format = new Intl.NumberFormat('ru-RU',{maximumSignificantDigits:4});
+    assert.ok(status.includes('Видео '+format.format(data.fps)+' кадр/с'));
+    if (data.processingFps === undefined) assert.ok(!status.includes('Офлайн-обработка'));
+    else assert.ok(status.includes('Офлайн-обработка '+format.format(data.processingFps)+' кадр/с'));
     const video = ui.locator('video');
     for (const index of [many, Math.min(many + 1, data.frames.length - 1), data.frames.length - 1, 0, many]) {
       await ui.locator('#seek').evaluate((range, i) => {

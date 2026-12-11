@@ -40,6 +40,14 @@ class StudioReviewTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 package_review(clip, [row], 640, 360, fps=invalid)
 
+    def test_optional_processing_rate(self):
+        for invalid in [True, -1, 0, float('nan'), float('inf')]:
+            with self.assertRaises(ValueError):
+                package_review(self.video, [self.row], 640, 360, processing_fps=invalid)
+        package_review(self.video, [self.row], 640, 360, processing_fps=0.61)
+        data = json.loads(self.video.with_suffix('.pose.json').read_text())
+        self.assertEqual((data['fps'], data['processingFps']), (12, 0.61))
+
     def test_reject_inconsistent_reports(self):
         for change in [dict(key='empty'), dict(i=1), dict(after=-1), dict(after=True),
                        dict(tile_matches=1, reference=2), dict(after=1, tile_matches=1, reference=0)]:

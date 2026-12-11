@@ -88,7 +88,7 @@ async function load(file){
   if(!file||file.size>32*1024*1024)throw Error();
   const data=JSON.parse(await file.text());
   if(token!==version)return;
-  if(data.format!=='aiverse-pose-review/1'||!Number.isFinite(data.fps)||data.fps<=0||typeof data.clip!=='string'||!data.clip.trim()||
+  if(data.format!=='aiverse-pose-review/1'||!Number.isFinite(data.fps)||data.fps<=0||('processingFps' in data && (!Number.isFinite(data.processingFps)||data.processingFps<=0))||typeof data.clip!=='string'||!data.clip.trim()||
     !Array.isArray(data.frames)||!data.frames.length||data.frames.length>10000||
     !data.frames.every(r=>Array.isArray(r)&&(r.length===1||r.length===3&&r[1]<=Math.min(r[0],r[2]))&&r.every(n=>Number.isSafeInteger(n)&&n>=0&&n<=1000))||
     typeof data.mp4!=='string'||typeof data.sha256!=='string')throw Error();
@@ -102,7 +102,10 @@ async function load(file){
    if(v.videoWidth!==data.width||v.videoHeight!==data.height||!Number.isFinite(v.duration)||Math.abs(v.duration*data.fps-data.frames.length)>.1){
     fail('Видео и отчёт различаются по размеру или длительности.');return;
    }
-   fps=data.fps;rows=data.frames;el('seek').max=rows.length-1;el('status').textContent=(Object.hasOwn(titles,data.clip)?titles[data.clip]:data.clip)+' · '+fps+' кадров/с';
+   fps=data.fps;rows=data.frames;el('seek').max=rows.length-1;const rate=new Intl.NumberFormat('ru-RU',{maximumSignificantDigits:4});
+   const clipTitle=Object.hasOwn(titles,data.clip)?titles[data.clip]:data.clip;
+   el('status').textContent=clipTitle+' · Видео '+rate.format(fps)+' кадр/с'+
+     (data.processingFps===undefined?'':' · Офлайн-обработка '+rate.format(data.processingFps)+' кадр/с');
    el('intro').hidden=true;el('desk').hidden=false;
    el('bars').replaceChildren();el('jump').replaceChildren('Проверка');
    const max=Math.max(1,...rows.map(r=>r[0]));

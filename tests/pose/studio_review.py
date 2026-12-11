@@ -33,7 +33,7 @@ def verify_video_timing(video, count, width, height, fps):
         raise ValueError('Video timestamps, dimensions or frame count differ from pose review rows')
 
 
-def package_review(video, rows, width, height, *, fps=12):
+def package_review(video, rows, width, height, *, fps=12, processing_fps=None):
     if type(fps) not in (int, float) or not math.isfinite(fps) or fps <= 0:
         raise ValueError('Expected a positive finite frame rate')
     if not video.stem.strip() or any(type(n) is not int or n <= 0 for n in (width, height)):
@@ -57,6 +57,10 @@ def package_review(video, rows, width, height, *, fps=12):
     # Encode only presentation metadata, counts and the rendered clip.
     metadata = dict(format='aiverse-pose-review/1', clip=video.stem, fps=fps,
                     width=width, height=height, frames=frames)
+    if processing_fps is not None:
+        if type(processing_fps) not in (int, float) or not math.isfinite(processing_fps) or processing_fps <= 0:
+            raise ValueError('Expected a positive finite offline processing rate')
+        metadata['processingFps'] = processing_fps
     prefix = json.dumps(metadata, separators=(',', ':')).encode('ascii')[:-1] + b',"sha256":"'
     middle, suffix = b'","mp4":"', b'"}\n'
     overhead = len(prefix) + 64 + len(middle) + len(suffix)
