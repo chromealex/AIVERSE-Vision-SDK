@@ -3,7 +3,7 @@ const {chromium}=require('playwright');
 const {execFileSync}=require('node:child_process');
 const path=require('node:path');
 const assert=require('node:assert/strict');
-const zip=path.resolve(process.argv[2]||'packages/Vision-SDK-0.7.38.zip');
+const zip=path.resolve(process.argv[2]||'packages/Vision-SDK-0.7.39.zip');
 const html=execFileSync('python3',['-c',[
   'import sys,zipfile',
   'z=zipfile.ZipFile(sys.argv[1])',
@@ -55,7 +55,10 @@ const html=execFileSync('python3',['-c',[
   await page.evaluate(()=>document.querySelector('iframe').contentWindow.postMessage({type:'aiverse:locale',locale:'ru'},'*'));
   await cam.locator('#play',{hasText:/^(Пуск|Пауза)$/}).waitFor();
   console.log('locale follows Studio: en by default, ru and back');
-  await cam.locator('#play').click();
+  // The checks below read the Russian labels.
+  await require('./multi-camera-browser.cjs').exerciseCameras(cam, process.argv.slice(3));
+  if(await cam.locator('#play').textContent()==='Пауза')await cam.locator('#play').click();
+  if(process.env.CAMERA_ONLY){assert.deepEqual(errors,[]);return}
   assert.equal(await frame.locator('nav details').evaluate(el=>el.open),false);
   await frame.locator('nav #models').click();
   const models=frame.frameLocator('[title=models]');

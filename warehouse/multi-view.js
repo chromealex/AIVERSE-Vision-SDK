@@ -1,10 +1,11 @@
 (()=>{
-const $=id=>document.getElementById(id),screens=[...document.querySelectorAll('canvas')],videos=[...document.querySelectorAll('video')];
+const $=id=>document.getElementById(id);
+const cards=[], screens=[], videos=[], belts=[], buffers=[];
 if(self!==top)document.querySelector('header a').hidden=true;
-const tracker=multiCamera(),belts=videos.map(()=>parcelNumbers()),buffers=videos.map(()=>document.createElement('canvas'));
+const tracker=multiCamera();
 const colors=['#73caff','#ffd06a','#5defca','#daafff','#ff9780'];
 const sample=[[[86,68],[714,68],[766,400],[34,400]],[[735,363],[58,408],[156,102],[620,60]]];
-let maps=sample.map(floorMap),corners=sample,mode='demo',data=null,playing=true,t=0,last=performance.now(),cal=-1,from=0,to=12;
+let maps=[],corners=[],mode='demo',data=null,playing=true,t=0,last=performance.now(),cal=-1,from=0,to=12;
 function status(s,bad=false){$('status').textContent=s;$('status').className=bad?'error':''}
 let lastStamp=-1;
 function reset(){lastStamp=-1;tracker.reset();belts.forEach(b=>b.reset());for(const k of ['visible','total','shared','pending'])$(k).textContent='0';$('legend').replaceChildren()}
@@ -67,7 +68,7 @@ function getRows(i){
  const boxes=beltParcels(c.getImageData(0,0,w,h).data,w,h);
  return {stamp:ms,rows:belts[i].frame(boxes,Math.round(ms),true,w/2).map(b=>({localId:b.id,category:'Посылка',box:[800*b.x/w,450*b.y/h,800*b.w/w,450*b.h/h]}))};
 }
-const offset=()=>Number($('offset').value)||0;
+const offset=i=>Number(cards[i].querySelector('.offset').value)||0;
 function render(){
  const demo=mode==='demo';
  const views=screens.map((canvas,i)=>{
@@ -82,13 +83,14 @@ function render(){
   }
   const {rows:obs,stamp}=demo?{rows:synthetic(i,t),stamp:t*1000}:getRows(i);
   if(demo)obs.forEach(o=>icon(c,o));
-  return {camera:i?'B':'A',ms:Math.max(0,stamp-i*offset()),objects:obs.map(o=>{
+  return {camera:String(i+1),ms:Math.max(0,stamp-(demo?0:offset(i))),objects:obs.map(o=>{
    const [x,y,w,h]=o.box;return {...o,point:maps[i].project(o.foot||[x+w/2,y+h])||[-1,-1]};
   })};
  });
  $('time').value=t;$('clock').textContent=t.toFixed(2)+' с';
  if(views.some(v=>!v))return;
- if(Math.abs(views[0].ms-views[1].ms)>80){
+ const stamps=views.map(v=>v.ms);
+ if(Math.max(...stamps)-Math.min(...stamps)>80){
   $('visible').textContent=$('shared').textContent='—';$('pending').textContent='—';$('legend').replaceChildren();
   status('Кадры не синхронизированы. Проверьте сдвиг и частоту детекций.',true);return;
  }
@@ -106,55 +108,76 @@ function render(){
   const s=document.createElement('span');s.style.color=colors[(id-1)%colors.length];
   s.textContent='№'+String(id).padStart(2,'0')+'  '+o.category;return s;
  }));
- status(demo?'Синтетическое демо · На 4-й секунде сотрудник пропадает из вида камеры Б и возвращается с прежним номером.':
-   data?'Категории и локальные номера из файла детекций.':'Распознавание посылок по двум видео.');
+ status(demo?'Синтетическое демо':
+   data?'Категории и локальные номера из файла детекций.':'Распознавание посылок.');
 }
 function range(){
- from=Math.max(0,-offset()/1000);to=Math.min(videos[0].duration,videos[1].duration-offset()/1000);
- if(!Number.isFinite(to)||from>=to){status('Нет общего интервала двух видео.',true);return false}
+ from=Math.max(...videos.map((v,i)=>-offset(i)/1000));
+ to=Math.min(...videos.map((v,i)=>v.duration-offset(i)/1000));
+ if(!Number.isFinite(to)||from>=to){status('Нет общего интервала записей.',true);return false}
  $('time').min=from;$('time').max=to;return true;
 }
 function seek(sec){
  pause();reset();t=Math.max(from,Math.min(to,sec));
- if(mode!=='demo')videos.forEach((v,i)=>{if(v.readyState)v.currentTime=Math.max(0,t+i*offset()/1000)});
+ if(mode!=='demo')videos.forEach((v,i)=>{if(v.readyState)v.currentTime=Math.max(0,t+offset(i)/1000)});
  render();
 }
 function calibrate(){
- if(mode==='demo'||videos.some(v=>!v.videoWidth)){status('Сначала выберите две видеозаписи.',true);return}
+ if(mode==='demo'||videos.some(v=>!v.videoWidth)){status('Сначала выберите видео для каждой камеры.',true);return}
  pause();if(!range())return;
- reset();cal=0;maps=[];corners=[[],[]];seek(from);status('Камера А · Отметьте 4 угла общей зоны по периметру.');
+ reset();cal=0;maps=[];corners=cards.map(()=>[]);seek(from);status('Камера 1 · Отметьте 4 угла общей зоны по периметру.');
 }
-screens.forEach((canvas,i)=>canvas.onclick=e=>{
+function addCamera(){
+ const i=cards.length;
+ const card=$('camera-card').content.firstElementChild.cloneNode(true);
+ document.querySelector('.views').append(card);
+ const canvas=card.querySelector('canvas'),v=card.querySelector('video');
+ card.querySelector('b').textContent='Камера '+(i+1);
+ card.querySelector('small').textContent=mode==='demo'?'Демо':'Выберите файл';
+ card.querySelector('.offset').parentElement.hidden=i===0;
+ cards.push(card);screens.push(canvas);videos.push(v);
+ belts.push(parcelNumbers());buffers.push(document.createElement('canvas'));
+ if(mode==='demo'){
+  corners.push(sample[i%sample.length]);maps.push(floorMap(corners[i]));
+ }else{
+  pause();data=null;cal=-1;maps=[];corners=cards.map(()=>[]);reset();
+  status('Выберите видео для добавленной камеры.');
+ }
+ card.querySelector('.offset').onchange=()=>{
+  if(mode==='files'){pause();if(range())seek(from)}
+ };
+ canvas.onclick=e=>{
  if(i!==cal)return;
  const r=canvas.getBoundingClientRect();corners[i].push([(e.clientX-r.left)*800/r.width,(e.clientY-r.top)*450/r.height]);
  if(corners[i].length===4){
   try{maps[i]=floorMap(corners[i])}catch{corners[i]=[];status('Углы должны идти по периметру. Повторите разметку.',true);render();return}
-  if(!i){cal=1;status('Камера Б · Отметьте те же четыре точки в том же порядке.')}
+  if(i+1<cards.length){cal=i+1;status('Камера '+(cal+1)+' · Отметьте те же четыре точки в том же порядке.')}
   else{cal=-1;reset()}
  }
  render();
-});
-videos.forEach((v,i)=>{
- $(i?'b':'a').onchange=e=>{
+};
+ card.querySelector('.source').onchange=e=>{
   const f=e.target.files[0];if(!f)return;
-  pause();mode='files';data=null;cal=-1;maps=[];corners=[[],[]];reset();
+  pause();mode='files';data=null;cal=-1;maps=[];corners=cards.map(()=>[]);reset();
   if(v.src)URL.revokeObjectURL(v.src);
-  v.src=URL.createObjectURL(f);$('name'+i).textContent=f.name;
-  $('name'+(1-i)).textContent=videos[1-i].src?$('name'+(1-i)).textContent:'Выберите файл';
-  status('Выберите два видео и отметьте общую зону.');e.target.value='';render();
+  v.src=URL.createObjectURL(f);card.querySelector('small').textContent=f.name;
+  cards.forEach((other,j)=>{if(!videos[j].src)other.querySelector('small').textContent='Выберите файл'});
+  status('Загрузите видео и отметьте общую зону.');e.target.value='';render();
  };
  v.onloadeddata=()=>{if(mode==='files'&&videos.every(q=>q.readyState>=2)&&!maps.length)calibrate();else render()};
  v.onseeked=()=>{if(!playing)render()};
  v.onerror=()=>{pause();status('Не удалось декодировать видео.',true)};
-});
+ render();
+}
+$('add-camera').onclick=addCamera;
 $('file').onchange=async e=>{
  const file=e.target.files[0];if(!file)return;e.target.value='';
- if(mode==='demo'||videos.some(v=>!v.videoWidth)){status('Сначала загрузите обе записи.',true);return}
+ if(mode==='demo'||videos.some(v=>!v.videoWidth)){status('Сначала загрузите видео для каждой камеры.',true);return}
  pause();const sources=videos.map(v=>v.src);
  try{
   const {cameras}=JSON.parse(await file.text());
-  if(sources.some((s,i)=>s!==videos[i].src))return;
-  if(!Array.isArray(cameras)||cameras.length!==2)throw Error();
+  if(sources.length!==videos.length||sources.some((s,i)=>s!==videos[i].src))return;
+  if(!Array.isArray(cameras)||cameras.length!==videos.length)throw Error();
   for(const rows of cameras){
    if(!Array.isArray(rows)||!rows.length)throw Error();
    let prev=-1;
@@ -174,7 +197,7 @@ $('file').onchange=async e=>{
 $('play').onclick=async()=>{
  if(playing){pause();return}
  if(mode==='files'){
-  if(cal>=0||maps.length!==2||!range()){status('Загрузите записи и завершите разметку общей зоны.',true);return}
+  if(cal>=0||maps.length!==videos.length||!range()){status('Загрузите записи и завершите разметку общей зоны.',true);return}
   if(t>=to-.01)seek(from);
   try{await Promise.all(videos.map(v=>v.play()))}catch{pause();status('Браузер не смог запустить записи.',true);return}
  }
@@ -182,7 +205,6 @@ $('play').onclick=async()=>{
 };
 $('restart').onclick=()=>seek(from);
 $('time').oninput=e=>seek(+e.target.value);
-$('offset').onchange=()=>{if(mode==='files'){pause();if(range())seek(from)}};
 $('demo').onclick=()=>location.reload();$('calibrate').onclick=calibrate;
 function tick(now){
  try{
@@ -191,13 +213,16 @@ function tick(now){
    else{
     t=videos[0].currentTime;
     if(videos.some(v=>v.ended)||t>=to){pause();return}
-    const target=t+offset()/1000;
-    if(!videos[1].seeking&&Math.abs(videos[1].currentTime-target)>.08)videos[1].currentTime=Math.max(0,target);
+    videos.forEach((v,i)=>{
+     const target=t+offset(i)/1000;
+     if(i&&!v.seeking&&Math.abs(v.currentTime-target)>.08)v.currentTime=Math.max(0,target);
+    });
    }
    render();
   }
  }catch(err){pause();status(err.message,true)}
  finally{last=now;requestAnimationFrame(tick)}
 }
+addCamera();
 requestAnimationFrame(tick);
 })();

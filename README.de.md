@@ -17,7 +17,7 @@ Vision SDK unterstützt Videoanalyse, Kameraabgleich und Datenannotation. Vergle
 
 Importiere zeitgestempelte Erkennungen beliebiger Klassen als JSON. Markiere Konturen in Fotos und exportiere eigene Klassen und Annotationen. Die integrierte Erkennung gilt für Pakete. Das Verkehrsbeispiel nutzt ein externes Modell.
 
-[Vision-SDK-0.7.38.zip](https://github.com/chromealex/AIVERSE-Vision-SDK/releases/download/v0.7.38/Vision-SDK-0.7.38.zip)
+[Vision-SDK-0.7.39.zip](https://github.com/chromealex/AIVERSE-Vision-SDK/releases/download/v0.7.39/Vision-SDK-0.7.39.zip)
 
 Entpacke das ZIP in den Benutzerordner StudioPlugins. Wähle im Plugin Manager „Reload installed“ und „Open Vision SDK“. Erfordert aiverse-panel-1. Training erfolgt separat. Die 3D-Demo ist unabhängig vom Video.
 

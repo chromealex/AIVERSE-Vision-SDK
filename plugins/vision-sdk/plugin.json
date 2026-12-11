@@ -1,0 +1,5 @@
+{
+  "name": "vision-sdk",
+  "description": "AIVERSE Vision source registry for game code and UI Lua scripts.",
+  "cpp": { "sources": ["src/*.cpp"] }
+}
