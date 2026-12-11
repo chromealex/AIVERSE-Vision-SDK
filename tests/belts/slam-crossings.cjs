@@ -48,12 +48,6 @@ for (let frame = 0; frame < 250; frame++) {
   }
   assert.equal(events.length, tracker.total);
 }
-const used = new Set();
-const matches = references.map(([start, end]) => {
-  const index = events.findIndex((time, i) => !used.has(i) && time >= start && time <= end);
-  if (index < 0) return null;
-  used.add(index);
-  return events[index];
-});
-console.log(JSON.stringify({references, events, raster: [width, height], eventBoxes, localization, matches, missed: references.length - used.size,
-  unmatched: events.filter((_, i) => !used.has(i))}, null, 2));
+const {matchCrossings} = require('./match-crossings.cjs');
+console.log(JSON.stringify({references, events, raster: [width, height], eventBoxes, localization,
+  ...matchCrossings(events, references)}, null, 2));

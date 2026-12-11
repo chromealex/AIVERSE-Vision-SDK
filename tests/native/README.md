@@ -623,3 +623,26 @@ The square 304 input recovered frames 190 and 221, while square 640 recovered
 49 and 156. The combined four distinct hits indicate scale sensitivity, but
 pooling these observations alone does not demonstrate accurate counting.
 The larger original-aspect input supplied no aligned box on this small sample.
+
+### Continuous two-scale parcel count
+
+Run `python tests/native/conveyor_scale_count.py VIDEO DETAIL256_BEST_PT` on
+the same two pinned clips. Decode square 304 and 640 source frames at 25 fps,
+run the same weights at image size 640 and confidence 0.25, and map boxes
+to Studio's 304-square coordinates. The combined replay retains each
+304-input box and appends 640-input boxes with IoU below 0.50 to every
+304-input box. Each sequence uses a fresh Studio parcel counter.
+
+| Input | SLAM events in 10 s | Matched / 7 | Outside reference windows | Empty conveyor false boxes / frames with boxes |
+| --- | --- | ---: | --- | ---: |
+| 304 | 8.04, 9.08 s | 1 | 8.04 s | 31 / 31 |
+| 640 | 9.16 s | 1 | none | 20 / 14 |
+| Combined | 2.28, 8.04, 9.08 s | 1 | 2.28, 8.04 s | 48 / 42 |
+
+All three runs had zero counted events on the 193-frame empty control despite
+false detections. FFmpeg reported a demux warning and returned the expected
+frame count. On the 250 SLAM frames the combined rule recovered no additional
+in-window events. Its two out-of-window events occurred 30 and 140 ms after
+their nearest windows. Only one crossing carton per time window is annotated,
+so this audit cannot assign object identity to those events or measure
+precision for every predicted box on the populated recording.

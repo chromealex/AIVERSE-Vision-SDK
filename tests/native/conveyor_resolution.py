@@ -15,13 +15,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'belts'))
 from parcel_instance_masks import load_model
 
 
-def review(source, weights):
+def checked_inputs(source, weights):
     digest = hashlib.sha256(source.read_bytes()).hexdigest()
     if digest not in (SLAM, CONTROL):
         raise ValueError('Expected the pinned SLAM or empty conveyor clip')
     if hashlib.sha256(weights.read_bytes()).hexdigest() != '1b754468b2b5ed53b43c3b366cabf197700a7dc4e6c54a0e347eaf11cd956d8d':
         raise ValueError('Unexpected detail256 checkpoint')
-    model = load_model(weights)
+    return digest, load_model(weights)
+
+
+def review(source, weights):
+    digest, model = checked_inputs(source, weights)
     indices = list(REFERENCE) if digest == SLAM else list(range(18, 192, 25))
     selected = '+'.join(f'eq(n\\,{n})' for n in indices)
     probe = subprocess.check_output(['ffprobe','-v','error','-select_streams','v:0','-show_entries',

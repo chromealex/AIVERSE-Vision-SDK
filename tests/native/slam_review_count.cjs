@@ -1,5 +1,6 @@
 // Replay the same offline reader, midpoint line and counter used by the Studio panel.
 const fs = require('node:fs');
+const {matchCrossings} = require('../belts/match-crossings.cjs');
 const assert = require('node:assert/strict');
 const {parcelAnalysis} = require('../../warehouse/parcel-analysis.js');
 const {parcelNumbers} = require('../../warehouse/parcel-numbers.js');
@@ -33,13 +34,8 @@ function replay(data, stride) {
   }
   assert.equal(visited, times.length);
   assert.equal(events.length, tracker.total);
-  const covered = new Set(), extra = [];
-  for (const time of events) {
-    const index = windows.findIndex(([start,end]) => time >= start && time <= end);
-    if (index >= 0 && !covered.has(index)) covered.add(index);
-    else extra.push(time);
-  }
-  return {frames:visited, events, matched:covered.size, missed:windows.length-covered.size, extra, coverage};
+  const {missed, unmatched:extra} = matchCrossings(events, windows);
+  return {frames:visited, events, matched:windows.length-missed, missed, extra, coverage};
 }
 
 const report = JSON.parse(fs.readFileSync(process.argv[2]));
