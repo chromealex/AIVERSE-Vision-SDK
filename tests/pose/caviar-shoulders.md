@@ -427,3 +427,21 @@ windows contains 12 output frames at 12 fps.
 
 The older window totals reproduced exactly. The boundaries limit each
 measured stretch to one second; continuation outside the window is unknown.
+
+Repeat group_sequence.py with --export-cadence, --weights and --image-size
+for a whole-frame CPU COCO pose comparison. The source frames, export
+cadence, one-to-one matcher and three windows per clip are fixed. The
+single-pass model uses the joint confidence and connectivity rules from
+caviar_single_pass.py. The model file digest is included in each report.
+
+| Model | Network size | Matched appearances | Complete frames | Frames with extras | Inference FPS per clip (OneShop, ThreePast) |
+|---|---:|---:|---:|---:|---|
+| YOLO11n-pose | 640 | 32/168 | 0/72 | 0/72 | 26.11, 25.02 |
+| YOLO11m-pose | 640 | 3/168 | 0/72 | 0/72 | 10.64, 9.49 |
+| YOLO11n-pose | 1280 | 56/168 | 9/72 | 16/72 | 10.05, 9.48 |
+| YOLO11m-pose | 1280 | 83/168 | 14/72 | 0/72 | 3.45, 3.5 |
+
+Rates exclude decoding, rendering and encoding. The 1280 runs shared CPU
+time with a separate verification during part of the measurement. Extra
+poses are unmatched to the frame's references. These samples cover two
+recordings from one benchmark. No alternate checkpoint was promoted.

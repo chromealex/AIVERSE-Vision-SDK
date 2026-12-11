@@ -72,10 +72,11 @@ def group_samples(data, runtime, clip):
         digest = hashes[filename]
         if hashlib.sha256((data/filename).read_bytes()).hexdigest() != digest:
             raise ValueError(f'Unexpected file: {filename}')
-    assets = json.loads(Path(__file__).with_name('assets.json').read_text())
-    for filename in ('rtm.zip', 'rtmo.zip'):
-        if hashlib.sha256((runtime/filename).read_bytes()).hexdigest() != assets['Runtime/'+filename]:
-            raise ValueError(f'Unexpected weights: {filename}')
+    if runtime is not None:
+        assets = json.loads(Path(__file__).with_name('assets.json').read_text())
+        for filename in ('rtm.zip', 'rtmo.zip'):
+            if hashlib.sha256((runtime/filename).read_bytes()).hexdigest() != assets['Runtime/'+filename]:
+                raise ValueError(f'Unexpected weights: {filename}')
     refs = references(data/(annotation+'.xml'), name, length, all_frames=True)
     windows = []
     for third in range(3):
@@ -85,15 +86,34 @@ def group_samples(data, runtime, clip):
     return name, length, refs, windows
 
 
-def review(data, runtime, mirror_agreement=False, side_views=False, clip=ADDITIONAL_CLIP[0], export_cadence=False):
-    name, length, refs, windows = group_samples(data, runtime, clip)
+def review(data, runtime, mirror_agreement=False, side_views=False, clip=ADDITIONAL_CLIP[0], export_cadence=False, weights=None, image_size=640):
+    if image_size <= 0 or (weights is None and image_size != 640):
+        raise ValueError('A custom positive input size requires single-pass weights')
+    name, length, refs, windows = group_samples(data, runtime if weights is None else None, clip)
     expr = '+'.join(f'between(n\\,{w.start}\\,{w.stop-1})' for w in windows)
     if export_cadence:
         windows = export_windows(data/(name+'.mpg'), windows, length)
         expr = '+'.join(f'eq(n\\,{index})' for window in windows for index in window)
     cmd = ['ffmpeg','-nostdin','-v','error','-i',str(data/(name+'.mpg')),'-vf',
            'select='+expr+',scale=640:480','-fps_mode','passthrough','-pix_fmt','rgb24','-f','rawvideo','-']
-    infer = load(runtime)
+    model_digest = None
+    if weights is not None:
+        if mirror_agreement or side_views:
+            raise ValueError('The single-pass model expects a whole frame')
+        from caviar_single_pass import YOLO, predict_poses
+        path = weights.resolve(strict=True)
+        model_digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        model = YOLO(str(path))
+        if model.task != 'pose':
+            raise ValueError('Expected COCO pose weights')
+        def predict(image):
+            return predict_poses(model, image, image_size)
+    else:
+        infer = load(runtime)
+        def predict(image):
+            if side_views:
+                return with_side_views(image, infer, mirror_agreement)
+            return infer(image, compare_agreement=mirror_agreement)[-1]
     timings, results = [], []
     with subprocess.Popen(cmd, stdout=subprocess.PIPE) as reader:
         for window in windows:
@@ -104,8 +124,7 @@ def review(data, runtime, mirror_agreement=False, side_views=False, clip=ADDITIO
                 raw = reader.stdout.read(640*480*3)
                 frame = Image.frombytes('RGB',(640,480),raw)
                 t = perf_counter()
-                poses = (with_side_views(frame, infer, mirror_agreement) if side_views else
-                         infer(frame, compare_agreement=mirror_agreement)[-1])
+                poses = predict(frame)
                 timings.append(1000*(perf_counter()-t))
                 native = [{joint: tuple((c+.5)*.6-.5 for c in xy) for joint,xy in pose.items()}
                           for pose in poses]
@@ -126,7 +145,7 @@ def review(data, runtime, mirror_agreement=False, side_views=False, clip=ADDITIO
                                 longest_miss_streak=longest_missing_streak, **counts))
         if reader.stdout.read(1) or reader.wait():
             raise ValueError('Unexpected decoded frame count or decoder failure')
-    return dict(clip=clip, export_cadence=export_cadence, side_views=side_views, mirror_agreement=mirror_agreement,
+    return dict(clip=clip, weights_sha256=model_digest, image_size=image_size, export_cadence=export_cadence, side_views=side_views, mirror_agreement=mirror_agreement,
                 windows=results, median_inference_ms=round(median(timings),2),
                 frames_per_inference_second=round(1000*len(timings)/sum(timings),2))
 
@@ -137,6 +156,8 @@ if __name__ == '__main__':
         parser.add_argument(key, type=Path)
     parser.add_argument('--clip', choices=GROUP_CLIPS, default=ADDITIONAL_CLIP[0])
     parser.add_argument('--export-cadence', action='store_true', help='Score the actual 12 fps export samples')
+    parser.add_argument('--weights', type=Path, help='Evaluate a local single-pass COCO pose model')
+    parser.add_argument('--image-size', type=int, default=640, help='Single-pass network input size')
     parser.add_argument('--mirror-agreement', action='store_true')
     parser.add_argument('--side-views', action='store_true',
                         help='Benchmark full frame plus two overlapping magnified views')
