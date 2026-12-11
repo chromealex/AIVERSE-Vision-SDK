@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import subprocess
 import tempfile
+from time import perf_counter
 
 from PIL import Image
 
@@ -23,7 +24,9 @@ def decode_command(source, width, height, fps):
             '-vf', filters, '-pix_fmt', 'rgb24', '-f', 'rawvideo', 'pipe:1']
 
 
-def process(source, runtime, output, *, mirror_agreement=False, cpu_threads=4):
+def process(source, runtime, output, *, mirror_agreement=False, cpu_threads=4, timings=None):
+    started = perf_counter()
+    infer_seconds = render_seconds = write_seconds = 0.
     if not output.name.endswith('.pose.json'):
         raise ValueError('Choose an output filename ending in .pose.json')
     source = source.resolve(strict=True)
@@ -48,11 +51,17 @@ def process(source, runtime, output, *, mirror_agreement=False, cpu_threads=4):
                     if len(data) != size or len(rows) >= MAX_FRAMES:
                         raise ValueError('Incomplete frame or Studio frame limit exceeded')
                     frame = Image.frombytes('RGB', (width, height), data)
+                    start_infer = perf_counter()
                     joints = infer(frame, compare_agreement=mirror_agreement)[-1]
+                    start_render = perf_counter()
+                    infer_seconds += start_render - start_infer
                     canvas = Image.new('RGB', (width, height), '#172235')
                     count = render(canvas, joints, steady=True, layout=layout)
                     rows.append(dict(key=video.stem, i=len(rows), after=count))
+                    start_write = perf_counter()
+                    render_seconds += start_write - start_render
                     writer.stdin.write(canvas.tobytes())
+                    write_seconds += perf_counter() - start_write
             finally:
                 reader.stdout.close()
                 writer.stdin.close()
@@ -61,6 +70,12 @@ def process(source, runtime, output, *, mirror_agreement=False, cpu_threads=4):
         package_review(video, rows, width, height, fps=fps)
         report = video.with_suffix('.pose.json')
         report.replace(output)
+    if timings is not None:
+        elapsed = perf_counter() - started
+        timings.update(frames=len(rows), cpuThreads=cpu_threads, elapsedSeconds=elapsed,
+                       exportFps=len(rows)/elapsed,
+                       inferenceSeconds=infer_seconds, renderSeconds=render_seconds,
+                       encoderInputSeconds=write_seconds)
     return len(rows)
 
 
@@ -72,8 +87,15 @@ if __name__ == '__main__':
                         help='Include experimental poses supported by corresponding mirrored joints')
     parser.add_argument('--cpu-threads', type=int, default=4,
                         help='Number of CPU threads per ONNX inference session (default: 4)')
+    parser.add_argument('--timings', action='store_true',
+                        help='Print wall-clock export and stage timings as JSON')
     args = parser.parse_args()
     if args.cpu_threads < 1:
         parser.error('CPU thread count must be positive')
-    print(process(args.source, args.runtime, args.output, mirror_agreement=args.mirror_agreement,
-                  cpu_threads=args.cpu_threads), 'frames')
+    timings = {} if args.timings else None
+    count = process(args.source, args.runtime, args.output, mirror_agreement=args.mirror_agreement,
+                    cpu_threads=args.cpu_threads, timings=timings)
+    if args.timings:
+        print(json.dumps(timings))
+    else:
+        print(count, 'frames')
