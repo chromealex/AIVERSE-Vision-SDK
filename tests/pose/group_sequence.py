@@ -1,6 +1,6 @@
 """Measure frame-local group coverage across adjacent frames without persistent identities."""
 import argparse
-from collections import Counter
+from collections import Counter, defaultdict
 import hashlib
 import json
 from pathlib import Path
@@ -14,6 +14,7 @@ from backend import load
 from caviar_shoulders import ADDITIONAL_CLIP, ADDITIONAL_SHA
 from mall_review import CLIPS, SHA, assign, references
 from tile_review import same
+from process_video import decode_command
 
 
 def with_side_views(frame, infer, agreement):
@@ -33,7 +34,38 @@ GROUP_CLIPS = {clip[0]: clip for clip in [ADDITIONAL_CLIP, *CLIPS] if clip[0] in
                ('OneShopOneWait2front', 'ThreePastShop2front')}
 
 
-def review(data, runtime, mirror_agreement=False, side_views=False, clip=ADDITIONAL_CLIP[0]):
+def export_windows(source, windows, length):
+    """Match the exporter's actual output pixels to the source annotation indices."""
+    def hashes(command):
+        report = subprocess.check_output([*command, '-f', 'framemd5', '-'], text=True)
+        return [line.rsplit(',', 1)[-1].strip() for line in report.splitlines()
+                if line and not line.startswith('#')]
+
+    source_hashes = hashes(['ffmpeg', '-nostdin', '-v', 'error', '-i', str(source), '-map', '0:v:0',
+                            '-vf', 'scale=640:480', '-fps_mode', 'passthrough', '-pix_fmt', 'rgb24'])
+    if len(source_hashes) != length:
+        raise ValueError('Annotation and decoded frame counts differ')
+    by_hash = defaultdict(list)
+    for index, digest in enumerate(source_hashes):
+        by_hash[digest].append(index)
+    command = decode_command(source, 640, 480, 12)
+    exported = hashes(command[:command.index('-f')])
+    kept = [[] for _ in windows]
+    for digest in exported:
+        indices = by_hash.get(digest)
+        if not indices:
+            raise ValueError('Exported pixels differ from the source benchmark')
+        for samples, window in zip(kept, windows, strict=True):
+            if any(index in window for index in indices):
+                if len(indices) != 1:
+                    raise ValueError('Ambiguous source annotation for a sampled output frame')
+                samples.append(indices[0])
+    if any(not samples or samples != sorted(set(samples)) for samples in kept):
+        raise ValueError('Missing, repeated or reordered export frame in group interval')
+    return kept
+
+
+def review(data, runtime, mirror_agreement=False, side_views=False, clip=ADDITIONAL_CLIP[0], export_cadence=False):
     name, annotation, length = GROUP_CLIPS[clip]
     hashes = ADDITIONAL_SHA if clip == ADDITIONAL_CLIP[0] else SHA
     for filename in (name+'.mpg', annotation+'.xml'):
@@ -51,6 +83,9 @@ def review(data, runtime, mirror_agreement=False, side_views=False, clip=ADDITIO
                      if all(len(refs[j]) >= 2 for j in range(i, i+25)))
         windows.append(range(start,start+25))
     expr = '+'.join(f'between(n\\,{w.start}\\,{w.stop-1})' for w in windows)
+    if export_cadence:
+        windows = export_windows(data/(name+'.mpg'), windows, length)
+        expr = '+'.join(f'eq(n\\,{index})' for window in windows for index in window)
     cmd = ['ffmpeg','-nostdin','-v','error','-i',str(data/(name+'.mpg')),'-vf',
            'select='+expr+',scale=640:480','-fps_mode','passthrough','-pix_fmt','rgb24','-f','rawvideo','-']
     infer = load(runtime)
@@ -74,10 +109,10 @@ def review(data, runtime, mirror_agreement=False, side_views=False, clip=ADDITIO
                               complete=int(complete), consecutive_complete=int(bool(previous and complete)),
                               completeness_changes=int(previous is not None and previous != complete))
                 previous = complete
-            results.append(dict(first=window.start,last=window.stop-1,**counts))
+            results.append(dict(first=window[0],last=window[-1],frames=len(window),**counts))
         if reader.stdout.read(1) or reader.wait():
             raise ValueError('Unexpected decoded frame count or decoder failure')
-    return dict(clip=clip, side_views=side_views, mirror_agreement=mirror_agreement,
+    return dict(clip=clip, export_cadence=export_cadence, side_views=side_views, mirror_agreement=mirror_agreement,
                 windows=results, median_inference_ms=round(median(timings),2),
                 frames_per_inference_second=round(1000*len(timings)/sum(timings),2))
 
@@ -87,6 +122,7 @@ if __name__ == '__main__':
     for key in ('data','runtime'):
         parser.add_argument(key, type=Path)
     parser.add_argument('--clip', choices=GROUP_CLIPS, default=ADDITIONAL_CLIP[0])
+    parser.add_argument('--export-cadence', action='store_true', help='Score the actual 12 fps export samples')
     parser.add_argument('--mirror-agreement', action='store_true')
     parser.add_argument('--side-views', action='store_true',
                         help='Benchmark full frame plus two overlapping magnified views')

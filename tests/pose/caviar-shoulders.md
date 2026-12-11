@@ -119,3 +119,23 @@ Run the same command with `--mirror-agreement --clip OneShopOneWait2front`, then
 | ThreePastShop2front, with side views | 94 / 200 | 0 | 1 | 1.88 |
 
 Side views recovered 16 additional appearances in the four-person interval at frames 507–531. Every frame in that interval still missed at least one group member. The extra passes remain a benchmark option given the measured throughput, incomplete coverage and three unpaired poses.
+
+### Group coverage on frames retained by Studio export
+
+Add `--export-cadence` to group_sequence.py and run each clip with and
+without `--mirror-agreement`. Both source videos have square 384×288 pixels
+and a 4:3 display aspect. Every decoded RGB frame retained by the actual
+12 fps export filter matched a 640×480 source benchmark frame by checksum.
+The audit requires an unambiguous source annotation for every sample in the
+six group intervals. They retain 12 frames each. Only these intervals are
+scored, with one-to-one person matching by reference box.
+
+| Clip | Annotated appearances | Default matched | Mirror matched | Default complete frames | Mirror complete frames |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| OneShopOneWait2front | 72 | 31 | 39 | 6 / 36 | 10 / 36 |
+| ThreePastShop2front | 96 | 19 | 35 | 0 / 36 | 0 / 36 |
+
+Both modes had zero unpaired poses on these samples. On the second clip
+mirror agreement recovered 16 additional appearances but still missed at
+least one person in every group frame. This check isolates export cadence
+and person coverage. It does not evaluate anatomical joint accuracy.
