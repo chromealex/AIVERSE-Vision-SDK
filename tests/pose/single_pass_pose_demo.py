@@ -16,7 +16,7 @@ from overlay import render
 from single_pass_pose_audit import DIGESTS, visible_poses
 
 
-def export(weights, folder, output, report):
+def export(weights, folder, output, report, device='cpu', batch_size=1):
     name = 'ThreePastShop2front'
     video, xml = folder / (name + '.mpg'), folder / 'f3ps2gt.xml'
     for path in (video, xml):
@@ -41,10 +41,13 @@ def export(weights, folder, output, report):
                   '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-metadata', 'comment='+metadata, str(movie)]
         with subprocess.Popen(decode, stdout=subprocess.PIPE) as reader, subprocess.Popen(encode, stdin=subprocess.PIPE) as writer:
             def frames():
-                for index in range(start, stop):
-                    image = Image.frombytes('RGB', (384, 288), reader.stdout.read(384*288*3))
-                    result, = model.predict(image, imgsz=1280, conf=.25, device='cpu', verbose=False)
-                    yield index, image, visible_poses(result)
+                for first in range(start, stop, batch_size):
+                    indices = range(first, min(first + batch_size, stop))
+                    images = [Image.frombytes('RGB', (384, 288), reader.stdout.read(384*288*3))
+                              for _ in indices]
+                    results = model.predict(images, imgsz=1280, conf=.25, device=device, verbose=False)
+                    for index, image, result in zip(indices, images, results, strict=True):
+                        yield index, image, visible_poses(result)
             for (index, image, _), prev, raw, following in display_window(frames()):
                 shown = smooth(prev, raw, following)
                 frame = image.filter(ImageFilter.GaussianBlur(4)).resize((1152,864), Image.Resampling.BICUBIC)
@@ -60,7 +63,7 @@ def export(weights, folder, output, report):
         movie.replace(output)
     elapsed = perf_counter()-begin
     totals = {k: sum(row[k] for row in rows) for k in rows[0] if k != 'frame'}
-    report.write_text(json.dumps(dict(source=video.name, weights=weights.name, frames=rows, totals=totals,
+    report.write_text(json.dumps(dict(source=video.name, weights=weights.name, device=device, batchSize=batch_size, frames=rows, totals=totals,
                                       exportSeconds=elapsed, exportFps=len(rows)/elapsed), indent=2)+'\n')
     print(totals, elapsed, flush=True)
 
@@ -69,4 +72,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ('weights','folder','output','report'):
         parser.add_argument(key, type=Path)
+    parser.add_argument('--device', choices=('cpu', 'mps'), default='cpu')
+    parser.add_argument('--batch-size', type=int, choices=(1, 4), default=1)
     export(**vars(parser.parse_args()))
