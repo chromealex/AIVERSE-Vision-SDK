@@ -1941,3 +1941,34 @@ the texture gate. Before overlap suppression the main detector returned
 parcel at box IoU 0.5. Lowering the threshold to -1.5 did not localize these
 cartons. The frame numbers are zero-based and repeated appearances across
 frames are counted separately.
+
+### Parcel checkpoint and resolution on SLAM-2
+
+Run `python tests/native/slam2_resolution.py SLAM-2.webm PILOT.pt --confidence .25`
+on the original recording. The input is decoded once, then reduced with area
+resampling or retained at its original dimensions. Masks are reduced to the
+reference raster by averaging and thresholding at 0.5. Higher-confidence
+predictions own overlapping pixels; matches are one-to-one at mask IoU ≥ 0.5.
+The four original frames and six partial annotations are the same as above.
+The script also accepts the pinned empty conveyor motion control.
+
+| Input / network | Pilot matches / predictions | Detail256 matches / predictions |
+|---|---:|---:|
+| 304 × 304 / 640 | 5 / 35 | 1 / 3 |
+| 304 × 171 / 640 | 2 / 28 | 0 / 0 |
+| 1920 × 1080 / 640 | 1 / 21 | 0 / 0 |
+| 1920 × 1080 / 1280 | 2 / 68 | 0 / 0 |
+
+Weights SHA-256: pilot `9e91f996dcb95007081056bf92360ba6079f7c8f1d1cf18d36b60f0a06767438`,
+detail256 `1b754468b2b5ed53b43c3b366cabf197700a7dc4e6c54a0e347eaf11cd956d8d`.
+The original-resolution rows still resize inside the network. These offline
+models are separate from the native C++ detector.
+
+With the pilot at square 304 input, raising confidence to 0.50 retained four
+label matches (16 predictions); 0.75 retained two (four predictions). Four
+frames of the empty conveyor gave 2, 0 and 0 predictions at the three thresholds.
+The wider 174-frame parcel-free control set gave 537, 238 and 66 predictions
+on 126, 109 and 54 frames respectively (CPU, square 304 input, network 640,
+batches of eight, filter returned confidences from 0.25). The four empty
+frames alone substantially understate the false-positive problem. Partial
+SLAM-2 annotations cannot determine precision there.
