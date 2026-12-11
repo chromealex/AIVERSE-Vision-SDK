@@ -284,10 +284,17 @@ def audit_folder(folder, *, write=True):
             if elapsed * 1000 + .02*m['frames'] < minimum:
                 raise ValueError('Clip time shorter than frame processing')
             m['exportFps'] = m['frames'] / elapsed
+        report['checks']['exportAtPlaybackRate'] = all(
+            m['exportFps'] >= 12 for m in report['clips'].values())
+        report['passedSampleChecks'] = all(report['checks'].values())
         report['total']['exportFps'] = report['total']['frames'] / wall
         report['wallSeconds'] = wall
         report['startupSeconds'] = startup
         report['limitations'][-1] = 'Export includes decoding, rendering, encoding and review images'
+    else:
+        report['checks']['exportAtPlaybackRate'] = None
+        report['passedSampleChecks'] = False
+        report['limitations'].append('Missing export timing for this run')
     if write:
         (folder / 'readiness.json').write_text(json.dumps(report, indent=2, allow_nan=False)+'\n')
     return records, report
