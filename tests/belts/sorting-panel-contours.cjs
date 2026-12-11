@@ -1,7 +1,6 @@
 // Score the contours actually drawn by the packaged panel on the sorting review.
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const {createHash} = require('node:crypto');
+const {sortingVideo} = require('./sorting-video-fixture.cjs');
 const reference = require('./sorting-demo-reference.json');
 const {openPanel,launchBrowser} = require('./parcel-panel-playback.cjs');
 const {raster, evaluate} = require('./mask-metrics.cjs');
@@ -53,13 +52,13 @@ async function capture(page, time) {
 }
 
 async function main() {
-  const [video, panel, mode = 'single'] = process.argv.slice(2);
-  assert.equal(createHash('sha256').update(fs.readFileSync(video)).digest('hex'), reference.sha256);
+  const [video, panel, mode = 'single', color] = process.argv.slice(2);
+  const input = sortingVideo(video,color);
   assert.ok(['single','multi'].includes(mode));
   const browser = await launchBrowser();
   try {
     const page = await openPanel(await browser.newPage(), panel);
-    await page.locator('#beltFile').setInputFiles(video);
+    await page.locator('#beltFile').setInputFiles(input);
     await page.locator('#beltPlay:enabled').waitFor();
     if (mode === 'multi') await page.check('#beltMultiSize');
     else {
@@ -76,7 +75,7 @@ async function main() {
       const count = Number(/^В кадре: (\d+)$/.exec(label)[1]);
       histogram[count] = (histogram[count] || 0) + 1;
     }
-    console.log(JSON.stringify({mode, frameCount, exact:histogram[cartons] || 0, histogram}));
+    console.log(JSON.stringify({mode, color, frameCount, exact:histogram[cartons] || 0, histogram}));
     for (const [split, frames] of [['fixed',reference.frames], ['errorReview',reference.errorReview]]) {
       for (const {index,polygons} of frames) {
         const {masks,label} = await capture(page, (index+.5)/30);

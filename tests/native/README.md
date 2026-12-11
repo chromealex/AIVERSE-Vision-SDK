@@ -2915,3 +2915,14 @@ absolute channel error on the 0–255 RGB scale was 7.19–7.42 in WebKit versus
 0.38–0.41 in Chrome. The clip has no reported stream color range or color
 space in ffprobe. These results establish a difference before resizing;
 they do not identify which decoder or color conversion is correct.
+
+For a metadata-only trial, append bt709 or smpte170m after multi in the
+sorting-panel-contours.cjs command. The fixture copies the pinned H.264
+stream, sets the limited-range color description in both stream and container,
+checks ffprobe metadata, and compares decoded YUV framemd5 including timings.
+All 90 frames are identical before conversion to RGB. In the packaged panel
+the exact-count totals for untagged / SMPTE 170M / BT.709 were 13/13/9 in
+Playwright WebKit and 38/38/36 in Chrome. FFmpeg scale=304:304 RGB24 followed
+by the same Node multiscale model yielded 32/32/29. The comparison does not
+establish the source's intended colorimetry. Neither trial justifies retagging
+untagged source videos in the product.
