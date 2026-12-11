@@ -1633,3 +1633,33 @@ counted once. With the mixed source-96 checkpoint, small isolated masks matched
 100/590 on validation and 174/614 on test; small masks with one neighbor matched
 18/342 and 135/589, respectively. Small masks with multiple neighbors varied
 from 3/149 to 145/275. Report the two splits separately.
+
+### Cross-recording mask selection on the sorting outlines
+
+On the 16 annotated frames in `tests/belts/sorting-polygons.json`, fit a
+candidate classifier on the eight frames from one recording and evaluate on
+the eight from the other, then reverse the recordings. Both use the same
+sorting setup. For the suitcase-negative checkpoint, propose masks at input
+size 480, confidence 0.02 and NMS IoU 0.95 on the full frame and its four
+192-pixel corner crops. Use candidates with at least 40 pixels on the
+304-square reference raster. Use the existing parcel shape features and the
+candidate confidence. A positive training candidate has mask IoU at least
+0.5 with one reference. Standardize on the training recording. Fit a
+32-unit ReLU classifier with class-balanced positive loss, AdamW at 0.004,
+seed 2612 and 120 full-batch updates.
+
+Rank by predicted probability plus 0.0001 times detector confidence. Reject
+a candidate if previously selected masks occupy more than 10% of its area.
+For the count threshold, minimize summed absolute count error on the training
+recording, over 0.10 to 0.95 in increments of 0.05, breaking ties in favor
+of the higher threshold. The held-out frames supply no count or threshold.
+Thresholds were 0.80 when evaluating file-004 and 0.85 for file-005.
+
+| Selection | Matches / 70 | Extras | Both in touching pair / 43 | Correct count / 16 | Complete masks / 16 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Limit per frame from full-frame detector | 42 | 14 | 12 | 3 | 1 |
+| Threshold from other recording | 48 | 16 | 19 | 7 | 4 |
+
+The average absolute frame-count error fell from 1.375 to 0.875. This
+development comparison does not establish performance on unseen installations,
+parcel-free video or continuous counting across frames.
