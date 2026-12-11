@@ -18,8 +18,8 @@ from carton_visible_mask_audit import audit, compare
 from parcel_baggage_check import features
 
 
-def crop_vectors(backbone, image, masks):
-    patches = []
+def crop_vectors(backbone, image, masks, *, context=False):
+    patches, surroundings = [], []
     for mask in masks:
         x, y, w, h = cv2.boundingRect(mask.astype(np.uint8))
         if not w or not h:
@@ -27,7 +27,15 @@ def crop_vectors(backbone, image, masks):
         region = np.s_[y:y+h, x:x+w]
         masked = np.where(mask[region][:, :, None], image[region], np.uint8(114))
         patches.append(cv2.resize(masked, (96, 96))[:, :, ::-1].copy())
-    return features(backbone, patches)
+        if context:
+            dx, dy = max(1, round(w * .25)), max(1, round(h * .25))
+            surrounding = image[max(0, y-dy):y+h+dy, max(0, x-dx):x+w+dx]
+            surroundings.append(cv2.resize(surrounding, (96, 96))[:, :, ::-1].copy())
+    masked_features = features(backbone, patches)
+    if not context:
+        return masked_features
+    combined = torch.cat((masked_features, features(backbone, surroundings)), dim=1)
+    return torch.nn.functional.normalize(combined)
 
 
 def lscd_examples(photos):
@@ -108,7 +116,7 @@ def fit(args, backbone):
                 selected.append(mask)
                 classes.append(float(overlap >= .5))
         if selected:
-            vectors.append(crop_vectors(backbone, image, selected))
+            vectors.append(crop_vectors(backbone, image, selected, context=args.context))
     if not vectors:
         raise ValueError('No labeled training proposals')
     x, y = torch.cat(vectors), torch.tensor(classes)
@@ -123,7 +131,7 @@ def fit(args, backbone):
         loss.backward()
         return loss
     opt.step(closure)
-    torch.save(dict(w=w.detach(), b=b.detach(), images=files, positives=positives, negatives=len(y)-positives),
+    torch.save(dict(w=w.detach(), b=b.detach(), context=args.context, images=files, positives=positives, negatives=len(y)-positives),
                args.head)
 
 
@@ -156,10 +164,11 @@ def score_replay(replay, weights, select, *, sorting=False):
             cv2.fillPoly(ref, [np.rint(outline).astype(np.int32).reshape(-1, 2)], 1)
             refs.append(ref.astype(bool))
         for stage, masks in [('raw', proposals), ('selected', select(image, proposals))]:
-            row = compare(masks, refs, by_area=True)
-            total = totals.setdefault(stage, dict(images=0, matched=0, cartons=0, proposals=0, area={}))
+            row = compare(masks, refs, by_area=True, touching=True)
+            total = totals.setdefault(stage, dict(images=0, matched=0, cartons=0, proposals=0,
+                                                 touching_pairs=0, both_matched=0, area={}))
             total['images'] += 1
-            for key in ('matched', 'cartons', 'proposals'):
+            for key in ('matched', 'cartons', 'proposals', 'touching_pairs', 'both_matched'):
                 total[key] += row[key]
             for label, counts in row['area'].items():
                 band = total['area'].setdefault(label, dict(references=0, matched=0))
@@ -172,10 +181,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('sam', 'backbone', 'head'):
         parser.add_argument(name, type=Path)
+    parser.set_defaults(context=False)
     sub = parser.add_subparsers(dest='command', required=True)
     sub.add_parser('fit').add_argument('photos', type=Path)
     sub.add_parser('fit-packages').add_argument('archive', type=Path)
     mixed = sub.add_parser('fit-mixed', help='Fit the same classifier on both training sets')
+    mixed.add_argument('--context', action='store_true', help='Include an unmasked crop with 25% padding per side')
     mixed.add_argument('photos', type=Path)
     mixed.add_argument('archive', type=Path)
     check = sub.add_parser('check')
@@ -194,7 +205,8 @@ def main():
         masks = [p for p in proposals if p.any()]
         if not masks:
             return []
-        logits = crop_vectors(backbone, image, masks) @ head['w'] + head['b']
+        vectors = crop_vectors(backbone, image, masks, context=head.get('context', False))
+        logits = vectors @ head['w'] + head['b']
         return [mask for mask, logit in zip(masks, logits, strict=True) if logit >= 0]
     if args.command in ('packages', 'sorting'):
         print(json.dumps(score_replay(args.replay, args.sam, select, sorting=args.command == 'sorting'), indent=2))

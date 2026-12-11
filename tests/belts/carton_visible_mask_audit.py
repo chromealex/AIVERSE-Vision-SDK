@@ -21,7 +21,7 @@ def visible_masks(frame, width, height):
         yield mask.astype(bool)
 
 
-def compare(proposals, truth, *, by_area=False):
+def compare(proposals, truth, *, by_area=False, touching=False):
     overlaps = np.zeros((len(truth), len(proposals)))
     for i, reference in enumerate(truth):
         for j, candidate in enumerate(proposals):
@@ -32,6 +32,17 @@ def compare(proposals, truth, *, by_area=False):
     hits = rows[overlaps[rows, cols] >= .5]
     report = dict(matched=len(hits), cartons=len(truth),
                 proposals=len(proposals), best_iou=overlaps.max(axis=1, initial=0).round(3).tolist())
+    if touching:
+        matched = set(hits)
+        pairs = both = 0
+        kernel = np.ones((3, 3), np.uint8)
+        for i, mask in enumerate(truth):
+            neighborhood = cv2.dilate(mask.astype(np.uint8), kernel).astype(bool)
+            for j in range(i):
+                if np.any(neighborhood & truth[j]):
+                    pairs += 1
+                    both += int(i in matched and j in matched)
+        report.update(touching_pairs=pairs, both_matched=both)
     if by_area:
         areas = np.array([np.count_nonzero(ref) for ref in truth])
         report['area'] = {}
