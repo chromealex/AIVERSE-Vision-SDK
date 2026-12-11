@@ -60,9 +60,14 @@ def polygon_inputs(directory, manifest, replay=False, groups=False):
     return inputs, polygons
 
 
-def decode(video, output, second=None, holdout=False, extra=False, outlines=False, replay=False, groups=False):
+def decode(video, output, second=None, holdout=False, extra=False, outlines=False, replay=False, groups=False, wrist=False):
     polygons = None
-    if outlines or replay or groups:
+    if wrist:
+        ref = json.loads(Path(__file__).with_name('wrist-parcels.json').read_text())
+        polygons = list(ref['frames'].values())
+        boxes = {k: [visible_bounds(p) for p in row] for k, row in ref['frames'].items()}
+        inputs = [(video, dict(ref, frames=boxes))]
+    elif outlines or replay or groups:
         manifest = json.loads(Path(__file__).with_name('sorting-groups.json' if groups else 'sorting-replay.json' if replay else 'sorting-polygons.json').read_text())
         inputs, polygons = polygon_inputs(video, manifest, replay, groups)
     elif second is None:
@@ -97,6 +102,7 @@ if __name__ == '__main__':
     parser.add_argument('video', type=Path)
     parser.add_argument('output', type=Path)
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--wrist', action='store_true', help='Use the pinned left wrist camera recording')
     mode.add_argument('--outlines', action='store_true',
                       help='Use a folder containing file-004.mp4 and file-005.mp4')
     mode.add_argument('--replay', action='store_true', help='Eight additional sorting frames with visible outlines')
@@ -106,4 +112,4 @@ if __name__ == '__main__':
     mode.add_argument('--grasp-second', type=Path,
                         help='Use the grasp regression with top.mp4 as video and file-001.mp4 here')
     args = parser.parse_args()
-    decode(args.video, args.output, args.grasp_second, args.holdout, args.extra, args.outlines, args.replay, args.groups)
+    decode(args.video, args.output, args.grasp_second, args.holdout, args.extra, args.outlines, args.replay, args.groups, args.wrist)

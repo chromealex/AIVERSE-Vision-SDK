@@ -1,0 +1,85 @@
+{
+  "file": "left-wrist-file-000.mp4",
+  "raster": [
+    304,
+    304
+  ],
+  "frameCount": 3216,
+  "source": "https://huggingface.co/datasets/puheliang/dual_arm_collaborative_express_parcel_sorting_20260525_all_merged/resolve/f60bfb6f888988a319c54c65a9adf1b19ef2bfb1/videos/observation.images.left_wrist/chunk-000/file-000.mp4",
+  "sha256": "12b5123a48a3844f028a04822efb520651a9b8924ab286678ea832b9a079ab4f",
+  "method": "Four evenly spaced frame midpoints. Outlines drawn before inference at the 304px audit raster. Count all visible parcels, including edge fragments. Exclude the wall sign and robot gripper.",
+  "frames": {
+    "402": [
+      [
+        87,
+        193,
+        108,
+        161,
+        190,
+        177,
+        196,
+        215,
+        189,
+        263,
+        88,
+        236
+      ],
+      [
+        200,
+        251,
+        207,
+        201,
+        304,
+        226,
+        304,
+        289,
+        234,
+        304,
+        202,
+        304
+      ],
+      [
+        234,
+        304,
+        296,
+        289,
+        304,
+        288,
+        304,
+        304
+      ]
+    ],
+    "1206": [],
+    "2010": [],
+    "2814": [
+      [
+        83,
+        244,
+        99,
+        203,
+        178,
+        192,
+        190,
+        234,
+        191,
+        256,
+        166,
+        261,
+        166,
+        278,
+        91,
+        285
+      ],
+      [
+        165,
+        264,
+        240,
+        246,
+        277,
+        304,
+        169,
+        304
+      ]
+    ]
+  }
+}
