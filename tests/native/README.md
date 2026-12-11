@@ -956,3 +956,29 @@ Two previously matched Package-Seg test parcels fell below the matching
 criterion. The proposal count stays constant, so a missing second instance
 cannot be recovered by this operation alone. The native runtime retains its
 original contours.
+
+### Recovering a separate instance beside a confirmed carton
+
+Run `node tests/native/adjacent_carton_replay.cjs baseline.jsonl detail304.jsonl
+[detail640.jsonl] > adjacent.jsonl`, then compare with parcel_pair_coverage.cjs.
+Here detail304 and detail640 are detail256 model replays at the same model input
+size (640) from 304- and 640-pixel source rasters. The native mask and one model
+instance must agree at mask IoU ≥ 0.65. A second model instance may be added
+when disjoint from all native instances and within two raster pixels of that
+confirmed carton in both axes. With the optional third input, the added mask
+also needs IoU ≥ 0.65 with an instance in the other resolution.
+
+| Sample | Variant | Matched / unmatched | Fully matched touching pairs |
+| --- | --- | ---: | ---: |
+| Package-Seg development | Native | 168 / 35 | 6 / 396 |
+| | Adjacent | 175 / 38 | 11 / 396 |
+| | Adjacent, two resolutions | 173 / 36 | 10 / 396 |
+| Package-Seg test | Native | 338 / 85 | 27 / 1039 |
+| | Adjacent | 373 / 107 | 48 / 1039 |
+| | Adjacent, two resolutions | 361 / 95 | 40 / 1039 |
+
+The single-resolution run added zero instances on 294 Parcel2D frames, six
+sorting-group frames and 174 parcel-free frames. Both Package-Seg variants
+retained every previously matched reference. Requiring agreement at two
+resolutions still introduced ten unmatched predictions on Package-Seg test.
+This replay experiment has no runtime integration.
