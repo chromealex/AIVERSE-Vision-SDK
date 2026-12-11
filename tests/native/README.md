@@ -1075,3 +1075,31 @@ Neither missed member of a wholly missed reference pair was recovered as
 part of a complete pair on any set. The stricter checkpoint agreement
 did not recover touching pairs on the transfer sets. Re-running the existing
 two-resolution mode yielded byte-identical development and test outputs.
+
+### Two source resolutions on original sorting video
+
+Run `python tests/native/sorting_source_masks.py "$D" "$SORTING_VIDEOS" best.pt OUTPUT`
+for both sorting sets from the 30 Hz file-004 and file-005 recordings. At each
+indexed instant the 304-square RGB decode must match the benchmark bytes; the
+640-square input is decoded separately from the same source instant. Both use
+the pinned detail256 checkpoint and model size 640. Map masks back to the
+reference raster using nearest-exact interpolation. Feed the two output files
+to adjacent_carton_replay.cjs and paired_carton_replay.cjs as above.
+
+| Set | Method | Matched / unmatched | Fully matched pairs |
+| --- | --- | ---: | ---: |
+| Six group frames | Native | 2 / 0 | 0 / 5 |
+| | detail256, source 304 | 7 / 22 | 0 / 5 |
+| | detail256, source 640 | 4 / 13 | 0 / 5 |
+| | Native plus adjacent and paired additions | 4 / 2 | 0 / 5 |
+| Sixteen additional frames | Native | 2 / 0 | 0 / 43 |
+| | detail256, source 304 | 26 / 42 | 2 / 43 |
+| | detail256, source 640 | 15 / 19 | 0 / 43 |
+| | Native plus adjacent and paired additions | 2 / 0 | 0 / 43 |
+
+The 304 group replay exactly reproduced the prior JSONL. The two-resolution
+experiment on these recordings failed to recover any complete pair. As a
+separate comparison, the existing Studio multi-size replay on the sixteen
+frames matched 35 of 70 individual annotations and 10 of 43 touching pairs,
+with zero unmatched masks. Applying the same additions to that Studio replay
+left its matched and unmatched counts unchanged.
