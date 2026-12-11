@@ -1064,6 +1064,9 @@ Using the same variant with `tests/belts/package-seg.cjs` reduced Package-Seg bo
 
 The updated Studio box detector trims a broad proposal when it contains a compact kraft face separated from a saturated red region. On frames 18 and 86, box IoU increased to 0.526 and 0.605 respectively. All seven counter increments kept their original timestamps. Full per-frame box outputs also matched the previous implementation on 292 Package-Seg, 294 Parcel2D Real, six sorting and 174 negative control frames. Those regressions do not establish accuracy on other scanners or red packaging. [Before and after on the same frames](tests/belts/slam-carton-refinement.jpg), cropped and annotated from the SLAM recording credited above.
 
+Trimming now requires substantial red columns on only one side and a visible gap to the kraft face. Synthetic RGB and RGBA proposals cover attached printed panels, red on both sides, a separated red region and mirrored layouts. The two measured SLAM IoUs and all seven event timestamps were preserved. All 292 Package-Seg per-frame box results were identical before and after the guard. Among 2,389 reference polygons, 19 had at least 20% saturated red pixels (R > 145, R − G > 85, R − B > 60). The Studio box detector matched zero of these at box IoU ≥ 0.50 in either run. The separate offline dense continuation at confidence 0.25 matched 17 of the 19 at mask IoU ≥ 0.50. These are annotated appearances, which can include augmented versions of an original.
+
+
 
 
 

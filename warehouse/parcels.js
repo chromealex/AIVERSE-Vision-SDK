@@ -332,6 +332,17 @@ function trimScannerRegion(data,w,c,box){
     insideRed+=red[dx];
   }
   if(thin>span*.15||insideRed>redTotal*.08)return box;
+  // Red print touching the kraft face can belong to the same parcel.
+  // Require a visible gap to substantial red columns, all on one side.
+  const gap=Math.ceil(box.h*.1);
+  let redSide=0;
+  for(let dx=0;dx<box.w;dx++){
+    if(red[dx]<box.h*.12)continue;
+    const side=dx<left-gap?-1:dx>right+gap?1:0;
+    if(!side||(redSide&&side!==redSide))return box;
+    redSide=side;
+  }
+  if(!redSide)return box;
   const pad=Math.ceil(box.h*.15);
   left=Math.max(0,left-pad);right=Math.min(box.w-1,right+pad);
   return {...box,x:box.x+left,w:right-left+1};
@@ -389,4 +400,4 @@ function beltParcels(data,w,h,channels=4){
   }
   return boxes.filter(b=>!conveyorPaint(data,w,h,channels,b)&&!nonParcelMaterial(data,w,h,channels,b)).flatMap(b=>flatMailers(data,w,channels,b)).map(b=>trimScannerRegion(data,w,channels,b));
 }
-if(typeof module!=='undefined')module.exports={flatMailers,beltParcels,beltRaster,packagingSamples,conveyorPaint};
+if(typeof module!=='undefined')module.exports={trimScannerRegion,flatMailers,beltParcels,beltRaster,packagingSamples,conveyorPaint};
