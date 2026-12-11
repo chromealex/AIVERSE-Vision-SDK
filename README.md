@@ -1052,6 +1052,9 @@ node tests/belts/crossing-gap-video.cjs one.mp4
 
 The gap replay runs the box detector on all 100 decoded fixture frames, then substitutes empty-belt detections around the crossing. At 20 fps, hiding 1, 4 or 8 consecutive detections preserved the number and produced one pass. With 9 hidden detections, the interval between visible observations reached 500 ms, the number expired and the crossing was missed. This is a controlled single-parcel continuity check. Accuracy on crowded production belts requires video-level reference counts.
 
+For a real conveyor event check, download the original [SLAM machine recording by Marc Auledas Noguera](https://commons.wikimedia.org/wiki/File:SLAM_machine_in_BRS2_Amazon_fulfilment_centre_in_Swindon_01.webm) and run `node tests/belts/slam-crossings.cjs original.webm`. The replay checks the source digest and analyzes the first ten seconds at 25 fps using the Studio box detector. Seven visually marked, non-overlapping time windows cover carton centres crossing the image midpoint from right to left. The scorer pairs events to windows once, by time only. Seven counter increments were observed. Six fell inside the annotated windows. The 8.04-second increment followed the end of the sixth window by 0.14 seconds. This single-camera development clip has already appeared in SDK demos.
+
+
 ### Fallback (0.5.6)
 
 In dense mode, if the current estimate and the last six eligible model estimates are zero while at least four of those six reviews reported parcels, the calibrated field uses the ordinary box total on the current video frame. The raw estimate stays visible. CSV records the fallback as `estimate_method=boxes`. No count is inferred solely from earlier frames. Box counting adds a second pass only during fallback.

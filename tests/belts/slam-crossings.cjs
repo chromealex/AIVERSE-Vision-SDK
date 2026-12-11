@@ -1,0 +1,40 @@
+// Fixed ten-second event audit of the original SLAM conveyor recording.
+const fs = require('node:fs');
+const {execFileSync} = require('node:child_process');
+const {createHash} = require('node:crypto');
+const assert = require('node:assert/strict');
+const {beltRaster, beltParcels} = require('../../warehouse/parcels.js');
+const {parcelNumbers} = require('../../warehouse/parcel-numbers.js');
+
+const clip = process.argv[2];
+const digest = createHash('sha256').update(fs.readFileSync(clip)).digest('hex');
+assert.equal(digest, '994fa9464a9269aa1180f4cb03d37ad91784c239a2238a6388fc1b763bf39725');
+const [width, height] = beltRaster(1920, 1080);
+const stride = width * height * 3;
+const fps = 25;
+const raw = execFileSync('ffmpeg', ['-v', 'error', '-i', clip, '-t', '10', '-map', '0:v:0',
+  '-vf', 'fps=25,scale='+width+':'+height, '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-'],
+  {maxBuffer: stride * 251});
+assert.equal(raw.length, stride * 250);
+
+// Visible carton centres moving right to left through the vertical image midpoint.
+// Windows recorded from source frames before inspecting detector output.
+const references = [[.35, 1.10], [1.65, 2.25], [2.85, 3.55], [4.65, 5.45],
+  [5.95, 6.60], [7.20, 7.90], [8.50, 9.20]];
+const tracker = parcelNumbers(), events = [];
+for (let frame = 0; frame < 250; frame++) {
+  const pixels = raw.subarray(frame * stride, (frame + 1) * stride);
+  const boxes = beltParcels(pixels, width, height, 3);
+  const before = tracker.total;
+  tracker.frame(boxes, frame * 1000 / fps, true, width / 2);
+  for (let n = before; n < tracker.total; n++) events.push(frame / fps);
+}
+const used = new Set();
+const matches = references.map(([start, end]) => {
+  const index = events.findIndex((time, i) => !used.has(i) && time >= start && time <= end);
+  if (index < 0) return null;
+  used.add(index);
+  return events[index];
+});
+console.log(JSON.stringify({references, events, matches, missed: references.length - used.size,
+  unmatched: events.filter((_, i) => !used.has(i))}, null, 2));
