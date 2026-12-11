@@ -12,7 +12,9 @@ from parcel_instance_masks import load_model, predict_batch
 from parcel_model.timestamps import timeline
 
 
-def export(source, weights, output, device):
+def export(source, weights, output, device, *, image_size=320, confidence=.25):
+    if image_size <= 0 or image_size % 32 or not 0 <= confidence <= 1:
+        raise ValueError('Expected a positive multiple of 32 and confidence between zero and one')
     times = timeline(source)
     model = load_model(weights)
     with source.open('rb') as file:
@@ -27,7 +29,9 @@ def export(source, weights, output, device):
         try:
             while data := reader.stdout.read(8 * frame_size):
                 images = np.frombuffer(data, np.uint8).reshape(-1, 304, 304, 3)
-                for coords, runs in predict_batch(model, list(images), device):
+                batch = predict_batch(model, list(images), device, image_size=image_size,
+                                      confidence_threshold=confidence)
+                for coords, runs in batch:
                     bounds = []
                     for rect, instance in zip(coords, runs, strict=True):
                         if instance:
@@ -50,7 +54,10 @@ def export(source, weights, output, device):
             reader.stdout.close()
             if reader.poll() is None:
                 reader.kill()
-    payload = dict(format='parcel-304-v1', sha256=digest, us=times, frames=boxes, masks=masks)
+    with weights.open('rb') as file:
+        model_hash = hashlib.file_digest(file, 'sha256').hexdigest()
+    payload = dict(inference={'weightsSha256': model_hash, 'imageSize': image_size, 'confidence': confidence},
+                   format='parcel-304-v1', sha256=digest, us=times, frames=boxes, masks=masks)
     with NamedTemporaryFile(dir=output.parent, delete=False) as tmp:
         path = Path(tmp.name)
     try:
@@ -67,5 +74,7 @@ if __name__ == '__main__':
     for argument in ('source', 'weights', 'output'):
         parser.add_argument(argument, type=Path)
     parser.add_argument('--device', default='cpu')
+    parser.add_argument('--image-size', type=int, default=320)
+    parser.add_argument('--confidence', type=float, default=.25)
     args = parser.parse_args()
-    export(args.source, args.weights, args.output, args.device)
+    export(**vars(args))

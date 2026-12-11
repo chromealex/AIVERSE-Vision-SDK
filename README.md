@@ -360,6 +360,8 @@ node tests/belts/full-frame-mask-score.cjs "$P" masks.jsonl scores.json
 python3 tests/belts/parcel_instance_video.py input.mp4 best.pt input.mp4.parcels.json
 ```
 
+For the dense continuation checkpoint, add `--image-size 480 --confidence .25` to the video export command to reproduce the evaluated operating point. The export records the checkpoint SHA-256, requested inference size and confidence in the optional `inference` object. Pixel runs remain on the 304-square Studio analysis grid. Existing commands default to size 320 and confidence 0.25.
+
 The Python exports run locally on CPU by default and accept --device for another supported device. Use the same decoded images and scoring command for the Studio comparison. The panel loads results from the file and does not install Python dependencies.
 
 ### Offline full-frame parcel mask experiment
