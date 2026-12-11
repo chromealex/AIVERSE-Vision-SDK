@@ -2449,3 +2449,24 @@ members matched in the independent masks. Of all 1,039 pairs, 901 were
 unresolved before pixel ownership at this cutoff. The independent-mask
 result is a diagnostic comparison, not a theoretical upper bound for
 alternative boundary refinements.
+
+#### Original Package-Seg JPEG dimensions on development
+
+All 147 selected development JPEGs are 640 × 640. With the original
+96-source swap checkpoint, compare the prepared 304 RGB replay to decoding
+those same JPEGs directly at 640 with FFmpeg mjpeg → rgb24. Supply BGR batches
+of eight on CPU at network size 640, confidence 0.45 and NMS IoU 0.7 in both
+runs. For original inputs, request retina masks, project each binary mask to
+304 with OpenCV INTER_NEAREST_EXACT, then apply confidence-ordered ownership.
+Use the same 304 polygons and one-to-one assignment for both runs.
+
+| Input | Matched / 1,538 | Unmatched predictions | Complete touching pairs / 396 |
+|---|---:|---:|---:|
+| Prepared 304 | 396 | 236 | 32 |
+| Original 640 | 332 | 196 | 21 |
+
+The two runs shared 297 matched labels and 15 complete pairs. Original input
+recovered 35 labels and six pairs while losing 99 labels and 17 pairs.
+Precision was 62.66% and 62.88% respectively. The original-input path fell
+short on development recall; it was not promoted or evaluated on test. This
+comparison includes the binary-mask projection used for original inputs.
