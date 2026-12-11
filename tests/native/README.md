@@ -2601,7 +2601,7 @@ box widths and heights. The color, view agreement and pixel ownership rules
 are the same as the direct/mirror/fine recovery experiment above. Newly
 added masks cannot act as anchors.
 
-On 34 distinct labeled frames from the two sorting recordings, 74 of 148
+In the initial box-agreement replay (9f549c8), on 34 distinct labeled frames from the two sorting recordings, 74 of 148
 parcels matched before and 89 after. All previous matches were retained.
 Unmatched predictions increased from two to four: the added masks on
 file-004 frames 390 and 837 had best single-label IoUs 0.293 and 0.312.
@@ -2609,3 +2609,14 @@ The 174 empty frames remained clear. On Package-Seg development, test and
 Parcel2D Real, matched / unmatched counts were unchanged (168 / 35,
 338 / 85 and 21 / 17). These familiar sources are regression evidence;
 the extra false masks keep the candidate outside the runtime plugin.
+
+The current offline replay additionally requires the proposed mask to agree
+at IoU ≥ 0.75 with a mask from each alternative view. Mirror crops use
+reflected RGB pixels; the resulting mask is reflected back before comparison.
+Already-owned pixels are excluded on both sides. On the same 34 frames,
+this removed both new unmatched predictions and five of the 15 new matches.
+The resulting total was 84 / 148 with two unmatched, against 74 / 148 with
+two unmatched for the runtime. No baseline matches were lost. The 174 empty
+frames remained clear and Package-Seg and Parcel2D totals were unchanged.
+This is a regression comparison on familiar footage; additional labeled
+recordings are required to assess transfer.
