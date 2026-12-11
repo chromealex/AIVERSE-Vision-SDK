@@ -174,16 +174,16 @@ function parcelConvolve(x,size,channels,layers){
     // Adjacent positions share the same kernel. Preserve the
     // order of accumulation at each output, including padding and dilation.
     const width=channels*k*k,patch=new Float32Array(8*width);
-    for(let y=0;y<side;y++)for(let j=0;j<side;j+=8){
+    const offsets=parcelKernelOffsets(size,stride,k,dilation);
+    const step=k*k*8;
+    for(let j=0;j<plane;j+=8){
       let p=0;
-      for(let z=0;z<channels;z++)for(let r=0;r<k;r++){
-        const a=y*stride+(r-(k>>1))*dilation;
-        if(a<0||a>=size){patch.fill(0,p,p+8*k);p+=8*k;continue}
-        const row=(z*size+a)*size;
-        for(let col=0;col<k;col++){
-          const b=j*stride+(col-(k>>1))*dilation;
-          for(let l=b;l<b+8*stride;l+=stride)
-            patch[p++]=l<0||l>=size?0:x[row+l];
+      const start=j*k*k;
+      for(let z=0;z<channels;z++){
+        const base=z*size*size;
+        for(let l=start;l<start+step;l++){
+          const index=offsets[l];
+          patch[p++]=index<0?0:x[base+index];
         }
       }
       let offset=0;
@@ -200,18 +200,40 @@ function parcelConvolve(x,size,channels,layers){
           s6+=patch[l+6]*v;
           s7+=patch[l+7]*v;
         }
-        const idx=i*plane+y*side+j;
+        const idx=i*plane+j;
         out[idx]=k===1?s0:Math.max(0,s0);
-        if(j+1<side)out[idx+1]=k===1?s1:Math.max(0,s1);
-        if(j+2<side)out[idx+2]=k===1?s2:Math.max(0,s2);
-        if(j+3<side)out[idx+3]=k===1?s3:Math.max(0,s3);
-        if(j+4<side)out[idx+4]=k===1?s4:Math.max(0,s4);
-        if(j+5<side)out[idx+5]=k===1?s5:Math.max(0,s5);
-        if(j+6<side)out[idx+6]=k===1?s6:Math.max(0,s6);
-        if(j+7<side)out[idx+7]=k===1?s7:Math.max(0,s7);
+        if(j+1<plane)out[idx+1]=k===1?s1:Math.max(0,s1);
+        if(j+2<plane)out[idx+2]=k===1?s2:Math.max(0,s2);
+        if(j+3<plane)out[idx+3]=k===1?s3:Math.max(0,s3);
+        if(j+4<plane)out[idx+4]=k===1?s4:Math.max(0,s4);
+        if(j+5<plane)out[idx+5]=k===1?s5:Math.max(0,s5);
+        if(j+6<plane)out[idx+6]=k===1?s6:Math.max(0,s6);
+        if(j+7<plane)out[idx+7]=k===1?s7:Math.max(0,s7);
       }
     }
     x=out;size=side;channels=n;
   }
   return x;
+}
+
+// Only spatial indices are shared. Input pixels and weights are frame-local.
+const parcelOffsetCache=new Map();
+function parcelKernelOffsets(size,stride,k,dilation){
+  const key=[size,stride,k,dilation].join('/');
+  if(parcelOffsetCache.has(key))return parcelOffsetCache.get(key);
+  const side=size/stride,plane=side*side;
+  const offsets=new Int32Array(Math.ceil(plane/8)*8*k*k);
+  let p=0;
+  for(let j=0;j<plane;j+=8){
+    for(let r=0;r<k;r++)for(let col=0;col<k;col++){
+      for(let lane=0;lane<8;lane++){
+        const y=Math.floor((j+lane)/side)*stride+(r-(k>>1))*dilation;
+        const x=(j+lane)%side*stride+(col-(k>>1))*dilation;
+        offsets[p++]=y<0||y>=size||x<0||x>=size?-1:y*size+x;
+      }
+    }
+  }
+  if(parcelOffsetCache.size>=24)parcelOffsetCache.delete(parcelOffsetCache.keys().next().value);
+  parcelOffsetCache.set(key,offsets);
+  return offsets;
 }

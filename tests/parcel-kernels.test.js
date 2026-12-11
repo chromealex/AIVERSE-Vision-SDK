@@ -48,3 +48,23 @@ test('Cached block histograms equal direct pixel sums on unaligned RGB and RGBA 
     assert.deepEqual(values.slice(-192),expected);
   }
 });
+
+test('Spatial tables isolate stride and dilation and retain no frame data',()=>{
+  const {run,cache}=new Function(src+';return {run:parcelConvolve,cache:parcelOffsetCache}')();
+  const layer={stride:1,k:3,n:1,weights:Float32Array.of(0,0,0,0,0,1,0,0,0),bias:Float32Array.of(0)};
+  for(const size of [10,10,10,10,...Array.from({length:28},(_,i)=>i+1),10]){
+    for(const stride of size%2?[1]:[1,2]){
+      for(const dilation of [1,2]){
+        const x=Float32Array.from({length:size*size},(_,i)=>i+1+cache.size);
+        const y=run(x,size,1,[{...layer,stride,dilation}]);
+        const side=size/stride;
+        for(let i=0;i<y.length;i++){
+          const col=i%side*stride+dilation,row=Math.floor(i/side)*stride;
+          assert.equal(y[i],col>=size?0:x[row*size+col]);
+        }
+        assert.ok(cache.size<=24);
+      }
+    }
+  }
+  assert.equal(cache.size,24);
+});
