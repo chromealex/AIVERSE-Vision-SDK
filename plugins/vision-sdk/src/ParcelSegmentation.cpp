@@ -84,6 +84,26 @@ std::vector<float> convolve(std::vector<float> input, int size, const std::vecto
     return input;
 }
 
+// Gray and chroma are in [0,255] and exact multiples of 1/4. The absolute
+// four-neighbour Laplacian therefore has exactly 4081 possible magnitudes.
+std::array<uint8_t, 4*4*255+1> textureChangeBins(double scale) {
+    std::array<uint8_t, 4*4*255+1> bins{};
+    int first = 0;
+    for (int bin = 1; bin <= 7; ++bin) {
+        int lo = first, hi = static_cast<int>(bins.size());
+        while (lo < hi) {
+            const int mid = lo + (hi-lo)/2;
+            const double change = (mid * .25) / scale;
+            if (std::log2(1 + 24*change) < bin) lo = mid + 1;
+            else hi = mid;
+        }
+        std::fill(bins.begin()+first, bins.begin()+lo, bin-1);
+        first = lo;
+    }
+    std::fill(bins.begin()+first, bins.end(), 7);
+    return bins;
+}
+
 bool passesTextureGate(const uint8_t* data, int channels) {
     std::vector<double> gray(area), chroma(area);
     double sum = 0, squares = 0;
@@ -97,6 +117,7 @@ bool passesTextureGate(const uint8_t* data, int channels) {
     const double mean = sum / area, sd = std::sqrt(std::max(0., squares / area - mean * mean));
     if (sd < 4) return false;
     const double scale = std::max(12., sd);
+    const auto changeBins = textureChangeBins(scale);
     int index = 0;
     double evidence = gate[index++];
     auto add = [&](double value) { evidence += value * gate[index++]; };
@@ -110,8 +131,9 @@ bool passesTextureGate(const uint8_t* data, int channels) {
             const int i = y * side + x, d = step * side;
             const auto& f = *field;
             const double dx = std::abs(f[i+step]-f[i-step]), dy = std::abs(f[i+d]-f[i-d]);
-            const double v = (dx+dy)/scale, change = std::abs(4*f[i]-f[i-step]-f[i+step]-f[i-d]-f[i+d])/scale;
-            ++bins[std::min(7, int(std::log2(1 + 24*change)))];
+            const double v = (dx+dy)/scale;
+            const double change = std::abs(4*f[i]-f[i-step]-f[i+step]-f[i-d]-f[i+d]);
+            ++bins[changeBins[static_cast<int>(4*change)]];
             total += v; sq += v*v; corners += std::min(dx,dy)/scale; edges += std::max(dx,dy)/scale;
             ++count;
         }

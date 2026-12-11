@@ -47,6 +47,18 @@ The texture gate now reuses sums from aligned 4 × 4 cells across its overlappin
 
 The serialized results matched byte-for-byte in all six timed runs of each replay. A separate comparison of all 192 block histogram counts and the gate decision matched on 913 recorded RGB frames across five sets and on 12 generated RGB/RGBA frames, including near-uniform input.
 
+The native texture filter also computes its logarithmic histogram bin boundaries once per frame. A pixel's four-neighbour intensity difference is an exact multiple of 0.25, so the 4,081 possible magnitudes can use an indexed table. The texture_change_bins CTest compares every index with the direct logarithm at sampled scale boundaries and their adjacent representable values.
+
+| arm64 Clang -O3 replay | Frames | Direct logarithm | Indexed bins |
+| --- | ---: | ---: | ---: |
+| Package-Seg development | 147 | 2.183 s | 2.177 s |
+| Package-Seg test | 292 | 4.059 s | 4.057 s |
+| Parcel2D Real | 294 | 1.392 s | 1.337 s |
+| Sorting sample | 6 | 0.025 s | 0.021 s |
+| Parcel-free controls | 174 | 0.174 s | 0.119 s |
+
+The six interleaved runs per set produced byte-identical boxes and mask runs. A gate-only replay on Package-Seg test took 0.231 s before and 0.141 s after, with identical frame decisions. The full Package-Seg test replay was effectively unchanged in speed. These are native RGB replay times; Studio video decoding and drawing are outside the measurement.
+
 ## Locate missed instances
 
 Build the optional parcel_proposal_trace diagnostic. It runs the unchanged dense detector on each full frame, including frames that the texture filter would skip. No annotations enter inference. Compare the trace with the normal plugin replay on the same RGB stream:

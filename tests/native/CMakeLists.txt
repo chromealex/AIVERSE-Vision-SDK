@@ -36,3 +36,6 @@ add_executable(parcel_rasters parcel_rasters.cpp ../../plugins/vision-sdk/src/Pa
 target_compile_features(parcel_rasters PRIVATE cxx_std_17)
 add_executable(parcel_proposal_trace EXCLUDE_FROM_ALL parcel_proposal_trace.cpp)
 target_compile_features(parcel_proposal_trace PRIVATE cxx_std_17)
+add_executable(texture_change_bins texture_change_bins.cpp)
+target_compile_features(texture_change_bins PRIVATE cxx_std_17)
+add_test(NAME texture_change_bins COMMAND texture_change_bins)
