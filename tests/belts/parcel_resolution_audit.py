@@ -9,14 +9,14 @@ import numpy as np
 from parcel_instance_masks import encode_instances, load_model
 
 
-def export(weights, dataset, archive, output):
+def export(weights, dataset, archive, output, source_size=None, model_size=None):
     names = json.loads((dataset/'names.json').read_text())
     rgb = np.memmap(dataset/'test.rgb', mode='r', dtype=np.uint8).reshape(len(names), 304, 304, 3)
     model = load_model(weights)
     output.mkdir(parents=True, exist_ok=False)
     with ZipFile(archive) as sources:
-        for native in (False, True):
-            for size in (320, 640):
+        for native in ((False, True) if source_size is None else (source_size == 640,)):
+            for size in ((320, 640) if model_size is None else (model_size,)):
                 path = output/f'source-{640 if native else 304}-model-{size}.jsonl'
                 with path.open('w') as stream:
                     for start in range(0, len(names), 8):
@@ -47,4 +47,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ('weights','dataset','archive','output'):
         parser.add_argument(key, type=Path)
+    parser.add_argument('--source-size', choices=(304, 640), type=int)
+    parser.add_argument('--model-size', choices=(320, 640), type=int)
     export(**vars(parser.parse_args()))

@@ -393,6 +393,17 @@ On a separate 22-second recording of baggage handling equipment by Z22 (see test
 
 The stationary equipment box already appears in the primary 224-pixel detector. A tested filter screened boxes with a long-to-short side ratio above two when both the original and reflected carton-patch score fell below two. This removed 17/18 equipment boxes but also removed 23 correctly matched Package-Seg test masks and five validation matches. Requiring absence of a FastSAM-s contour with mask-to-box IoU ≥ 0.25 still removed five test matches and one validation match. The detector keeps its prior behavior. The 23 test examples in `tests/belts/elongated-carton-regression.json` identify narrow cartons for regression review. Coordinates are on the 304 × 304 analysis raster. Mask IoU is the original one-to-one score.
 
+To reproduce the 640-pixel fine-tuning sample, start with the original 1,638 Package-Seg training images. The helper selects 128 training scenes with the most small parcels and 128 from the remaining training scenes with a fixed seed. The 256 scenes contain 1,332 polygons, including 510 with a bounding-box area below 900 pixels on the 304-pixel evaluation raster. The selected filenames before the Roboflow augmentation suffix and original JPEG digests were disjoint from the 147 validation and 292 test images used in scoring.
+
+```sh
+python3 tests/belts/detail_training_sample.py "$DATASET" "$RUN"
+yolo segment train model="$DENSE169_FINAL" data="$RUN/data.yaml" imgsz=640 epochs=2 batch=8 workers=0 device=mps amp=False seed=42 plots=False save_period=1 mosaic=0 project="$RUN" name=training
+python3 tests/belts/parcel_resolution_audit.py "$RUN/training/weights/epoch1.pt" "$P" package-seg.zip "$EVAL" --source-size 640 --model-size 640
+node tests/belts/full-frame-mask-score.cjs "$P" "$EVAL/source-640-model-640.jsonl" scores.json
+```
+
+With confidence fixed at 0.25, the second epoch reduced unmatched Package-Seg test masks from 960 to 437 while reducing matches from 1,092 to 769 of 2,389. Among 585 small parcels with neighbours it gained eight matches and lost 86. Parcel2D Real matches dropped from 337 to 246 of 408. False masks fell from 864 to 508 across 174 parcel-negative samples and from 210 to 42 across 22 samples of conveyor equipment. These figures were rescored on CPU from the final epoch after the training-time Metal validator reported NMS timeouts. The candidate fails the recall and negative-control gates.
+
 For a separate contour experiment, export raw masks at 0.25 as above, then run the following commands with the official [FastSAM-s checkpoint](https://github.com/ultralytics/assets/releases/download/v8.3.0/FastSAM-s.pt). The script checks the checkpoint digest. It uses only image pixels and model predictions. Use the same input directory and scorer before and after refinement.
 
 ```sh
