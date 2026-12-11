@@ -8,7 +8,32 @@ function parcelAnalysis(data,hash){
        !Array.isArray(b)||b.length!==4||!b.every(Number.isInteger)||
        b[0]<0||b[1]<0||b[2]<1||b[3]<1||b[0]+b[2]>304||b[1]+b[3]>304)))
     throw Error('Invalid parcel analysis');
-  const row=i=>frames[i].map(([x,y,w,h])=>({x,y,w,h}));
+  const masks=data.masks;
+  if(masks!==undefined){
+    if(!Array.isArray(masks)||masks.length!==frames.length)throw Error('Invalid mask timeline');
+    const occupied=new Uint8Array(304*304);
+    for(const [i,items] of masks.entries()){
+      if(!Array.isArray(items)||items.length!==frames[i].length)throw Error('Missing instance masks');
+      if(!items.length)continue;
+      occupied.fill(0);
+      for(const [j,runs] of items.entries()){
+        const [x,y,w,h]=frames[i][j];
+        if(!Array.isArray(runs)||runs.length%2)throw Error('Invalid mask runs');
+        let previousEnd=0;
+        for(let k=0;k<runs.length;k+=2){
+          const start=runs[k],length=runs[k+1],column=start%304,row=Math.floor(start/304);
+          if(!Number.isInteger(start)||!Number.isInteger(length)||length<=0||start<previousEnd||
+             row<y||row>=y+h||column<x||column+length>x+w)throw Error('Mask outside its box');
+          previousEnd=start+length;
+          for(let pos=start;pos<previousEnd;pos++){
+            if(occupied[pos])throw Error('Overlapping instance masks');
+            occupied[pos]=1;
+          }
+        }
+      }
+    }
+  }
+  const row=i=>frames[i].map(([x,y,w,h],j)=>masks?{x,y,w,h,runs:masks[i][j]}:{x,y,w,h});
   let previous=-1;
   function read(time,visit){
     const stamp=Math.round(time*1e6);
@@ -23,7 +48,15 @@ function parcelAnalysis(data,hash){
     previous=lo;
     return visit(row(lo),us[lo]/1000);
   }
+  read.method=masks?'instance-masks':'dino';
   read.reset=()=>{previous=-1};
   return read;
 }
-if(typeof module!=='undefined')module.exports={parcelAnalysis};
+function analysisMaskOwners(boxes){
+  const owners=new Uint16Array(304*304);
+  boxes.forEach(({runs},i)=>{
+    for(let k=0;k<runs.length;k+=2)owners.fill(i+1,runs[k],runs[k]+runs[k+1]);
+  });
+  return owners;
+}
+if(typeof module!=='undefined')module.exports={parcelAnalysis,analysisMaskOwners};

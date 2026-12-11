@@ -16,6 +16,7 @@ const states=['Слева','По центру','Справа'],colors=['#82caff'
 let local,callback,localFile,analysis,request=0;
 const offline=el('Offline');
 const active=()=>offline.checked&&!!analysis;
+const offlineMethod=()=>active()?analysis.method:false;
 const belt=parcelNumbers(),overlay=parcelOverlay();
 function resetNumbers(){
   belt.reset();overlay.reset();analysis?.reset();
@@ -35,7 +36,7 @@ function summary(){
   let exact=0,error=0,under=0,over=0,lightError=0;
   let n=0,paired=0,baseError=0,calError=0;
   for(const row of records.values()){
-    if(row.multi!==multiSizeMode()||row.quality!==qualityMode()||row.single!==singleMode()||row.offline!==active()||row.dense!==denseMode()||row.cluster!==clusterMode())continue;
+    if(row.multi!==multiSizeMode()||row.quality!==qualityMode()||row.single!==singleMode()||row.offline!==offlineMethod()||row.dense!==denseMode()||row.cluster!==clusterMode())continue;
     n++;
     const diff=row.automatic-row.actual;
     if(row.cal?.value!=null){
@@ -50,10 +51,10 @@ function summary(){
 }
 function review(count,adjusted=count,cal=null){
   const valid=count!==undefined&&source&&video.paused&&!video.seeking&&video.readyState>=2;
-  const ms=Math.round(video.currentTime*1000),key=source+'@'+ms+'@'+active()+'@'+denseMode()+'@'+clusterMode()+'@'+singleMode()+'@'+qualityMode()+'@'+multiSizeMode();
+  const ms=Math.round(video.currentTime*1000),key=source+'@'+ms+'@'+offlineMethod()+'@'+denseMode()+'@'+clusterMode()+'@'+singleMode()+'@'+qualityMode()+'@'+multiSizeMode();
   actual.disabled=!valid;
   if(!valid||frame?.key!==key)actual.value=valid?(records.get(key)?.actual??''):'';
-  frame=valid?{key,source,ms,automatic:count,offline:active(),adjusted,dense:denseMode(),cluster:clusterMode(),multi:multiSizeMode(),single:singleMode(),quality:qualityMode(),cal}:null;
+  frame=valid?{key,source,ms,automatic:count,offline:offlineMethod(),adjusted,dense:denseMode(),cluster:clusterMode(),multi:multiSizeMode(),single:singleMode(),quality:qualityMode(),cal}:null;
   el('Estimate').textContent=multiSizeMode()?'Три масштаба · 224, 160 и 112. Проверьте маски крупных посылок.':singleMode()?'Один проход · экспериментальная модель. Проверьте маски и пропуски.':clusterMode()?'Маски посылок · проверьте границы соседних коробок.':denseMode()?(frame?(cal?.value!=null?'Сверок для поправки · '+cal.n:'Калибровка · '+(cal?.n??0)+' из 6 более ранних кадров'):'') : !frame?'На паузе появится вторая оценка с поправкой на освещение.':
     'По рамкам '+count+' · С поправкой на свет '+adjusted+(count===adjusted?'':' · Оценки расходятся, проверьте вручную.');
   save.textContent=frame&&records.has(key)?'Обновить':'Сверить';
@@ -67,7 +68,7 @@ save.onclick=()=>{
 };
 el('Export').onclick=()=>{
   const rows=['source,time_ms,automatic,actual,difference,light_count,light_difference,mode,calibration_samples,calibrated,calibrated_difference,estimate_method'];
-  for(const r of records.values())rows.push([r.source,r.ms,r.automatic,r.actual,r.automatic-r.actual,r.dense||r.cluster?'':r.adjusted,r.dense||r.cluster?'':r.adjusted-r.actual,r.offline?'dino':r.dense?'dense':r.multi?'multi224-160-112':r.quality?'single224-quality':r.single?'single224':r.cluster?'cluster':'boxes',r.cal?.n??'',r.cal?.value??'',r.cal?.value==null?'':r.cal.value-r.actual,r.cal?.value==null?'':r.cal.method||'regression'].join(','));
+  for(const r of records.values())rows.push([r.source,r.ms,r.automatic,r.actual,r.automatic-r.actual,r.dense||r.cluster?'':r.adjusted,r.dense||r.cluster?'':r.adjusted-r.actual,r.offline|| (r.dense?'dense':r.multi?'multi224-160-112':r.quality?'single224-quality':r.single?'single224':r.cluster?'cluster':'boxes'),r.cal?.n??'',r.cal?.value??'',r.cal?.value==null?'':r.cal.value-r.actual,r.cal?.value==null?'':r.cal.method||'regression'].join(','));
   const a=document.createElement('a');
   a.href=URL.createObjectURL(new Blob([rows.join('\r\n')+'\r\n'],{type:'text/csv'}));
   a.download='parcel-counts.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);
@@ -129,7 +130,7 @@ function paint(mediaTime){
     }
   }
   if(numbered.length){
-    const masks=!contrast&&el('Masks').checked?parcelMasks(pixels,w,h,numbered):null;
+    const masks=!contrast&&el('Masks').checked?(numbered[0].runs?analysisMaskOwners(numbered):parcelMasks(pixels,w,h,numbered)):null;
     const contours=masks?parcelContours(masks,w,h,numbered,ox,oy,dw/w,dh/h):[];
     const items=numbered.map((box,i)=>{
       const state=Math.min(2,Math.floor(3*(box.x+box.w/2)/w));
@@ -222,7 +223,7 @@ el('Analysis').onchange=async e=>{
     if(ticket!==request)return;
     analysis=parcelAnalysis(JSON.parse(json),Array.from(new Uint8Array(hash),x=>x.toString(16).padStart(2,'0')).join(''));
     el('Use').hidden=false;offline.checked=true;offline.onchange();
-    message.textContent='Загружен анализ DINOv2';
+    message.textContent=analysis.method==='instance-masks'?'Загружены маски объектов':'Загружен анализ DINOv2';
   }catch{
     if(ticket===request)message.textContent='Проверьте файл анализа и соответствие видео';
   }

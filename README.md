@@ -339,6 +339,21 @@ The fixed review gained two labelled figures in dock-2, reaching 34/45 overall, 
 
 The optional Core ML `--prefetch-grid` flag overlaps one supplemental scan with the next frame's primary pass. The [replay guide](tests/pose/README.txt) describes paired checks with `compare_batches.py --prefetch`. On five fixed clips the full export took 35.73 seconds versus 44.01 seconds with the parallel grid alone. All 157 frame results, five videos and 29 review images were unchanged. This option is for the offline tools in the source checkout. It does not enable live pose estimation in Studio.
 
+### Importing instance masks from a parcel model
+
+The parcel panel can display the exact pixels supplied by an offline segmentation model. Open the source video, import its analysis JSON, and enable the mask overlay. Older box-only files continue to use local mask estimation. A video hash and presentation timestamps bind the analysis to its source. Each optional mask is stored as alternating pixel offsets and row lengths on the 304 × 304 analysis raster. Pixels can belong to only one instance in a frame.
+
+To reproduce the offline experiment, extract the images/train, labels/train, images/val and labels/val directories from the Ultralytics Package-Seg archive. In package.yaml set path to the dataset root, train to images/train, val to images/val, and names to [parcel]. Use Python 3.11 with ultralytics 8.3.228, torch 2.7.1, and torchvision 0.22.1.
+
+```sh
+yolo segment train data=package.yaml model=yolo11n-seg.pt imgsz=320 batch=16 epochs=5 workers=0 device=mps plots=False seed=42 amp=False
+python3 tests/belts/parcel_instance_masks.py best.pt "$P" masks.jsonl
+node tests/belts/full-frame-mask-score.cjs "$P" masks.jsonl scores.json
+python3 tests/belts/parcel_instance_video.py input.mp4 best.pt input.mp4.parcels.json
+```
+
+The Python exports run locally on CPU by default and accept --device for another supported device. Use the same decoded images and scoring command for the Studio comparison. The panel loads results from the file and does not install Python dependencies.
+
 ### Offline full-frame parcel mask experiment
 
 The experiment learns parcel interiors from polygons in the Package-Seg training split. It predicts one mask for each connected foreground region. Run it on the decoded 304 px test images prepared by `package-seg.py` and `mask-data.py`. The output stays separate from Studio's models. The audit uses the same rasterization, one-to-one assignment, and mask IoU threshold as the SDK benchmark.

@@ -45,3 +45,17 @@ test('Replay preserves empty frames, sub-millisecond timestamps and first load m
   read.reset();seen.length=0;read(.00031,visit);
   assert.deepEqual(seen,[[.31,2]]);
 });
+
+test('Imported instance pixels retain their owner across replay and seeking',()=>{
+  const {analysisMaskOwners}=require('../warehouse/parcel-analysis.js');
+  const start=2*304+1;
+  const read=parcelAnalysis({...sample,masks:[[[start,2]],[],[[],[16*304+12,1]]]},'abc');
+  assert.deepEqual(Array.from(analysisMaskOwners(read(0)).slice(start,start+3)),[1,1,0]);
+  assert.equal(analysisMaskOwners(read(.1))[16*304+12],2);
+  assert.deepEqual(read(0)[0].runs,[start,2]);
+  for(const first of [[[start,4]],[[start,-1]],[[start]],[[start,1,start,1]]]){
+    assert.throws(()=>parcelAnalysis({...sample,masks:[first,[],[[],[]]]},'abc'));
+  }
+  assert.throws(()=>parcelAnalysis({...sample,frames:[[[1,2,3,4],[1,2,3,4]],[],[]],
+    masks:[[[start,2],[start,1]],[],[]]},'abc'));
+});
