@@ -76,3 +76,18 @@ Pass `--mirror-check` with the default confidence of 0.25 to run the same checkp
 | Second | Single pass at 0.35 | 168 | 79 | 179 |
 
 Across 953 labelled cartons the reflection check removed 167 unmatched predictions relative to the single pass at 0.25. It also lost 60 matches and 73 complete touching pairs. This offline experiment requires a second inference on photos with predictions. Recall and the remaining false detections preclude promoting it to the native runtime.
+
+### Full-frame resolution and visible carton area
+
+Repeat the single-pass specialist run at confidence 0.25 with `--size 480`, `--size 640` and `--size 960`. The scorer groups each reference by the area of its visible mask on the common 304-square evaluation grid. Each area column reports matched / labelled.
+
+| Sample | Inference size | Below 1% | 1% to below 5% | At least 5% | Unmatched masks | Complete touching pairs |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| First | 480 | 7 / 61 | 132 / 269 | 144 / 211 | 72 | 253 |
+| Second | 480 | 3 / 12 | 143 / 195 | 128 / 205 | 110 | 294 |
+| First | 640 | 15 / 61 | 178 / 269 | 107 / 211 | 196 | 286 |
+| Second | 640 | 2 / 12 | 150 / 195 | 92 / 205 | 190 | 265 |
+| First | 960 | 27 / 61 | 157 / 269 | 11 / 211 | 382 | 190 |
+| Second | 960 | 4 / 12 | 119 / 195 | 28 / 205 | 357 | 171 |
+
+At the training size of 480, unmatched masks fell on both samples relative to 640. On the first sample the model lost 17 matched cartons and 33 complete touching pairs. On the second it recovered 30 more cartons and 29 more complete pairs. These development results do not establish an operating resolution for other cameras.

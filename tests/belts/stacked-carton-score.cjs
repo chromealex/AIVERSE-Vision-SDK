@@ -14,6 +14,8 @@ if (separation) args.pop();
 const [input, output, predictions, format] = args;
 assert.ok(args.length >= 2 && args.length <= 4);
 const pairs = {both:0, one:0, neither:0};
+// Bins use the visible annotation footprint on the fixed 304-square scoring grid.
+const byArea = {below1pct:{labels:0, matches:0}, from1to5pct:{labels:0, matches:0}, atLeast5pct:{labels:0, matches:0}};
 const errors = {mixedMasks:0, absorbedNeighbours:0, fragmentedReferences:0};
 const rows = predictions ? fs.readFileSync(predictions,'utf8').trimEnd().split('\n').map(line => JSON.parse(line)) : null;
 assert.ok(!format || (predictions && format === '--native'));
@@ -61,6 +63,12 @@ const frames = records.map(({file_name:image, width, height, instances}, index) 
   });
   const detected = truth.map(()=>false);
   const mask = evaluate(truth, masks, detected);
+  for (const [i, pixels] of truth.entries()) {
+    const fraction = pixels.length / (side * side);
+    const bin = fraction < .01 ? byArea.below1pct : fraction < .05 ? byArea.from1to5pct : byArea.atLeast5pct;
+    bin.labels++;
+    if (detected[i]) bin.matches++;
+  }
   if (separation) {
     countTouchingPairs(truth, detected, pairs);
     const absorbed = [], fragments = [];
@@ -71,6 +79,6 @@ const frames = records.map(({file_name:image, width, height, instances}, index) 
   return {image, expected: truth.length, mask};
 });
 const metrics = assess(frames);
-fs.writeFileSync(output, JSON.stringify({metrics,frames,...(separation ? {pairs,errors} : {})}, null, 2)+'\n');
+fs.writeFileSync(output, JSON.stringify({metrics,byArea,frames,...(separation ? {pairs,errors} : {})}, null, 2)+'\n');
 console.log(metrics);
 if (separation) console.log({pairs, errors});
