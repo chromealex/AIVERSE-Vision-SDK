@@ -2281,3 +2281,31 @@ hides four gains and four losses. The last checkpoint has SHA-256
 `c7ba87a8b7eef2e342ec40a80063015cc242d49dffbb2ad193b97671a66aa8c7`.
 The improvement on Parcel2D Real did not carry over to dense Package-Seg
 pairs or the SLAM-2 recording.
+
+#### Holding the photo budget fixed while increasing dense scenes
+
+Pass `--min-dense 35` to parcel_empty_clip_mix.py in the 96-photo recipe
+before running parcel_background_swap.py. The selector replaces the
+lowest-priority non-dense photos with distinct training photos containing
+at least eight parcel labels. Replacing in place preserves the background
+assignments for retained photos. This run replaced 30 sources and preserved
+66 training images byte for byte. It used the same 40 empty examples,
+47 composite photos, initial checkpoint, two epochs and training size 320.
+The parcel label count increased from 357 to 551. No selected filename stem
+occurred in the Package-Seg development or test input. Freeze inference at
+size 640 and confidence 0.45 for all comparisons.
+
+| Frozen evaluation | 5 dense training photos | 35 dense training photos |
+|---|---:|---:|
+| Test matches on frames with at least eight parcels, of 1,806 | 583 | 460 |
+| Test matches on other frames, of 583 | 290 | 178 |
+| Complete touching pairs on test, of 1,039 | 123 | 120 |
+| Package-Seg unmatched masks | 465 | 329 |
+| Parcel2D Real matches / unmatched | 269 / 83 | 142 / 51 |
+| Two sorting clips, matches / unmatched | 7 / 20 | 5 / 20 |
+| SLAM-2 partial labels matched, of six | 2 | 2 |
+| Heathrow false detections / affected frames | 148 / 57 | 176 / 57 |
+
+The dense mix gained 83 Package-Seg matches and lost 318 previously matched
+instances. Selecting for the number of parcels per photo did not improve
+dense-scene recall in this run.

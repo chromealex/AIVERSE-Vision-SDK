@@ -9,7 +9,7 @@ import numpy as np
 from PIL import Image
 
 
-def prepare(package, controls, output, train_clips, positive_limit=96):
+def prepare(package, controls, output, train_clips, positive_limit=96, min_dense=0):
     names = json.loads((controls/'names.json').read_text())
     polygons = json.loads((controls/'polygons.json').read_text())
     if not names or len(names) != len(polygons) or any(polygons):
@@ -26,7 +26,21 @@ def prepare(package, controls, output, train_clips, positive_limit=96):
         photos.setdefault(file.name.split('.rf.')[0], file)
     if positive_limit < 1:
         raise ValueError('Expected a positive training photo limit')
-    positives = sorted(photos.values(), key=lambda p: hashlib.sha256(p.name.encode()).digest())[:positive_limit]
+    ordered = sorted(photos.values(), key=lambda p: hashlib.sha256(p.name.encode()).digest())
+    positives = ordered[:positive_limit]
+    if not 0 <= min_dense <= positive_limit:
+        raise ValueError('Dense photo minimum must be between zero and the total limit')
+    if min_dense:
+        def dense(photo):
+            label = package/'labels/train'/photo.with_suffix('.txt').name
+            return sum(bool(line.strip()) for line in label.read_text().splitlines()) >= 8
+        replaceable = [i for i, photo in enumerate(positives) if not dense(photo)]
+        needed = max(0, min_dense - (len(positives) - len(replaceable)))
+        additions = [photo for photo in ordered[positive_limit:] if dense(photo)][:needed]
+        if len(additions) != needed:
+            raise ValueError('Insufficient distinct dense parcel training photos')
+        for photo, index in zip(additions, reversed(replaceable)):
+            positives[index] = photo
     if len(positives) != positive_limit:
         raise ValueError(f'Expected at least {positive_limit} distinct Package-Seg training sources')
     output.mkdir()
@@ -56,4 +70,6 @@ if __name__ == '__main__':
         parser.add_argument(key,type=Path)
     parser.add_argument('train_clips',nargs='+')
     parser.add_argument('--positive-limit', type=int, default=96)
+    parser.add_argument('--min-dense', type=int, default=0,
+                        help='Minimum number of training photos with eight or more parcel labels')
     prepare(**vars(parser.parse_args()))
