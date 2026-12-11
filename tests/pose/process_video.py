@@ -10,6 +10,7 @@ from time import perf_counter
 from PIL import Image
 
 from backend import load
+from ordered_export import export_frames
 from overlay import render
 from studio_review import MAX_FRAMES, package_review
 
@@ -24,7 +25,7 @@ def decode_command(source, width, height, fps):
             '-vf', filters, '-pix_fmt', 'rgb24', '-f', 'rawvideo', 'pipe:1']
 
 
-def process(source, runtime, output, *, mirror_agreement=False, cpu_threads=4, timings=None):
+def process(source, runtime, output, *, mirror_agreement=False, cpu_threads=4, timings=None, overlap_export=False):
     started = perf_counter()
     infer_seconds = render_seconds = write_seconds = 0.
     if not output.name.endswith('.pose.json'):
@@ -47,22 +48,32 @@ def process(source, runtime, output, *, mirror_agreement=False, cpu_threads=4, t
                   '-pix_fmt', 'yuv420p', '-movflags', '+faststart', str(video)]
         processing_start = perf_counter()
         with subprocess.Popen(decode, stdout=subprocess.PIPE) as reader, subprocess.Popen(encode, stdin=subprocess.PIPE) as writer:
-            try:
+            def inferred_frames():
+                nonlocal infer_seconds
+                index = 0
                 while data := reader.stdout.read(size):
-                    if len(data) != size or len(rows) >= MAX_FRAMES:
+                    if len(data) != size or index >= MAX_FRAMES:
                         raise ValueError('Incomplete frame or Studio frame limit exceeded')
                     frame = Image.frombytes('RGB', (width, height), data)
-                    start_infer = perf_counter()
+                    start = perf_counter()
                     joints = infer(frame, compare_agreement=mirror_agreement)[-1]
-                    start_render = perf_counter()
-                    infer_seconds += start_render - start_infer
-                    canvas = Image.new('RGB', (width, height), '#172235')
-                    count = render(canvas, joints, steady=True, layout=layout)
-                    rows.append(dict(key=video.stem, i=len(rows), after=count, skeleton_only=True))
-                    start_write = perf_counter()
-                    render_seconds += start_write - start_render
-                    writer.stdin.write(canvas.tobytes())
-                    write_seconds += perf_counter() - start_write
+                    infer_seconds += perf_counter() - start
+                    yield joints
+                    index += 1
+
+            def write_pose(joints):
+                nonlocal render_seconds, write_seconds
+                start = perf_counter()
+                canvas = Image.new('RGB', (width, height), '#172235')
+                count = render(canvas, joints, steady=True, layout=layout)
+                rows.append(dict(key=video.stem, i=len(rows), after=count, skeleton_only=True))
+                start_write = perf_counter()
+                render_seconds += start_write - start
+                writer.stdin.write(canvas.tobytes())
+                write_seconds += perf_counter() - start_write
+
+            try:
+                export_frames(inferred_frames(), write_pose, overlap_export)
             finally:
                 reader.stdout.close()
                 writer.stdin.close()
@@ -89,6 +100,8 @@ if __name__ == '__main__':
                         help='Include experimental poses supported by corresponding mirrored joints')
     parser.add_argument('--cpu-threads', type=int, default=4,
                         help='Number of CPU threads per ONNX inference session (default: 4)')
+    parser.add_argument('--overlap-export', action='store_true',
+                        help='Render and encode the previous skeleton frame during inference')
     parser.add_argument('--timings', action='store_true',
                         help='Print wall-clock export and stage timings as JSON')
     args = parser.parse_args()
@@ -96,7 +109,7 @@ if __name__ == '__main__':
         parser.error('CPU thread count must be positive')
     timings = {} if args.timings else None
     count = process(args.source, args.runtime, args.output, mirror_agreement=args.mirror_agreement,
-                    cpu_threads=args.cpu_threads, timings=timings)
+                    cpu_threads=args.cpu_threads, timings=timings, overlap_export=args.overlap_export)
     if args.timings:
         print(json.dumps(timings))
     else:

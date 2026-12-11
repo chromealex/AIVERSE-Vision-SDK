@@ -776,3 +776,13 @@ For the crop-estimator exports, elapsed seconds in that same order were
 6.079 on the continuation. Rendered MP4 and Studio review bytes matched
 the prior exports, as did figure and landmark measurements. This change
 addresses offline decoding overhead; full export remains below 12 frames/s.
+
+For custom skeleton-only videos, process_video.py --overlap-export renders
+and feeds the previous result to the encoder while the next frame is inferred.
+One worker owns the caption layout and writes frames in presentation order.
+Use --timings to measure the full export. Rendering and inference durations
+can overlap. On a 36-frame shop excerpt (up to three skeletons), four CPU
+runs in serial/overlap/overlap/serial order exported at 5.19/5.38/5.41/5.18
+frames/s. The four embedded MP4s and frame counts matched byte for byte.
+Playback at 12 fps in the packaged Chrome panel showed the matching counter
+on all 20 sampled frames. This is a local offline export measurement.

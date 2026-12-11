@@ -12,6 +12,7 @@ root = src.parent
 sys.path.append(str(src))
 from evaluate import read_checked, associate
 from metrics import score, summarize, joint_matches
+from ordered_export import export_frames
 from overlay import render
 from captions import Captions
 from display_filter import Stability, display_window, smooth
@@ -268,24 +269,6 @@ def matched_boxes(poses,boxes):
     return [i for i,p in enumerate(assigned) if p]
 def counts(poses,boxes):
     return len(matched_boxes(poses,boxes))
-def export_frames(stream, write, overlap):
-    """Overlap inference with one ordered writer, retaining at most one export."""
-    if not overlap:
-        for frame in stream:
-            write(frame)
-        return
-    # Captions, layout, log and encoder are stateful. Only this worker uses them.
-    # Do not use the inference pool here — tile jobs can wait for one another.
-    with ThreadPoolExecutor(max_workers=1) as writer:
-        pending = None
-        for frame in stream:
-            if pending is not None:
-                pending.result()
-            pending = writer.submit(write, frame)
-        if pending is not None:
-            pending.result()
-
-
 def run(key,out,log,fraction=.40,verify_moderate=False,coreml=False,pool=None,steady=False,mirror_check=False,parallel_tiles=False,small_poses=False,fast_batches=False,confirm=False,overlap_export=False,supplement=None,coordinator=None,*,skeleton_only=False):
     w,h=(854,480) if key=='new' else ((1280,720) if key.startswith('dock') else (720,1280))
     p=subprocess.Popen(['ffmpeg','-nostdin','-loglevel','error','-i',str(root/'Runtime'/(key+'.mp4')),'-f','rawvideo','-pix_fmt','rgb24','-'],stdout=subprocess.PIPE)
