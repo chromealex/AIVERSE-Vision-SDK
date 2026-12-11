@@ -151,3 +151,20 @@ Evaluate the final checkpoint at 480, confidence 0.25, single pass, using the sa
 Final local checkpoint SHA-256: `63c3dce9ec2aed914bf2ecea292e49d80649623f04f99d56a63511b533caa00d`.
 
 The continued model recovered 417 more matched Package-Seg parcels and 124 more complete touching pairs there. On Parcel2D Real its unmatched masks increased by 200. On the negative recordings the number of frames with false detections increased from 113 to 142 of 174. Keep these weights experimental.
+
+### Confidence calibration for the dense continuation
+
+Run `python3 tests/belts/calibrate-parcel-masks.py last.pt PACKAGE_DEVELOPMENT` on the 147 development frames. This sample shares no pre-augmentation filenames with the 292 Package-Seg test frames. The selection rule maximizes recall among thresholds reaching 95% mask precision. If no threshold qualifies it maximizes F0.5, which favors precision. The tested grid is 0.25 to 0.75 in increments of 0.10. Ties use the lower threshold.
+
+No tested threshold reached 95% validation precision. The fallback selected 0.55. Apply it unchanged with `--confidence .55` at 480 square on each of the six regression samples.
+
+| Sample | Matched / false at 0.25 | Matched / false at 0.55 | Complete touching pairs at 0.55 |
+| --- | ---: | ---: | ---: |
+| Package-Seg | 1068 / 802 | 647 / 179 | 76 / 1039 |
+| Parcel2D Real | 346 / 278 | 290 / 18 | 12 / 19 |
+| Sorting | 15 / 22 | 8 / 4 | 0 / 5 |
+| Negative controls | 0 / 562 | 0 / 170 | N/A |
+| First LSCD sample | 357 / 152 | 174 / 20 | 150 / 682 |
+| Second LSCD sample | 286 / 145 | 168 / 22 | 166 / 514 |
+
+At 0.55 the model produced false parcels on 86 of 174 negative frames. On Package-Seg it missed 1,742 of 2,389 labels. A global confidence change alone does not meet the precision, recall and empty-belt release criteria.
