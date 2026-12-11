@@ -256,3 +256,27 @@ The tiles output accepts disjoint 208-crop masks. The confirmed output also requ
 | Negative control frames | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
 
 All 913 frames were replayed twice. The single-size and cross-size outputs were byte-identical across repeats. On Package-Seg test the cross-size rule retained all previously matched reference indices and added 50 matches. Of the 68 added unmatched masks, 36 covered no annotated parcel pixels and 32 intersected an annotation below mask IoU 0.50. None qualified as a second mask at IoU ≥ 0.50 on an already matched parcel. Requiring D-FINE box support (0.80 score and 0.65 box IoU) plus the existing RGB contour check on these additions yielded 340 matches, 86 unmatched and 27 fully detected pairs. The enlarged-crop passes remain offline because of the regressions on positive scenes.
+
+### Training a verifier on native crop proposals
+
+Prepare one augmentation per training source, excluding source stems shared with validation or test. Generate native proposals on those images before fitting the verifier. On 678 Package-Seg training images the one-to-one scorer assigned 992 positive and 204 negative mask targets at IoU ≥ 0.50. The verifier combines frozen YOLO11n-seg features from the original crop and a copy with the background masked out. At inference it checks the baseline mask prefix and filters only the additional masks.
+
+```sh
+python tests/native/prepare_tile_training.py "$ZIP" "$TRAIN"
+python tests/native/tiled_parcels.py "$BINARY" "$TRAIN/test.rgb" "$TRAIN_PRED"
+python tests/native/tile_mask_verifier.py "$BACKBONE" "$HEAD" "$TRAIN" "$TRAIN_PRED/tiles.jsonl" fit
+python tests/native/tile_mask_verifier.py "$BACKBONE" "$HEAD" "$D" "$OUT/tiles.jsonl" apply "$OUT/baseline.jsonl" "$OUT/filtered.jsonl" --threshold .9
+node tests/belts/full-frame-mask-score.cjs "$D" "$OUT/filtered.jsonl" "$OUT/filtered-score.json" --pairs
+```
+
+Here baseline.jsonl uses the Studio evaluator's image/runs representation for the original full-frame masks. Substitute confirmed.jsonl to check two-size agreement. Counts are matched instances / unmatched predictions / fully detected touching pairs.
+
+| Split | Tiles, 0.50 | Tiles, 0.90 | Confirmed, 0.50 | Confirmed, 0.90 |
+| --- | ---: | ---: | ---: | ---: |
+| Package-Seg development | 183 / 100 / 7 | 170 / 36 / 6 | 178 / 47 / 7 | 169 / 35 / 6 |
+| Package-Seg test | 405 / 149 / 34 | 352 / 92 / 29 | 381 / 109 / 31 | 344 / 87 / 27 |
+| Parcel2D Real | 25 / 22 / 0 | 25 / 17 / 0 | 25 / 18 / 0 | 25 / 17 / 0 |
+| Sorting groups | 2 / 1 / 0 | 2 / 0 / 0 | 2 / 0 / 0 | 2 / 0 / 0 |
+| Negative control frames | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+
+At 0.90 the single-size verifier retained every baseline reference match on Package-Seg test and added 14. It introduced seven unmatched masks and recovered only two more complete pairs. At the same threshold two-size agreement recovered no additional complete pairs. The verifier remains an offline experiment. The observed proposal coverage and false positives do not support release.
