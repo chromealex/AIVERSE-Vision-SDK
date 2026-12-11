@@ -26,7 +26,9 @@ def read_frame(cap, index):
     return started, frame, image
 
 
-def benchmark(source, weights, output, size, prefetch=False):
+def benchmark(source, weights, output, size, prefetch=False, confidence=.35):
+    if not 0 < confidence <= 1:
+        raise ValueError("Expected confidence in (0, 1]")
     with source.open('rb') as stream:
         if hashlib.file_digest(stream, 'sha256').hexdigest() != '688d4ad4f24240153d1b75089f1fbf5480135347472e827ff40b0289e25bf948':
             raise ValueError('Expected the pinned SLAM-2 clip')
@@ -36,7 +38,7 @@ def benchmark(source, weights, output, size, prefetch=False):
     fps = cap.get(cv2.CAP_PROP_FPS)
     model = load_model(weights)
     def predict(frame):
-        return next(scored_batch(model, [frame], 'cpu', image_size=size, confidence_threshold=.35))
+        return next(scored_batch(model, [frame], 'cpu', image_size=size, confidence_threshold=confidence))
     predict(np.zeros((304, 304, 3), dtype=np.uint8))
     labels = json.loads((HERE/'slam2-visible-reference.json').read_text())['frames']
     indices = {row['index'] for row in labels}
@@ -87,7 +89,7 @@ def benchmark(source, weights, output, size, prefetch=False):
         (data/'frames').write_text('\n'.join(map(json.dumps, replay)))
         quality = json.loads(subprocess.check_output(['node', HERE.parent/'native/score_parcels.cjs', data, data/'frames']))
     ms = np.array(timings)*1000
-    print(json.dumps(dict(size=size, prefetch=prefetch, frames=len(ms), sourceFps=fps, processingFps=len(ms)/elapsed,
+    print(json.dumps(dict(size=size, confidence=confidence, prefetch=prefetch, frames=len(ms), sourceFps=fps, processingFps=len(ms)/elapsed,
                           over40ms=int(sum(ms[:,3]>40)), p95ms=np.percentile(ms[:,3],95),
                           meanMs=dict(zip(['waitForInput' if prefetch else 'decodeResize','modelAndRuns','overlayAndWrite','frame','decodeStartToWrite'], ms.mean(axis=0))),
                           totalMasks=n_masks, labelled=quality['expected'], matched=quality['matched']), indent=2))
@@ -97,7 +99,8 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ['source','weights','output']:
         parser.add_argument(name, type=Path)
-    parser.add_argument('--size', type=int, choices=[512,640], default=512)
+    parser.add_argument('--size', type=int, choices=[320,512,640], default=512)
+    parser.add_argument('--confidence', type=float, default=.35)
     parser.add_argument('--prefetch', action='store_true', help='Decode one frame ahead on a worker')
     args = parser.parse_args()
-    benchmark(args.source, args.weights, args.output, args.size, args.prefetch)
+    benchmark(args.source, args.weights, args.output, args.size, args.prefetch, args.confidence)

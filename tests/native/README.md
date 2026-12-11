@@ -2198,3 +2198,25 @@ Of the 15 missed labels, 11 had no overlap with any predicted mask, and
 four overlapped but had no candidate at mask IoU 0.5. The two exact counts
 on this replay both include compensating errors. These annotated appearances
 cannot establish the number of unique parcels traversing either full clip.
+
+#### Frozen parcel refit at its training resolution
+
+For the 96-source substituted-background checkpoint, hold confidence at 0.45
+and compare network sizes 320 and 640 on the same square 304 inputs. Use
+parcel_instance_masks.py and the full-frame scorer as above. No threshold
+was refitted for either size.
+
+| Result | 320 | 640 |
+|---|---:|---:|
+| Package-Seg development precision / recall | 83.82% / 22.24% | 62.66% / 25.75% |
+| Package-Seg test matched / unmatched | 536 / 249 | 873 / 465 |
+| Complete touching pairs on test, of 1,039 | 41 | 123 |
+| Parcel2D Real matched / unmatched | 184 / 13 | 269 / 83 |
+| Sorting groups matched / unmatched | 3 / 5 | 7 / 20 |
+| Empty belt predictions / affected frames, of 174 | 111 / 73 | 221 / 105 |
+
+Pass `--confidence .45 --prefetch` and either `--size 320` or `--size 640`
+to slam2_video_benchmark.py with these weights and a fresh output MP4 for
+each run. Across the first 120 frames, offline export reached 38.80 FPS at
+320 but produced zero masks. At 640 it reached 16.38 FPS with 119 predicted
+masks, two of six partial labels matched. Timing reflects one run per size.
