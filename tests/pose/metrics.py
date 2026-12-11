@@ -24,14 +24,17 @@ def joint_matches(ref, predictions, tolerance):
             for i, p in enumerate(ref)]
 
 
-def score(row, prediction):
+def score(row, prediction, *, half_pixel=False):
     x0, y0, x1, y1 = row["box"]
     if x0 >= x1 or y0 >= y1 or set(row["points"]).difference(JOINTS):
         raise ValueError("invalid reference")
     tol = .10 * (y1 - y0)
     pairs = []
+    # Integer centres paired with odd widths can place a visible shoulder
+    # half a pixel past a box edge. Never move a joint or change PCK distance.
+    margin = .5 if half_pixel else 0
     for name, points in row["points"].items():
-        if any(not (x0 <= x <= x1 and y0 <= y <= y1) for x, y in points):
+        if any(not (x0-margin <= x <= x1+margin and y0-margin <= y <= y1+margin) for x, y in points):
             raise ValueError("point outside scoring box")
         j = 5 + 2 * JOINTS.index(name)
         pred = [prediction[i] for i in [j, j + 1] if i in prediction]

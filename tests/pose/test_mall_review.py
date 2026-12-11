@@ -70,3 +70,44 @@ class MallReviewTests(TestCase):
             image = Image.new('RGB',(384,288))
             self.assertEqual(tile_review.expanded(image, [], .40)[0],[])
             self.assertEqual(tile_review.expanded(image, [], .40, larger_poses=True)[0],[body(scale=2)])
+
+    def test_rounding_keeps_original_shoulders_and_tolerance(self):
+        row = dict(box=[0, 0, 20.5, 40], points={'shoulder':[(21,10)]})
+        with self.assertRaisesRegex(ValueError, 'outside'):
+            measure([row], [])
+        result = measure([row], [{5:(17,10)}], half_pixel=True)
+        self.assertEqual((result['shoulders'], result['hits'], result['strict']), (1,1,0))
+        row['points']['shoulder'] = [(22,10)]
+        with self.assertRaisesRegex(ValueError, 'outside'):
+            measure([row], [], half_pixel=True)
+
+    def test_detail_grid_requires_detector_before_decode(self):
+        with self.assertRaisesRegex(ValueError, 'retail detector'):
+            run_clip(Path('.'), 'clip', 'xml', 50, None, detail_grid=True)
+
+    def test_detail_retains_full_frame_and_reports_empty_errors(self):
+        from unittest.mock import Mock
+        refs = {12:[label(0),label(80)],37:[]}
+        images = [(n,n) for n in (10,12,14,35,37,39)]
+        a, b = {5:(8,12),6:(12,12)}, {5:(88,12),6:(92,12)}
+        detector = Mock()
+        detector.supplement.side_effect = [[a], [a,b], [], [a]]
+        with patch('mall_review.references',return_value=refs), patch('mall_review.samples',return_value=images), \
+             patch('mall_review.detect',return_value=([],[])):
+            report = run_clip(Path('.'),'clip','xml',50,None,supplement=detector,detail_grid=True)
+        self.assertEqual(detector.supplement.call_args_list[1].args,(12,[a]))
+        self.assertEqual(detector.supplement.call_args_list[1].kwargs,{'grid':True})
+        totals = report['totals']['detail']
+        self.assertEqual((totals['gained'],totals['lost'],totals['complete']), (1,0,1))
+        self.assertEqual((totals['empty'],totals['falseOnEmpty'],totals['fullyMatched']), (1,1,1))
+
+    def test_entrance_demo_uses_equal_times_for_both_views(self):
+        from mall_demo import excerpt
+        def fake(source, length, indices):
+            self.assertEqual(length, 1645)
+            self.assertEqual(list(indices), list(range(212,412,2)))
+            return [(i,i) for i in range(210,414,2)]
+        with patch('mall_demo.samples', side_effect=fake), patch('mall_demo.detect',return_value=([],[])):
+            for view in ('cor','front'):
+                frames = list(excerpt(None,None,True,entrance=view))
+                self.assertEqual([i for i,_ in frames],list(range(212,412,2)))

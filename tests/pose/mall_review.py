@@ -24,6 +24,15 @@ SHA = {
 }
 
 
+ENTRANCE = [('TwoEnterShop1front', 'f2es1gt', 1645), ('TwoEnterShop1cor', 'c2es1gt', 1645)]
+ENTRANCE_SHA = {
+    'TwoEnterShop1cor.mpg': '6dbee6a37f09f0fc0fba9f6409dbf4876dec6389579da6ecdbab962378b5408b',
+    'TwoEnterShop1front.mpg': '42e167669e422f462e9b3954c133d719607d398715701141381ba0987f067b9f',
+    'c2es1gt.xml': '5f8b728417644c47cd109b8ce30a5c317939c9fc194b92e1dcb5910de15de495',
+    'f2es1gt.xml': 'f5d1309b50fe6e135ff5a14476c68465c0550d0896bf8010b8a79d1e592245e0',
+}
+
+
 def references(path, name, length):
     doc = ElementTree.parse(path).getroot()
     frames = doc.findall('frame')
@@ -49,7 +58,7 @@ def references(path, name, length):
 
 def assign(rows, poses):
     """Match centres inside boxes once, maximizing coverage then minimizing distance."""
-    # At most four annotations per sample. Keep the cheapest solution per subset.
+    # At most seven annotations per sample. Keep the cheapest solution per subset.
     best = {0: (0, {})}
     for i, pose in enumerate(poses):
         x, y, _ = model.geom(pose)
@@ -66,10 +75,10 @@ def assign(rows, poses):
     return min(best.values(), key=lambda item: (-len(item[1]), item[0]))[1]
 
 
-def measure(rows, poses):
+def measure(rows, poses, *, half_pixel=False):
     pairs = assign(rows, poses)
     joints = summarize([p for j, row in enumerate(rows)
-                        for p in score(row, poses[pairs[j]] if j in pairs else {})])
+                        for p in score(row, poses[pairs[j]] if j in pairs else {}, half_pixel=half_pixel)])
     return dict(reference=len(rows), predicted=len(poses), matched=len(pairs),
                 unmatched=len(poses)-len(pairs), missed=len(rows)-len(pairs),
                 shoulders=joints['reference'], hits=joints['correct'],
@@ -107,10 +116,18 @@ def detect(image, pool, larger=False):
     return poses, weak
 
 
-def run_clip(folder, name, xml, length, pool, larger=False, supplement=None):
+def run_clip(folder, name, xml, length, pool, larger=False, supplement=None, *, entrance=False, detail_grid=False):
+    if detail_grid and supplement is None:
+        raise ValueError('Detail grid requires the retail detector')
     refs = references(folder/(xml+'.xml'), name, length)
+    def evaluate(rows, poses):
+        values = measure(rows, poses, half_pixel=entrance)
+        if entrance or detail_grid:
+            values.update(empty=int(not rows), falseOnEmpty=len(poses) if not rows else 0,
+                          exact=int(len(rows)==len(poses)), fullyMatched=int(not values['missed'] and not values['unmatched']))
+        return values
     frames = {}
-    duration = 0
+    duration = grid_duration = 0
     context = []
     for index, image in samples(folder/(name+'.mpg'), length, refs):
         start = time.perf_counter()
@@ -122,22 +139,37 @@ def run_clip(folder, name, xml, length, pool, larger=False, supplement=None):
             confirmed = model.confirm_nearby(current, weak, before[0], after[0])
             if supplement is not None:
                 combined = supplement.supplement(middle, confirmed)
+                if detail_grid:
+                    tick = time.perf_counter()
+                    detailed = supplement.supplement(middle, combined, grid=True)
+                    grid_duration += time.perf_counter()-tick
         duration += time.perf_counter()-start
         if len(context) == 3:
             i = index-2
-            frames[i] = dict(raw=measure(refs[i], current), confirmed=measure(refs[i], confirmed))
+            frames[i] = dict(raw=evaluate(refs[i], current), confirmed=evaluate(refs[i], confirmed))
             if supplement is not None:
-                frames[i]['combined'] = measure(refs[i], combined)
+                frames[i]['combined'] = evaluate(refs[i], combined)
+                if detail_grid:
+                    frames[i]['detail'] = evaluate(refs[i], detailed)
+                    prior = set(assign(refs[i], combined))
+                    current_ids = set(assign(refs[i], detailed))
+                    frames[i]['detail'].update(gained=len(current_ids-prior), lost=len(prior-current_ids))
             context.clear()
     if context or frames.keys() != refs.keys():
         raise ValueError('Incomplete context')
     totals = {mode: {key:sum(f[mode][key] for f in frames.values()) for key in frames[12][mode]}
               for mode in frames[12]}
-    return dict(larger=larger, frames=frames, totals=totals, inferenceSeconds=duration, processed=3*len(frames))
+    result = dict(larger=larger, frames=frames, totals=totals, inferenceSeconds=duration, processed=3*len(frames))
+    if detail_grid:
+        result['gridSeconds'] = grid_duration
+    return result
 
 
-def run(assets, folder, larger=False, detector=None):
-    for name, digest in SHA.items():
+def run(assets, folder, larger=False, detector=None, *, entrance=False, detail_grid=False):
+    if detail_grid and detector is None:
+        raise ValueError('Detail grid requires the retail detector')
+    clips = ENTRANCE if entrance else CLIPS
+    for name, digest in (ENTRANCE_SHA if entrance else SHA).items():
         if hashlib.sha256((folder/name).read_bytes()).hexdigest() != digest:
             raise ValueError('Unexpected CAVIAR file '+name)
     model.root = assets
@@ -145,9 +177,11 @@ def run(assets, folder, larger=False, detector=None):
     supplement = None
     if detector is not None:
         from retail_pose import RetailPose
-        supplement = RetailPose(assets,detector,coreml=True)
+        supplement = RetailPose(assets,detector,coreml=True,compact_grid=detail_grid)
     with ThreadPoolExecutor(max_workers=7) as pool:
-        return {name:run_clip(folder,name,xml,length,pool,larger,supplement) for name,xml,length in CLIPS}
+        if detail_grid:
+            supplement.grid_pool = pool
+        return {name:run_clip(folder,name,xml,length,pool,larger,supplement,entrance=entrance,detail_grid=detail_grid) for name,xml,length in clips}
 
 
 if __name__ == '__main__':
@@ -157,8 +191,10 @@ if __name__ == '__main__':
     parser.add_argument('output', type=Path)
     parser.add_argument('--larger', action='store_true', help='Test larger fragments and pose spans on low-resolution footage')
     parser.add_argument('--retail-detector', type=Path, help='Also measure a second full-frame pose pass')
+    parser.add_argument('--entrance', action='store_true', help='Run both TwoEnterShop1 views with separate metrics')
+    parser.add_argument('--detail-grid', action='store_true', help='Also verify small figures in overlapping crops')
     args = parser.parse_args()
-    result = run(args.assets, args.folder, args.larger, args.retail_detector)
+    result = run(args.assets, args.folder, args.larger, args.retail_detector, entrance=args.entrance, detail_grid=args.detail_grid)
     args.output.write_text(json.dumps(result, indent=2, allow_nan=False)+'\n')
     for key, clip in result.items():
         print(key, clip['totals'], round(clip['inferenceSeconds'], 2))

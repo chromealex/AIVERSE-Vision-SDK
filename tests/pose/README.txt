@@ -362,3 +362,27 @@ python3.10 -B compare_pose_runs.py "$OUT/serial" "$OUT/batch" "$OUT/comparison.j
 Нужны frames.jsonl с покадровыми совпадениями, timing.json и пять MP4 в каждой папке. FFmpeg декодирует 157 кадров каждого прогона без изменения частоты, проверяет размеры, время показа и длительность каждого кадра при 12 кадрах/с. Ошибка чтения, сдвиг или неполный ролик прерывают проверку. В отчёт не записываются пиксели и координаты.
 
 В videoComparison индексы начинаются с нуля. changedPixelsAt содержит все отличающиеся кадры. changedDespiteEqualCount выделяет те из них, где количество фигур сохранилось. changedBadgeRecordsAt показывает изменения записей о выносках. Сжатие может переносить отличия на соседние кадры. Проверяйте такие фрагменты визуально. Поле preservesMeasuredQuality учитывает только известную разметку и контрольные кадры. Без --verify-video значение videoComparison равно null.
+
+Сравнение двух ракурсов входа в магазин в 0.7.34
+
+Источник — EC Funded CAVIAR project/IST 2001 37540, https://homepages.inf.ed.ac.uk/rbf/CAVIAR/ (CC BY-SA).
+Из корня репозитория задайте ROOT (каталог моделей), HUMAN (проверенный human.zip), PRIOR (три прежние записи CAVIAR с XML) и OUT (новая рабочая папка). Для воспроизведения нужны Core ML, FFmpeg и ffprobe.
+
+mkdir -p "$OUT"
+for view in cor front; do
+  name=TwoEnterShop1$view
+  base=https://homepages.inf.ed.ac.uk/rbf/CAVIARDATA2/$name
+  xml=$(printf %.1s "$view")2es1gt.xml
+  curl -fL "$base/$name.mpg" -o "$OUT/$name.mpg"
+  curl -fL "$base/$xml" -o "$OUT/$xml"
+  for prefix in '' detail-; do
+    python3 tests/pose/mall_demo.py "$ROOT" "$OUT" "$OUT/$prefix$view.mp4" --larger --retail-detector "$HUMAN" --entrance "$view" ${prefix:+--detail-grid}
+  done
+done
+python3 tests/pose/mall_review.py "$ROOT" "$OUT" "$OUT/detail-entrance.json" --larger --retail-detector "$HUMAN" --entrance --detail-grid
+python3 tests/pose/mall_review.py "$ROOT" "$PRIOR" "$OUT/detail-prior.json" --larger --retail-detector "$HUMAN" --detail-grid
+python3 tests/pose/entrance_review.py "$OUT"
+
+Откройте index.html в OUT. Для каждого ракурса показаны кадры 212–410 с шагом 2. Видео размыты, увеличены и снабжены подписями. Номера локальны. Замеры сделаны по всей записи, начиная с кадра 12 с шагом 25, с двумя соседними кадрами контекста. Показатель lost учитывает исчезнувшие совпадения отдельно от gained. Разметка некоторых плеч выходит за границу рамки на полпикселя из-за округления. Допуск действует только при проверке входных данных этих двух записей. Порог оценки плеч не менялся.
+
+Время gridSeconds входит в inferenceSeconds и относится к центральным кадрам. На двух ракурсах дополнительная проверка заняла около 17 секунд на 132 кадра. На прежней записи ShopAssistant1cor число скелетов без совпадения выросло с 81 до 85. Режим выключен по умолчанию.
