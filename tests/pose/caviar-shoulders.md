@@ -412,3 +412,18 @@ The default skeletons are retained. The XML is read for evaluation only.
 On OneShopOneWait2front the crop check rejected all 13 additional correct
 person appearances. Visible shoulders within 10% of person height dropped
 from 110/160 to the default 100/160.
+
+For the baseline full-frame model, rerun group_sequence.py with --export-cadence
+and without --mirror-agreement on each group clip. The report now distinguishes
+frames with misses, extras or both. longest_miss_streak counts consecutive
+output frames with at least one annotated person missing, independently in
+each window. The missed person can differ between frames. Each of the six
+windows contains 12 output frames at 12 fps.
+
+| Clip | Matched appearances | Frames with misses | Frames with extras | Longest missed-group stretches in the three windows |
+|---|---:|---:|---:|---|
+| OneShopOneWait2front | 31/72 | 30/36 | 0/36 | 12, 4, 12 frames |
+| ThreePastShop2front | 19/96 | 36/36 | 0/36 | 12, 12, 12 frames |
+
+The older window totals reproduced exactly. The boundaries limit each
+measured stretch to one second; continuation outside the window is unknown.

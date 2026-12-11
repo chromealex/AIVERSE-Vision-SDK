@@ -99,6 +99,7 @@ def review(data, runtime, mirror_agreement=False, side_views=False, clip=ADDITIO
         for window in windows:
             counts = Counter()
             previous = None
+            missing_streak = longest_missing_streak = 0
             for index in window:
                 raw = reader.stdout.read(640*480*3)
                 frame = Image.frombytes('RGB',(640,480),raw)
@@ -109,12 +110,20 @@ def review(data, runtime, mirror_agreement=False, side_views=False, clip=ADDITIO
                 native = [{joint: tuple((c+.5)*.6-.5 for c in xy) for joint,xy in pose.items()}
                           for pose in poses]
                 hits = len(assign(refs[index],native))
-                complete = hits == len(refs[index]) == len(poses)
+                missing = len(refs[index]) - hits
+                extra = len(poses) - hits
+                missing_streak = missing_streak + 1 if missing else 0
+                longest_missing_streak = max(longest_missing_streak, missing_streak)
+                counts.update(frames_with_misses=int(missing > 0),
+                              frames_with_extras=int(extra > 0),
+                              frames_with_both=int(missing > 0 and extra > 0))
+                complete = missing == extra == 0
                 counts.update(references=len(refs[index]), matched=hits, unpaired=len(poses)-hits,
                               complete=int(complete), consecutive_complete=int(bool(previous and complete)),
                               completeness_changes=int(previous is not None and previous != complete))
                 previous = complete
-            results.append(dict(first=window[0],last=window[-1],frames=len(window),**counts))
+            results.append(dict(first=window[0],last=window[-1],frames=len(window),
+                                longest_miss_streak=longest_missing_streak, **counts))
         if reader.stdout.read(1) or reader.wait():
             raise ValueError('Unexpected decoded frame count or decoder failure')
     return dict(clip=clip, export_cadence=export_cadence, side_views=side_views, mirror_agreement=mirror_agreement,
