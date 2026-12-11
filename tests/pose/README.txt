@@ -583,3 +583,19 @@ every removed prediction is a duplicate or validate each retained skeleton.
 
 python tests/pose/tile_review.py --assets "$ASSETS" --out "$OUT" --fraction .25 --verify-moderate --mirror-check --small-poses --steady-overlay --skeleton-only
 python tests/pose/tile_report.py --out "$OUT"
+
+На macOS с Core ML для того же обезличенного демо используйте отдельный пустой
+каталог и пакетную обработку. Из корня SDK:
+
+python tests/pose/tile_review.py --assets "$ASSETS" --out "$OUT_COREML" --fraction .25 --verify-moderate --mirror-check --small-poses --steady-overlay --skeleton-only --coreml --batch-tiles --fast-batches --overlap-export
+python tests/pose/tile_report.py --out "$OUT_COREML"
+python tests/pose/compare_pose_runs.py "$OUT" "$OUT_COREML" comparison.json --verify-video
+
+В парном замере на 157 кадрах полный экспорт с запуском моделей занял
+257 с на CPU и 21 с в пакетном режиме Core ML (0,61 и 7,50 кадра/с).
+После инициализации первый склад обработан со скоростью 7,97 кадра/с,
+второй — 12,80, магазин — 8,33. Оба режима нашли 31 из 45 размеченных
+появлений людей. На всех 18 пустых кадрах скелетов не было. Декодированные
+кадры четырёх роликов совпали пиксель в пиксель. На неразмеченном кадре 34
+магазина число скелетов изменилось с четырёх до трёх. Скорость относится
+к одному прогону офлайн-экспорта на этой машине.
