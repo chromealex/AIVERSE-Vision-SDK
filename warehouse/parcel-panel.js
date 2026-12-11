@@ -103,8 +103,8 @@ function paint(mediaTime){
   const time=typeof mediaTime==='number'?mediaTime:video.currentTime;
   const vertical=el('Axis').value==='x',line=+el('Line').value/100*(vertical?w:h);
   const number=(row,t)=>belt.frame(row,t,vertical,line);
-  const proposals=dense?[]:active()?analysis(time,video.seeking?null:number):multiSizeMode()?multiSizeParcelBoxes(pixels,w,h):singleMode()?(qualityMode()?denseParcelBoxes:originalParcelBoxes)(pixels,w,h):clusterMode()?clusterParcels(pixels,w,h):beltParcels(pixels,w,h);
-  const boxes=objectFrame(w,h,labeledBoxes('parcel',proposals)).objects;
+  const detector=multiSizeMode()?multiSizeParcelBoxes:singleMode()?(qualityMode()?denseParcelBoxes:originalParcelBoxes):clusterMode()?clusterParcels:beltParcels;
+  const boxes=dense?[]:active()?analysis(time,video.seeking?null:number):detectFrame(detector,pixels,w,h).objects;
   const count=dense?denseParcelCount(pixels,w,h):boxes.length;
   const ratio=contrast?w/h:video.videoWidth/video.videoHeight;
   const dw=Math.min(screen.width,screen.height*ratio),dh=dw/ratio;
