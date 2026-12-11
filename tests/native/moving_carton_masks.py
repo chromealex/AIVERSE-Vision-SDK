@@ -27,25 +27,27 @@ def score(boxes, labels):
     return len(found), len(boxes)-len(found)
 
 
-def proposals(model, frame, moving, classify=None):
-    _, _, stats, _ = cv2.connectedComponentsWithStats(moving.astype(np.uint8))
-    motion = [row[:4].tolist() for row in stats[1:] if row[4] >= 40 and row[2] >= 5 and row[3] >= 4]
+def segment(model, frame):
     result, = model.predict(frame, imgsz=640, conf=.4, iou=.9, retina_masks=True, device='cpu', verbose=False)
-    all_masks, supported, vectors = [], [], []
     if result.masks is not None:
         for mask in result.masks.data.cpu().numpy():
             visible = mask > .5
-            if visible.shape != moving.shape:
+            if visible.shape != frame.shape[:2]:
                 raise ValueError('Unregistered segmentation mask')
-            area = visible.sum()
-            if area < 40:
-                continue
-            box = cv2.boundingRect(visible.astype(np.uint8))
-            all_masks.append(box)
-            if classify:
-                vectors.append(features(frame[..., ::-1], visible.astype(np.uint8)))
-            if np.count_nonzero(moving & visible) >= .5*area:
-                supported.append(box)
+            if visible.sum() >= 40:
+                yield visible, cv2.boundingRect(visible.astype(np.uint8))
+
+
+def proposals(model, frame, moving, classify=None):
+    _, _, stats, _ = cv2.connectedComponentsWithStats(moving.astype(np.uint8))
+    motion = [row[:4].tolist() for row in stats[1:] if row[4] >= 40 and row[2] >= 5 and row[3] >= 4]
+    all_masks, supported, vectors = [], [], []
+    for visible, box in segment(model, frame):
+        all_masks.append(box)
+        if classify:
+            vectors.append(features(frame[..., ::-1], visible.astype(np.uint8)))
+        if np.count_nonzero(moving & visible) >= .5*visible.sum():
+            supported.append(box)
     choices = dict(motion=motion, segmentation=all_masks, combined=supported)
     if classify:
         probabilities = classify(vectors) if vectors else []

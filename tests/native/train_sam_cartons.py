@@ -30,21 +30,34 @@ def collect(sam, image, labels, vectors, targets):
         targets.append(float(best >= .5))
 
 
-def train(weights, archive, equipment, output):
+def collect_photo(sam, photo, annotation, vectors, targets):
+    image = cv2.resize(photo, (360,202), interpolation=cv2.INTER_AREA)
+    labels = []
+    for line in annotation.splitlines():
+        xy = np.array(line.split()[1:], dtype=float).reshape(-1,2) * [360,202]
+        left, top = xy.min(0)
+        w, h = xy.max(0) - xy.min(0)
+        labels.append((left,top,w,h))
+    collect(sam, image, labels, vectors, targets)
+
+
+def train(weights, archive, equipment, output, stacked=None):
     sam = FastSAM(str(weights))
     vectors, targets = [], []
     with ZipFile(archive) as source:
         photos = sorted(n for n in source.namelist() if n.startswith('images/train/') and n.endswith('.jpg'))
         for name in random.Random(2612).sample(photos, 96):
             photo = cv2.imdecode(np.frombuffer(source.read(name), np.uint8), cv2.IMREAD_COLOR)
-            image = cv2.resize(photo, (360,202), interpolation=cv2.INTER_AREA)
-            labels = []
-            for line in source.read(name.replace('images/', 'labels/')[:-4]+'.txt').decode().splitlines():
-                xy = np.array(line.split()[1:], dtype=float).reshape(-1,2) * [360,202]
-                left, top = xy.min(0)
-                w, h = xy.max(0) - xy.min(0)
-                labels.append((left,top,w,h))
-            collect(sam, image, labels, vectors, targets)
+            annotation = source.read(name.replace('images/', 'labels/')[:-4]+'.txt').decode()
+            collect_photo(sam, photo, annotation, vectors, targets)
+    if stacked:
+        # Use the training-only LSCD subset produced by stacked-carton-train.py.
+        photos = sorted((stacked/'images').glob('lscd-*.jpg'))
+        if len(photos) != 128:
+            raise ValueError('Expected the prepared 128-image LSCD training subset')
+        for path in photos:
+            annotation = (stacked/'labels'/path.with_suffix('.txt').name).read_text()
+            collect_photo(sam, cv2.imread(str(path)), annotation, vectors, targets)
     names = json.loads((equipment/'names.json').read_text())
     refs = json.loads((equipment/'polygons.json').read_text())
     if not names or len(refs) != len(names) or any(refs) or not all(
@@ -74,4 +87,5 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ('weights','archive','equipment','output'):
         parser.add_argument(key, type=Path)
+    parser.add_argument('--stacked', type=Path, help='Prepared LSCD training subset')
     train(**vars(parser.parse_args()))

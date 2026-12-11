@@ -1294,3 +1294,26 @@ and six unmatched masks on the eight cartons.mp4 samples. FastSAM alone
 had 13 matches and 180 unmatched masks. All 221 proposals on the eight
 empty conveyor samples were rejected. The filter loses eleven real matches
 and remains an offline experiment.
+
+### Adding stacked-carton training photos to the proposal verifier
+
+Repeat the training command with a separate output checkpoint and
+`--stacked PREPARED_LSCD_TRAIN`, using the 128 LSCD training images from
+stacked-carton-train.py. The expanded fit saw 1598 positive and 6199 negative
+proposals. Model architecture, features, seed, optimizer, 150 updates and
+evaluation threshold 0.50 stayed fixed.
+
+Run `python tests/native/stacked_sam_filter.py LSCD_VAL_SAMPLE FastSAM-s.pt original.pt expanded.pt`
+on the first 40-image LSCD validation sample. It uses the same FastSAM masks
+for both classifiers and evaluates boxes against the bounds of the published
+polygons. Repeat the two-video evaluation above with the expanded checkpoint.
+
+| Evaluation set | Reference appearances | Original filter matches / unmatched | Expanded filter matches / unmatched |
+| --- | ---: | ---: | ---: |
+| LSCD validation, 40 images | 541 | 46 / 39 | 305 / 131 |
+| Moving cartons, eight frames | 14 | 2 / 6 | 3 / 14 |
+| Empty conveyor, eight frames | 0 | 0 / 0 | 0 / 2 |
+
+Raw FastSAM produced 428 matches and 1232 unmatched predictions on LSCD.
+Adding stack photos improved within-dataset recall substantially but raised
+unmatched counts on both conveyor recordings. This checkpoint is experimental.
