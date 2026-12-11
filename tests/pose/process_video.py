@@ -13,6 +13,29 @@ from overlay import render
 from studio_review import package_review
 
 
+def decoded_images(stream):
+    # FFmpeg's P6 header supplies the dimensions after autorotation and scaling.
+    while header := stream.readline(16):
+        if header != b'P6\n':
+            raise ValueError('Invalid FFmpeg image header')
+        width, height = map(int, stream.readline(32).split())
+        if not (0 < width <= 640 and 0 < height <= 640) or stream.readline(16) != b'255\n':
+            raise ValueError('Invalid FFmpeg frame dimensions or depth')
+        size = width * height * 3
+        data = stream.read(size)
+        if len(data) != size:
+            raise ValueError('Incomplete RGB frame')
+        yield Image.frombytes('RGB', (width, height), data)
+
+
+def fit_joints(poses, source, canvas):
+    factor = min(canvas[0] / source[0], canvas[1] / source[1])
+    dx = (canvas[0] - source[0] * factor) / 2
+    dy = (canvas[1] - source[1] * factor) / 2
+    return [{joint: (round(dx + x * factor), round(dy + y * factor))
+             for joint, (x, y) in pose.items()} for pose in poses]
+
+
 def process(source, runtime, output, *, mirror_agreement=False):
     if not output.name.endswith('.pose.json'):
         raise ValueError('Choose an output filename ending in .pose.json')
@@ -23,10 +46,13 @@ def process(source, runtime, output, *, mirror_agreement=False):
             raise ValueError('Unexpected model archive: ' + name)
     infer = load(runtime)
     width, height, fps = 640, 480, 12
-    size = width * height * 3
+    # The optional mirror recovery was validated with a padded canvas. Larger
+    # portrait inputs produce extra poses on the empty-scene control in that mode.
+    resize = ('scale=640:480:force_original_aspect_ratio=decrease,pad=640:480:(ow-iw)/2:(oh-ih)/2'
+              if mirror_agreement else 'scale=640:640:force_original_aspect_ratio=decrease')
     decode = ['ffmpeg', '-nostdin', '-v', 'error', '-i', str(source), '-map', '0:v:0',
-              '-vf', 'fps=12,scale=640:480:force_original_aspect_ratio=decrease,pad=640:480:(ow-iw)/2:(oh-ih)/2',
-              '-pix_fmt', 'rgb24', '-f', 'rawvideo', 'pipe:1']
+              '-vf', 'fps=12,' + resize,
+              '-pix_fmt', 'rgb24', '-c:v', 'ppm', '-f', 'image2pipe', 'pipe:1']
     rows = []
     with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
         video = Path(tmp) / (output.name[:-len('.pose.json')] + '.mp4')
@@ -35,13 +61,12 @@ def process(source, runtime, output, *, mirror_agreement=False):
                   '-pix_fmt', 'yuv420p', '-movflags', '+faststart', str(video)]
         with subprocess.Popen(decode, stdout=subprocess.PIPE) as reader, subprocess.Popen(encode, stdin=subprocess.PIPE) as writer:
             try:
-                while data := reader.stdout.read(size):
-                    if len(data) != size or len(rows) >= 10000:
-                        raise ValueError('Incomplete frame or Studio frame limit exceeded')
-                    frame = Image.frombytes('RGB', (width, height), data)
+                for frame in decoded_images(reader.stdout):
+                    if len(rows) >= 10000:
+                        raise ValueError('Studio frame limit exceeded')
                     joints = infer(frame, compare_agreement=mirror_agreement)[-1]
                     canvas = Image.new('RGB', (width, height), '#172235')
-                    count = render(canvas, joints, steady=True, layout=[])
+                    count = render(canvas, fit_joints(joints, frame.size, canvas.size), steady=True, layout=[])
                     rows.append(dict(key=video.stem, i=len(rows), after=count))
                     writer.stdin.write(canvas.tobytes())
             finally:
