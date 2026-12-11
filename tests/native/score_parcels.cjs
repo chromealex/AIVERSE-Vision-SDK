@@ -3,6 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
+const {nativeMaskSets} = require('./native_mask_sets.cjs');
 const {raster, evaluate} = require('../belts/mask-metrics.cjs');
 const {countTouchingPairs, countMergeEvidence} = require('./touching_pairs.cjs');
 const [dataset, results, mode] = process.argv.slice(2);
@@ -16,14 +17,7 @@ const coverage = {emptyReference:0, untouched:0, overlapBelowThreshold:0, eligib
 let expected = 0, predicted = 0, matched = 0, emptyMasks = 0;
 for (const [i, frame] of frames.entries()) {
   const reference = polygons[i].map(raster);
-  const items = frame.objects.map(() => new Set());
-  let end = 0;
-  for (const [offset, length, owner] of frame.maskRuns) {
-    assert.ok(offset >= end && length > 0 && offset + length <= 304 * 304);
-    assert.ok(Number.isInteger(owner) && owner >= 1 && owner <= items.length);
-    end = offset + length;
-    for (let p = offset; p < end; p++) items[owner - 1].add(p);
-  }
+  const items = nativeMaskSets(frame);
   expected += reference.length;
   predicted += items.length;
   const detected = reference.map(() => false);

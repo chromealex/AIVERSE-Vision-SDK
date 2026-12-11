@@ -1879,3 +1879,28 @@ Three-view sorting output was byte-identical to the existing export. On the
 test set, complete touching pairs stayed at 27 of 1,039. The extra matches did
 not recover both members of any additional touching pair. The candidate is
 limited to the replay tool because unmatched predictions still increased.
+
+### Package-Seg results weighted by source photograph
+
+Run `node tests/native/parcel_source_score.cjs "$D" baseline.jsonl candidate.jsonl`
+on ordered native replays from the same prepared RGB file. The scorer groups
+filenames by the stem before `.rf.`. Each variant contributes weight 1/k
+when a stem has k images. Precision, recall and pair recall are ratios of
+weighted totals. Improved/declined source counts compare total mask matches
+on each stem, without counting its variants as separate sources.
+
+The 292 test images have 124 stems (84 with three variants and 40 with one).
+The 147 development images have 63 stems. The full archive has no shared
+stems between train, validation and test; this is a filename check, not a
+perceptual duplicate audit or proof of independence across cameras.
+
+| Test replay | Mask recall | Mask precision | Both touching parcels found | Sources gaining matches |
+|---|---:|---:|---:|---:|
+| Existing printed-carton mode | 14.64% | 82.27% | 2.46% | — |
+| Two-view weak proposals | 16.99% | 83.25% | 2.54% | 43/124 |
+| Three-view weak proposals | 15.03% | 82.21% | 2.46% | 8/124 |
+
+Neither candidate reduced the total number of matches on any test stem.
+The two-view change also improved recall on development (12.71% to 13.85%)
+but precision fell (86.78% to 86.38%). Reference variants and repeated
+experiments with this dataset limit generalization to new conveyor videos.
