@@ -2238,3 +2238,19 @@ On a re-encoded 120-frame SLAM-2 excerpt the Studio reader verified all
 timestamps, boxes and 128 masks against a second inference replay. The
 packaged 0.7.39 panel passed its browser import, seek, CSV and reset tests.
 The 128 masks are model predictions and include repeat observations.
+
+For normal-speed playback, run the following with local Chrome, Playwright,
+and the imported MP4/JSON pair in the same folder:
+
+```sh
+node tests/belts/parcel-panel-playback.cjs SLAM-2.mp4 before.html warehouse.html warehouse.html before.html
+```
+
+On the 120-frame, 29.83 FPS SLAM-2 excerpt both runs after the 2D
+optimization processed all 119 timestamps after the initially paused frame.
+Chrome reported zero dropped frames. Before the change both runs missed one
+of those timestamps and Chrome reported one dropped frame. The 95th
+percentile synchronous panel callback cost fell from 8.4–11.4 ms to
+2.0–2.5 ms. This measures a short prepared-mask playback in Chrome.
+Model inference, compositor completion and the desktop Studio host are
+outside this measurement.
