@@ -1103,3 +1103,26 @@ separate comparison, the existing Studio multi-size replay on the sixteen
 frames matched 35 of 70 individual annotations and 10 of 43 touching pairs,
 with zero unmatched masks. Applying the same additions to that Studio replay
 left its matched and unmatched counts unchanged.
+
+### Attribution of the Studio sorting masks
+
+Run `node tests/native/studio_parcel_stages.cjs "$D" studio.jsonl native.jsonl`
+with the named Studio multi-size and native mask replays. The tracer executes
+the repository's Studio model functions and records the pass which appended
+each box. It checks every final owner pixel against the saved Studio replay
+before assigning credit. Stage matches use the same IoU threshold of 0.50.
+The native comparator below enables `parcel_rasters --printed-cartons`.
+
+| Studio stage | Six group frames: matched / missed by native | Sixteen outline frames: matched / missed by native |
+| --- | ---: | ---: |
+| Dense selection | 4 / 2 | 4 / 1 |
+| Printed direct verification | 4 / 0 | 13 / 5 |
+| Printed patch verification | 1 / 1 | 9 / 5 |
+| Repeated-print group verification | 3 / 3 | 9 / 9 |
+
+The native printed option matched 6 and 15 instances respectively, with zero
+unmatched masks and zero complete pairs. Studio matched 12 and 35 instances,
+with zero unmatched masks and 2 and 10 complete pairs. All native matches
+were retained in the Studio results. Repeated-print group verification
+accounts for 12 of the 26 Studio-only matches on these two recordings.
+These figures apply to the observed printed cartons.
