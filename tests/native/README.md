@@ -982,3 +982,24 @@ sorting-group frames and 174 parcel-free frames. Both Package-Seg variants
 retained every previously matched reference. Requiring agreement at two
 resolutions still introduced ten unmatched predictions on Package-Seg test.
 This replay experiment has no runtime integration.
+
+To audit the extra unmatched masks from the two-resolution variant, run
+`node tests/native/adjacent_carton_errors.cjs DATASET baseline.jsonl adjacent.jsonl`.
+The report checks that the original masks are present in order, applies the
+same one-to-one matcher, and reports each unmatched addition's overlap with
+the union of reference parcels and its best individual mask IoU.
+
+Of the 33 test additions, 23 matched. Among the ten remaining:
+
+- Five had no pixels in any published parcel polygon. Inspection of their
+  source crops shows carton-like objects in several of these areas. The
+  benchmark counts all five as unmatched. Their background/parcel status
+  requires independent adjudication.
+- Two mostly fell inside parcel annotations (85% and 93% of their own area)
+  but covered only 14% and 12% of the respective best reference. One of
+  those references already matched a native mask.
+- Three overlapped their best reference at IoUs of 0.37, 0.43 and 0.49.
+  None of these references already matched a native instance.
+
+On development, the single unmatched addition had best IoU 0.49. Neither
+split lost a previously successful native prediction in the combined matcher.
