@@ -156,3 +156,17 @@ node tests/native/confirmed_frame_masks.cjs native.jsonl filtered.jsonl "$D" > c
 ```
 
 The veto reduced offline-only false detections on the 174 parcel-free frames from 81 to 67. After the SDK crop check it removed one Heathrow detection (29.5 s), leaving four. With the additional stability check, the error at 21.5 s persisted. All Package-Seg test and sorting-sample output masks were identical before and after the veto. On development, matches / unmatched declined from 195 / 43 to 193 / 42. On Parcel2D, matches / unmatched declined from 91 / 24 to 90 / 24. This configuration is excluded from distribution.
+
+### Reflected-input replay
+
+Run `python3 tests/native/reflected_parcels.py /path/to/parcel_rasters "$D/test.rgb" new-output-dir` with NumPy installed. Score two.jsonl and three.jsonl with score_parcels.cjs and --pairs. Both preserve the original output instances. The two-pass experiment adds disjoint horizontal-reflection masks after mapping them back to source coordinates. The three-pass variant also requires mask IoU ≥ 0.65 with one individual vertical-reflection result. The final column additionally applies the Studio crop and mask stability checks described above to the disjoint additions. Cells give matched / unmatched masks.
+
+| Replay | Native | Two passes | Three passes | Three plus crop checks |
+| --- | ---: | ---: | ---: | ---: |
+| Package-Seg development | 168 / 35 | 214 / 53 | 182 / 37 | 170 / 36 |
+| Package-Seg test | 338 / 85 | 438 / 125 | 366 / 91 | 345 / 85 |
+| Parcel2D | 21 / 17 | 27 / 22 | 21 / 18 | 21 / 17 |
+| Sorting sample | 2 / 0 | 2 / 1 | 2 / 1 | 2 / 0 |
+| Parcel-free controls | 0 / 0 | 0 / 1 | 0 / 0 | 0 / 0 |
+
+Both members of a contacting test pair matched in 27, 42, 30 and 27 cases respectively, out of 1,039. The two-pass gain in group coverage came with additional errors on every evaluation set. The strictest variant recovered seven test masks at the original unmatched count but added one development error and did not improve pair coverage. These are offline experiments.
