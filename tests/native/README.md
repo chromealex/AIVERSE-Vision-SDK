@@ -1172,3 +1172,23 @@ one warmup and take the median of seven runs per binary. On local arm64,
 the sixteen outline frames went from 24.41 to 27.24 frames/s and the six
 group frames from 25.36 to 29.38. These process timings include JSONL output
 and exclude video decode and Studio rendering.
+
+### End-to-end printed-carton review on continuous sorting footage
+
+Export the pinned 90-frame sorting-3s.mp4 with
+`python tests/native/export_parcel_video.py sorting-3s.mp4 parcel_rasters sorting-3s.mp4.parcels.json --printed-cartons --workers 4`.
+Use `node tests/belts/sorting-demo-score.cjs sorting-3s.mp4.parcels.json` to
+score the three previously annotated frames (0, 45, 89), with four visible
+parcel annotations each. Only these three frames have reference masks here.
+
+The printed pass before repeated-group recovery matched 8/12 annotations
+and gave the exact count on 0/3 frames. The updated pass matched 11/12
+and gave the exact count on 2/3. Neither produced an unmatched mask on
+the annotated frames. Across all 90 frames, updated detections ranged from
+two to six per frame; these counts do not establish sequence-wide accuracy.
+
+Median wall times over three exports per setting on local arm64 include
+video decode, native processing, and writing the complete Studio review.
+The earlier single-worker pass took 2.47 seconds. The updated binary at
+81c108b took 3.98 seconds on one worker and 1.72 seconds on four workers.
+The one- and four-worker updated sidecars were byte-identical.
