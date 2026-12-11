@@ -445,3 +445,20 @@ Rates exclude decoding, rendering and encoding. The 1280 runs shared CPU
 time with a separate verification during part of the measurement. Extra
 poses are unmatched to the frame's references. These samples cover two
 recordings from one benchmark. No alternate checkpoint was promoted.
+
+For the archive model on macOS, run group_sequence.py with --coreml and
+--export-cadence on both group clips. Use --empty-control in place of
+--export-cadence to score every 25th source frame starting at index 12
+where the CAVIAR object list is empty. The mirror mode enables
+--mirror-agreement; sides also enables --side-views.
+
+| Mode | Matched appearances | Complete frames | Unpaired group poses | Extra poses / empty frames | Model FPS (OneShop, ThreePast) |
+|---|---:|---:|---:|---:|---|
+| base | 50/168 | 6/72 | 0 | 0/50 | 35.37, 35.81 |
+| mirror | 74/168 | 10/72 | 0 | 0/50 | 35.41, 35.15 |
+| sides | 89/168 | 13/72 | 1 | 6/50 | 12.99, 11.9 |
+
+Both raw and reflected estimates already run in base mode. Agreement can
+recover poses from those results. Two further overlapping crops in sides
+mode cost additional inference. The FPS figures exclude decode, rendering,
+packaging and model initialization. These are familiar benchmark clips.

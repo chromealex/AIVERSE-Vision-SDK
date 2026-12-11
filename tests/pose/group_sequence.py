@@ -86,7 +86,9 @@ def group_samples(data, runtime, clip):
     return name, length, refs, windows
 
 
-def review(data, runtime, mirror_agreement=False, side_views=False, clip=ADDITIONAL_CLIP[0], export_cadence=False, weights=None, image_size=640):
+def review(data, runtime, mirror_agreement=False, side_views=False, clip=ADDITIONAL_CLIP[0], export_cadence=False, weights=None, image_size=640, coreml=False, empty_control=False):
+    if coreml and weights is not None:
+        raise ValueError("Core ML requires the archive-backed pose model")
     if image_size <= 0 or (weights is None and image_size != 640):
         raise ValueError('A custom positive input size requires single-pass weights')
     name, length, refs, windows = group_samples(data, runtime if weights is None else None, clip)
@@ -94,6 +96,13 @@ def review(data, runtime, mirror_agreement=False, side_views=False, clip=ADDITIO
     if export_cadence:
         windows = export_windows(data/(name+'.mpg'), windows, length)
         expr = '+'.join(f'eq(n\\,{index})' for window in windows for index in window)
+    if empty_control:
+        if export_cadence:
+            raise ValueError('Empty controls are sampled on the original timeline')
+        indices = [i for i in range(12, length, 25) if not refs[i]]
+        if not indices:
+            raise ValueError('No annotated empty control frames')
+        expr = '+'.join(f'eq(n\\,{i})' for i in indices)
     cmd = ['ffmpeg','-nostdin','-v','error','-i',str(data/(name+'.mpg')),'-vf',
            'select='+expr+',scale=640:480','-fps_mode','passthrough','-pix_fmt','rgb24','-f','rawvideo','-']
     model_digest = None
@@ -109,11 +118,26 @@ def review(data, runtime, mirror_agreement=False, side_views=False, clip=ADDITIO
         def predict(image):
             return predict_poses(model, image, image_size)
     else:
-        infer = load(runtime)
+        infer = load(runtime, coreml=coreml)
         def predict(image):
             if side_views:
                 return with_side_views(image, infer, mirror_agreement)
             return infer(image, compare_agreement=mirror_agreement)[-1]
+    if empty_control:
+        total = affected = 0
+        with subprocess.Popen(cmd, stdout=subprocess.PIPE) as reader:
+            for index in indices:
+                pixels = reader.stdout.read(640*480*3)
+                if len(pixels) != 640*480*3:
+                    raise ValueError(f'Incomplete control frame at {index}')
+                count = len(predict(Image.frombytes('RGB', (640,480), pixels)))
+                total += count
+                affected += int(count > 0)
+            if reader.stdout.read(1) or reader.wait():
+                raise ValueError('Unexpected decoded control frames')
+        return dict(clip=clip, frames=len(indices), frames_with_extras=affected,
+                    unpaired=total, coreml=coreml, mirror_agreement=mirror_agreement,
+                    side_views=side_views, weights_sha256=model_digest, image_size=image_size)
     timings, results = [], []
     with subprocess.Popen(cmd, stdout=subprocess.PIPE) as reader:
         for window in windows:
@@ -145,7 +169,7 @@ def review(data, runtime, mirror_agreement=False, side_views=False, clip=ADDITIO
                                 longest_miss_streak=longest_missing_streak, **counts))
         if reader.stdout.read(1) or reader.wait():
             raise ValueError('Unexpected decoded frame count or decoder failure')
-    return dict(clip=clip, weights_sha256=model_digest, image_size=image_size, export_cadence=export_cadence, side_views=side_views, mirror_agreement=mirror_agreement,
+    return dict(clip=clip, provider='coreml' if coreml else 'cpu', weights_sha256=model_digest, image_size=image_size, export_cadence=export_cadence, side_views=side_views, mirror_agreement=mirror_agreement,
                 windows=results, median_inference_ms=round(median(timings),2),
                 frames_per_inference_second=round(1000*len(timings)/sum(timings),2))
 
@@ -155,9 +179,11 @@ if __name__ == '__main__':
     for key in ('data','runtime'):
         parser.add_argument(key, type=Path)
     parser.add_argument('--clip', choices=GROUP_CLIPS, default=ADDITIONAL_CLIP[0])
+    parser.add_argument('--empty-control', action='store_true', help='Score sampled empty frames from the clip annotations')
     parser.add_argument('--export-cadence', action='store_true', help='Score the actual 12 fps export samples')
     parser.add_argument('--weights', type=Path, help='Evaluate a local single-pass COCO pose model')
     parser.add_argument('--image-size', type=int, default=640, help='Single-pass network input size')
+    parser.add_argument('--coreml', action='store_true', help='Use Core ML for supported archive model layers')
     parser.add_argument('--mirror-agreement', action='store_true')
     parser.add_argument('--side-views', action='store_true',
                         help='Benchmark full frame plus two overlapping magnified views')
