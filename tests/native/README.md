@@ -2995,3 +2995,18 @@ None reached 0.5 IoU against a labelled polygon. After multi-scale inference
 and reprojection, zero of six labelled appearances matched the five returned
 masks. Tiles may produce duplicates; outputs on unlabelled regions cannot be
 classified as errors from these annotations. This experiment runs offline.
+
+#### Small carton composites
+
+Run `python tests/belts/small_carton_mix.py "$MIX" "$SMALL"` on the 136-image
+training mix above. It adds 94 composites with a carton of long side 18–46
+pixels on a training belt. Use the resulting data.yaml with one CPU epoch
+at size 320, batch 8, AdamW lr0=0.00015, warmup_epochs=0, mosaic=0, scale=0,
+translate=0 and seed 812. Parent checkpoint SHA-256:
+690ae1caa16395650309b3bea1a337fb2ee428bcaf27716260441c81c5f466c0.
+At confidence 0.50, square 304 input and network size 640, both parent and
+refit matched 1/6 SLAM-2 labels. On 57 empty Heathrow frames detections went
+from 177 to 179. Both recordings were excluded from the mix. On 147 Package-Seg
+development photos matches went from 342 to 402 of 1,538, unmatched masks
+from 139 to 270, and fully matched touching pairs from 25 to 33 of 396.
+The comparison covers the whole refit, including the original training photos.
