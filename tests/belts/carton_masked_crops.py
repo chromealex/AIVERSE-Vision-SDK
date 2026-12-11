@@ -2,6 +2,8 @@
 import argparse
 from collections import defaultdict
 from contextlib import nullcontext
+from tempfile import TemporaryDirectory
+import subprocess
 import hashlib
 from itertools import chain
 import json
@@ -251,7 +253,7 @@ def tiled_additions(model, image, full_masks):
     return masks
 
 
-def score_replay(replay, weights, select, *, sorting=False, originals=None, tiles=False, original_crops=False):
+def score_replay(replay, weights, select, *, sorting=False, originals=None, tiles=False, original_crops=False, review_dir=None):
     names = json.loads((replay / 'names.json').read_text())
     polygons = json.loads((replay / 'polygons.json').read_text())
     if sorting:
@@ -294,7 +296,13 @@ def score_replay(replay, weights, select, *, sorting=False, originals=None, tile
                 # Match on the same raster as the baseline, after selecting masks at source resolution.
                 masks = [cv2.resize(mask.astype(np.float32), (304, 304), interpolation=cv2.INTER_AREA) >= .5
                          for mask in masks]
-            row = compare(masks, refs, by_area=True, touching=True)
+            render = review_dir is not None and stage == 'selected'
+            row = compare(masks, refs, by_area=True, touching=True, assignments=render)
+            if render:
+                from carton_sorting_review import render_sample
+                sample = render_sample(image, refs, masks, name, row)
+                if not cv2.imwrite(str(Path(review_dir) / f'{len(groups)-1:04d}.png'), sample):
+                    raise OSError('Could not write sorting review frame')
             total = totals.setdefault(stage, dict(images=0, matched=0, cartons=0, proposals=0,
                                                  touching_pairs=0, both_matched=0, area={}))
             total['images'] += 1
@@ -388,6 +396,7 @@ def main():
     variants.add_argument('--tiles', action='store_true', help='Add nonduplicate contours from four overlapping views')
     sorting = sub.add_parser('sorting')
     sorting.add_argument('replay', type=Path)
+    sorting.add_argument('--review-video', type=Path, help='Render every annotated sample with its matched contours')
     for check_mode in (check, packages, sorting):
         check_mode.add_argument('--neighbors', action='store_true', help='Recheck touching medium masks with crop features')
         check_mode.add_argument('--small-head', type=Path, help='Use separate crop features for small mask proposals')
@@ -411,9 +420,13 @@ def main():
         original_crops = getattr(args, 'original_crops', False)
         if (tiles or original_crops) and not archive:
             parser.error('This variant requires --originals')
-        with ZipFile(archive) if archive else nullcontext() as originals:
+        video = getattr(args, 'review_video', None)
+        with (ZipFile(archive) if archive else nullcontext()) as originals, (TemporaryDirectory() if video else nullcontext()) as review_dir:
             report = score_replay(args.replay, args.sam, select, sorting=args.command == 'sorting', originals=originals,
-                                  tiles=tiles, original_crops=original_crops)
+                                  tiles=tiles, original_crops=original_crops, review_dir=review_dir)
+            if video:
+                subprocess.run(['ffmpeg', '-v', 'error', '-n', '-framerate', '1', '-i', str(Path(review_dir) / '%04d.png'),
+                                '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', str(video)], check=True)
         print(json.dumps(report, indent=2))
         return
     print(json.dumps(dict(cartons=audit(args.video, args.sam, 'fastsam', crop_filter=select, review=args.review),

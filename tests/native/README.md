@@ -1663,3 +1663,20 @@ Thresholds were 0.80 when evaluating file-004 and 0.85 for file-005.
 The average absolute frame-count error fell from 1.375 to 0.875. This
 development comparison does not establish performance on unseen installations,
 parcel-free video or continuous counting across frames.
+
+### Sampled sorting mask review
+
+Run the following command using the 304-pixel sorting replay that corresponds to
+`tests/belts/sorting-polygons.json` and the mixed-training shared and crop heads.
+The exporter checks the frame names and manual outlines before rendering.
+
+```sh
+python tests/belts/carton_masked_crops.py "$SAM" "$BACKBONE" "$SHARED_HEAD" \
+  sorting "$SORTING_REPLAY" --small-head "$CROP_HEAD" --neighbors \
+  --review-video "$OUT/sorting-review.mp4"
+```
+
+The review displays one annotated sample per second from the two recordings.
+Each reference number is local to the displayed frame. A predicted mask takes
+the same number when the one-to-one assignment meets pixel IoU 0.50. Amber
+marks a missed reference and a red plus marks an unmatched prediction.
