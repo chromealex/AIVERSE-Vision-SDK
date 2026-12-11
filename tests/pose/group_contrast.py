@@ -1,4 +1,4 @@
-"""Evaluate luminance equalization on anonymized group coverage and empty shop views."""
+"""Compare complementary pose passes on group frames and empty shop views."""
 import argparse
 from collections import Counter
 import json
@@ -18,7 +18,24 @@ from mall_review import assign
 from tile_review import same
 
 
-def review(data, runtime, clip):
+def secondary_pass(infer, weights, image_size):
+    if weights is not None:
+        from caviar_single_pass import YOLO, predict_poses
+        model = YOLO(str(weights.resolve(strict=True)))
+        if model.task != 'pose':
+            raise ValueError('Expected COCO pose weights')
+        return 'single_pass', lambda frame: predict_poses(model, frame, image_size)
+
+    equalize = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
+    def contrast(frame):
+        lab = cv2.cvtColor(np.asarray(frame), cv2.COLOR_RGB2LAB)
+        lab[:, :, 0] = equalize.apply(lab[:, :, 0])
+        enhanced = Image.fromarray(cv2.cvtColor(lab, cv2.COLOR_LAB2RGB))
+        return infer(enhanced, compare_agreement=True)[-1]
+    return 'contrast', contrast
+
+
+def review(data, runtime, clip, weights=None, image_size=640):
     name, length, refs, windows = group_samples(data, runtime, clip)
     labels = ElementTree.parse(data/(GROUP_CLIPS[clip][1]+'.xml')).getroot().findall('frame')
     source = data/(name+'.mpg')
@@ -29,8 +46,8 @@ def review(data, runtime, clip):
     cmd = ['ffmpeg', '-v', 'error', '-i', source, '-vf', 'select='+select+',scale=640:480',
            '-fps_mode', 'passthrough', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-']
     infer = load(runtime)
-    equalize = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8,8))
-    counts = {mode:Counter() for mode in ('original','contrast','combined')}
+    mode_name, secondary = secondary_pass(infer, weights, image_size)
+    counts = {mode:Counter() for mode in ('original',mode_name,'combined')}
     observations = {mode:{'left':[], 'right':[]} for mode in counts}
     elapsed = Counter()
     with subprocess.Popen(cmd, stdout=subprocess.PIPE) as stream:
@@ -40,19 +57,16 @@ def review(data, runtime, clip):
             start = perf_counter()
             original = infer(frame, compare_agreement=True)[-1]
             middle = perf_counter()
-            lab = cv2.cvtColor(np.asarray(frame), cv2.COLOR_RGB2LAB)
-            lab[:,:,0] = equalize.apply(lab[:,:,0])
-            enhanced = Image.fromarray(cv2.cvtColor(lab, cv2.COLOR_LAB2RGB))
-            contrast = infer(enhanced, compare_agreement=True)[-1]
+            candidates = secondary(frame)
             enhanced_end = perf_counter()
             combined = list(original)
-            for pose in contrast:
+            for pose in candidates:
                 if not any(same(pose, old) for old in combined):
                     combined.append(pose)
             elapsed['combined'] += perf_counter()-start
             elapsed['original'] += middle-start
-            elapsed['contrast'] += enhanced_end-middle
-            for mode, poses in zip(counts, (original, contrast, combined), strict=True):
+            elapsed[mode_name] += enhanced_end-middle
+            for mode, poses in zip(counts, (original, candidates, combined), strict=True):
                 if i in negatives:
                     counts[mode].update(empty_frames=1, empty_predictions=len(poses))
                     continue
@@ -81,4 +95,6 @@ if __name__ == '__main__':
     for key in ('data','runtime'):
         parser.add_argument(key, type=Path)
     parser.add_argument('--clip', choices=GROUP_CLIPS, required=True)
+    parser.add_argument('--weights', type=Path, help='Use a local COCO pose checkpoint for the secondary pass')
+    parser.add_argument('--image-size', type=int, default=640, help='Secondary model inference resolution')
     print(json.dumps(review(**vars(parser.parse_args())), indent=2))

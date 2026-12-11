@@ -14,6 +14,18 @@ from mall_review import CLIPS, ENTRANCE, ENTRANCE_SHA, SHA, assign, references, 
 from overlay import links
 
 
+def predict_poses(model, image, image_size=640):
+    rgb = np.asarray(image)
+    result, = model.predict(rgb[:, :, ::-1].copy(), imgsz=image_size, conf=.30, device='cpu', verbose=False)
+    poses = []
+    for joints in result.keypoints.data.cpu().numpy():
+        pose = {j: (float(x), float(y)) for j, (x, y, confidence) in enumerate(joints)
+                if j >= 5 and confidence >= .55 and 0 <= x < image.width and 0 <= y < image.height}
+        if len(pose) >= 4 and sum(a in pose and b in pose for a, b in links) >= 3:
+            poses.append(pose)
+    return poses
+
+
 def score_clip(model, directory, clip):
     name, annotation, length = clip
     refs = references(directory / (annotation+'.xml'), name, length)
@@ -22,14 +34,7 @@ def score_clip(model, directory, clip):
     for i, image in samples(directory / (name+'.mpg'), length, refs):
         if i not in refs:
             continue
-        rgb = np.asarray(image)
-        result, = model.predict(rgb[:, :, ::-1].copy(), imgsz=640, conf=.30, device='cpu', verbose=False)
-        poses = []
-        for joints in result.keypoints.data.cpu().numpy():
-            pose = {j: (float(x), float(y)) for j, (x, y, confidence) in enumerate(joints)
-                    if j >= 5 and confidence >= .55 and 0 <= x < image.width and 0 <= y < image.height}
-            if len(pose) >= 4 and sum(a in pose and b in pose for a, b in links) >= 3:
-                poses.append(pose)
+        poses = predict_poses(model, image)
         matched = len(assign(refs[i], poses))
         group = 'multiple' if len(refs[i]) >= 2 else 'single' if refs[i] else 'empty'
         counts[group].update(frames=1, references=len(refs[i]), matched=matched,

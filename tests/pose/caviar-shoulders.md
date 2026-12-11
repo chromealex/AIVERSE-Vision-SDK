@@ -181,3 +181,22 @@ Combined inference gained ten correct shoulder placements across 235
 annotated points. Eight of the ten additional hits were left shoulders.
 The measured CPU throughput was below the Studio export rate of 12 fps in
 all three configurations.
+
+### Second full-frame model on grouped shoppers
+
+Repeat the group contrast command above with `--weights /path/to/yolo11m-pose.pt`
+and `--image-size 640` or `--image-size 1280`. The external checkpoint SHA-256
+is `29b17eaf3a3117cbea906090dbedf9159f7c6a49db58ec8b99ed2dfde1cf6eb2`.
+Both passes see identical source frames. Only the secondary model rescales
+its input. The combined pass retains the original pose when detections overlap.
+
+| Secondary input size | Mode | Matched / 168 | Unmatched on group frames | Predictions on 50 empty frames | Shoulder hits / 235 | CPU inference fps, OneShop / ThreePast |
+| ---: | --- | ---: | ---: | ---: | ---: | --- |
+| 640 | original | 74 | 0 | 0 | 117 | 5.82 / 5.98 |
+| 640 | single_pass | 3 | 0 | 0 | 5 | 9.59 / 10.26 |
+| 640 | combined | 75 | 0 | 0 | 119 | 3.62 / 3.78 |
+| 1280 | original | 74 | 0 | 0 | 117 | 5.47 / 5.46 |
+| 1280 | single_pass | 83 | 0 | 0 | 119 | 3.32 / 3.3 |
+| 1280 | combined | 88 | 0 | 0 | 131 | 2.07 / 2.06 |
+
+These six windows are development samples. Release validation requires independently held-out footage.
