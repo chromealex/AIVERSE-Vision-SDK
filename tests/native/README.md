@@ -2536,3 +2536,20 @@ single-worker runs per version of parcel_rasters --printed-cartons --timing
 gave median processing rates of 25.66 FPS before and 25.91 FPS after
 (macOS arm64, Clang -O3). This times segmentation only. The optimization
 does not change detection thresholds or mask quality.
+
+#### Merged printed-carton mask on the early sorting sample
+
+In file-004 frame 180 the fourth native printed proposal is (36,61,43,51).
+Its mask contains 1,165 pixels and intersects four reference polygons with
+363, 427, 33 and 469 shared pixels respectively. Reference polygons can
+overlap. The best individual mask IoU is 0.310. The proposal rectangle
+covers all 650 pixels of the first reference but achieves only 0.296 IoU
+against it, its best match. Both localization and segmentation span neighbors.
+
+In an offline boundary experiment the repeated-carton pass retained a pixel
+when at least two of its three existing crop scales (0.8, 1.0, 1.25) voted
+for it and the pixel was still unowned. The fourth mask's best IoU became
+0.309. Match / unmatched totals remained 11 / 2 on the four early frames,
+14 / 0 on the six group frames, 34 / 0 on the 16 outline frames, 15 / 0 on
+the eight replay frames and 168 / 35 on the 147 development photos. These
+results did not justify changing the runtime boundaries.
