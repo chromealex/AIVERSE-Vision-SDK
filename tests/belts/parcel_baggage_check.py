@@ -1,5 +1,6 @@
 """Experimental baggage veto for supplementary parcel masks. Uses local checkpoints only."""
 import argparse
+from contextlib import ExitStack
 import io
 import json
 from pathlib import Path
@@ -95,12 +96,22 @@ def apply(model, args):
     params = torch.load(args.head, map_location='cpu', weights_only=True)
     names = json.loads((args.dataset / 'names.json').read_text())
     frames = np.memmap(args.dataset / 'test.rgb', mode='r', dtype=np.uint8).reshape(len(names), 304, 304, 3)
-    with args.predictions.open() as inp, args.output.open('x') as out:
-        for i, (name, line) in enumerate(zip(names, inp, strict=True)):
+    with ExitStack() as stack:
+        inputs = [stack.enter_context(args.predictions.open())]
+        if args.baseline:
+            inputs.append(stack.enter_context(args.baseline.open()))
+        out = stack.enter_context(args.output.open('x'))
+        for i, (name, line, *original) in enumerate(zip(names, *inputs, strict=True)):
             row = json.loads(line)
             if row['image'] != name:
                 raise ValueError('Frame order differs')
-            runs = [r for r in row['runs'] if r]
+            prefix = []
+            if original:
+                base = json.loads(original[0])
+                prefix = base['runs']
+                if base['image'] != name or row['runs'][:len(prefix)] != prefix:
+                    raise ValueError('Candidate does not preserve baseline frame and mask prefix')
+            runs = [r for r in row['runs'][len(prefix):] if r]
             patches = []
             im = Image.fromarray(frames[i])
             for r in runs:
@@ -109,8 +120,9 @@ def apply(model, args):
                 patches.append(crop(im, (x.min(), y.min(), (x+length).max(), y.max()+1)))
             if patches:
                 scores = (features(model, patches) @ params['w'] + params['b']).sigmoid()
-                runs = [r for r, score in zip(runs, scores, strict=True) if score < .9]
-            out.write(json.dumps({'image':name, 'runs':runs}, separators=(',', ':')) + '\n')
+                keep = scores <= .1 if args.require_parcel else scores < .9
+                runs = [r for r, accepted in zip(runs, keep, strict=True) if accepted]
+            out.write(json.dumps({'image':name, 'runs':prefix + runs}, separators=(',', ':')) + '\n')
 
 
 if __name__ == '__main__':
@@ -124,6 +136,9 @@ if __name__ == '__main__':
     check = sub.add_parser('apply')
     for key in ('dataset', 'predictions', 'output'):
         check.add_argument(key, type=Path)
+    check.add_argument('--baseline', type=Path, help='Preserve native mask prefix and classify only additions')
+    check.add_argument('--require-parcel', action='store_true',
+                       help='Require positive parcel evidence (suitcase probability <= 0.10)')
     args = parser.parse_args()
     torch.set_num_threads(3)
     if not args.backbone.is_file():

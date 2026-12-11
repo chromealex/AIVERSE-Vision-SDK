@@ -195,3 +195,25 @@ Counts show **matched / false instances**, with one-to-one mask IoU ≥ 0.50.
 | Negative controls | 174 | 0 | 0 / 0 | 0 / 30 | 0 / 26 | 0 / 0 |
 
 The frame check eliminated all 26 false instances from contour verification on negative controls. It retained two additional fully detected touching pairs on Package-Seg test (29 versus 27), along with two additional false instances. Applying the existing crop stability check to this output restored baseline counts on both test splits and retained only four additional validation matches. These results rule out shipping either combination. The largest measured loss from frame-wide rejection was on Parcel2D, where 105 contour-verified matches disappeared. The surviving false instances on positive Package-Seg frames require instance-level verification.
+
+### Per-instance checks after contour verification
+
+Two offline checks operate on supplementary instances from verified.jsonl. The outline check accepts one exterior contour with solidity ≥ 0.96 whose convex four- to six-corner approximation retains ≥ 94% of its area (Douglas–Peucker tolerance of 2% of perimeter). The appearance check uses the frozen suitcase/parcel classifier described above, requiring suitcase score ≤ 0.10. Both preserve native masks and use the same criteria on all frames.
+
+```sh
+python tests/belts/carton_shape_check.py "$BASELINE_MASKS" "$OUT/verified.jsonl" "$OUT/shape.jsonl"
+python tests/belts/parcel_baggage_check.py yolo11n-seg.pt baggage-head.pt apply "$SPLIT" "$OUT/verified.jsonl" "$OUT/appearance.jsonl" --baseline "$BASELINE_MASKS" --require-parcel
+node tests/belts/full-frame-mask-score.cjs "$SPLIT" "$OUT/appearance.jsonl" "$OUT/appearance-score.json" --pairs
+```
+
+For the combined check, substitute shape.jsonl for verified.jsonl in the second command. Cells give matched / false instances at mask IoU ≥ 0.50.
+
+| Split | Native | Outline | Appearance | Both |
+| --- | ---: | ---: | ---: | ---: |
+| Package-Seg validation | 168 / 35 | 170 / 35 | 172 / 35 | 170 / 35 |
+| Package-Seg test | 338 / 85 | 338 / 85 | 347 / 87 | 338 / 85 |
+| Parcel2D Real | 21 / 17 | 79 / 17 | 23 / 17 | 21 / 17 |
+| Sorting groups | 2 / 0 | 2 / 0 | 2 / 0 | 2 / 0 |
+| Negative controls | 0 / 0 | 0 / 7 | 0 / 0 | 0 / 0 |
+
+All seven false outline detections occurred on the Heathrow baggage carousel. The appearance check removed all control errors but retained only two of the contour check's 127 additional Parcel2D matches. Requiring both checks recovered zero additional test instances in either positive test set. This experiment provides no basis for enabling these filters by default.
