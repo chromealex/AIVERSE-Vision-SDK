@@ -41,13 +41,20 @@ def run(args):
     proposals(frames[0])
     head = torch.load(args.head, map_location='cpu', weights_only=True)
     plain = crop_selector(YOLO(args.backbone).model.cpu().eval(), head)
-    encoder = YOLO(args.backbone).model.cpu().eval().fuse(verbose=False)
-    fused = crop_selector(encoder, head)
-    channels_last = YOLO(args.backbone).model.cpu().eval().fuse(verbose=False)
-    channels_last.to(memory_format=torch.channels_last)
-    packed = crop_selector(channels_last, head)
-    modes = [('baseline', 8, plain), ('fused_8', 8, fused), ('fused_3', 3, fused), ('fused_1', 1, fused),
-             ('channels_last_3', 3, packed)]
+    if args.shared_head:
+        candidate = torch.load(args.shared_head, map_location='cpu', weights_only=True)
+        if not candidate.get('shared'):
+            raise ValueError('Expected a classifier trained with shared full-frame features')
+        shared = crop_selector(YOLO(args.backbone).model.cpu().eval(), candidate)
+        modes = [('baseline', 8, plain), ('shared', 8, shared)]
+    else:
+        encoder = YOLO(args.backbone).model.cpu().eval().fuse(verbose=False)
+        fused = crop_selector(encoder, head)
+        channels_last = YOLO(args.backbone).model.cpu().eval().fuse(verbose=False)
+        channels_last.to(memory_format=torch.channels_last)
+        packed = crop_selector(channels_last, head)
+        modes = [('baseline', 8, plain), ('fused_8', 8, fused), ('fused_3', 3, fused), ('fused_1', 1, fused),
+                 ('channels_last_3', 3, packed)]
     times = {key: [] for key, _, _ in modes}
     rows = {key: [] for key in times}
     hashes = {key: [] for key in times}
@@ -84,8 +91,9 @@ def run(args):
                             identical_frames=sum(a == b for a,b in zip(hashes[key], hashes['baseline'], strict=True)),
                             matches=sum(row['matched'] for row in rows[key]),
                             false_masks=sum(row['proposals']-row['matched'] for row in rows[key]))
+    files = ('sam','backbone','head','shared_head') if args.shared_head else ('sam','backbone','head')
     return dict(results=results, samples=len(frames), repeats=3, platform=platform.platform(), torch=torch.__version__,
-                weights={k:hashlib.sha256(getattr(args,k).read_bytes()).hexdigest() for k in ('sam','backbone','head')},
+                weights={k:hashlib.sha256(getattr(args,k).read_bytes()).hexdigest() for k in files},
                 timing='Warmed inference only, including CPU proposal extraction and classification on 360 x 202 frames.')
 
 
@@ -93,4 +101,5 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ('sam','backbone','head','video'):
         parser.add_argument(key, type=Path)
+    parser.add_argument('--shared-head', type=Path, help='Compare two trained selectors at the same CPU thread count')
     print(json.dumps(run(parser.parse_args()), indent=2))

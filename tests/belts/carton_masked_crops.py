@@ -56,6 +56,38 @@ def crop_vectors(backbone, image, masks, *, context=False):
     return torch.nn.functional.normalize(combined)
 
 
+@torch.inference_mode()
+def frame_vectors(backbone, image, masks, *, context=False):
+    """Pool each proposal from the same spatial feature maps of the full frame."""
+    rgb = cv2.resize(image, (320, 320), interpolation=cv2.INTER_AREA)[:, :, ::-1].copy()
+    activation = torch.from_numpy(rgb).permute(2, 0, 1).unsqueeze(0).float().div_(255)
+    regions = [m.astype(np.float32) for m in masks]
+    if context:
+        for mask in masks:
+            x, y, w, h = cv2.boundingRect(mask.astype(np.uint8))
+            dx, dy = max(1, round(w*.25)), max(1, round(h*.25))
+            rectangle = np.zeros(mask.shape, np.float32)
+            rectangle[max(0, y-dy):y+h+dy, max(0, x-dx):x+w+dx] = 1
+            regions.append(rectangle)
+    pooled = []
+    for index, layer in enumerate(backbone.model):
+        if layer.f != -1:
+            raise ValueError('Expected sequential YOLO11 encoder layers up to layer 10')
+        activation = layer(activation)
+        if index in (4, 6, 10):
+            height, width = activation.shape[2:]
+            weights = torch.from_numpy(np.stack([cv2.resize(r, (width, height), interpolation=cv2.INTER_AREA)
+                                                 for r in regions])).flatten(1)
+            weights /= weights.sum(1, keepdim=True).clamp_min(1e-12)
+            pooled.append(weights @ activation[0].flatten(1).T)
+        if index == 10:
+            break
+    values = torch.nn.functional.normalize(torch.cat(pooled, dim=1))
+    if context:
+        values = torch.nn.functional.normalize(torch.cat(values.chunk(2), dim=1))
+    return values
+
+
 def lscd_examples(photos):
     labels = json.loads((photos / 'instances_train2017.json').read_text())
     if [c['name'] for c in labels['categories']] != ['Carton']:
@@ -111,9 +143,9 @@ def package_examples(archive):
                 break
 
 
-def mined_background(sam, backbone, replay, source, teacher, context):
+def mined_background(sam, backbone, replay, source, teacher, context, shared):
     head = torch.load(teacher, map_location='cpu', weights_only=True)
-    if head.get('context', False) != context:
+    if head.get('context', False) != context or head.get('shared', False) != shared:
         raise ValueError('Mining and training must use the same crop features')
     rows = []
     for name, image in control_images(replay):
@@ -124,7 +156,8 @@ def mined_background(sam, backbone, replay, source, teacher, context):
             continue
         masks = [m for m in result.masks.data.cpu().numpy() > .5 if m.any()]
         if masks:
-            embeddings = crop_vectors(backbone, image, masks, context=context)
+            encode = frame_vectors if shared else crop_vectors
+            embeddings = encode(backbone, image, masks, context=context)
             accepted = embeddings @ head['w'] + head['b'] >= 0
             rows.extend(embeddings[accepted])
     if not rows:
@@ -140,6 +173,7 @@ def fit(args, backbone):
         sources.append(lscd_examples(args.photos))
     if args.command in ('fit-packages', 'fit-mixed'):
         sources.append(package_examples(args.archive))
+    encode = frame_vectors if args.shared else crop_vectors
     examples = chain.from_iterable(sources)
     for name, image, refs in examples:
         result, = sam.predict(image, imgsz=640, conf=.4, iou=.9, retina_masks=True, device='cpu', verbose=False)
@@ -155,7 +189,7 @@ def fit(args, backbone):
                 selected.append(mask)
                 classes.append(float(overlap >= .5))
         if selected:
-            vectors.append(crop_vectors(backbone, image, selected, context=args.context))
+            vectors.append(encode(backbone, image, selected, context=args.context))
     if not vectors:
         raise ValueError('No labeled training proposals')
     x, y = torch.cat(vectors), torch.tensor(classes)
@@ -167,7 +201,7 @@ def fit(args, backbone):
     sample_weights = torch.ones_like(y)
     if getattr(args, 'mine', None):
         teacher, replay, negative_source = args.mine
-        hard = mined_background(sam, backbone, Path(replay), negative_source, teacher, args.context)
+        hard = mined_background(sam, backbone, Path(replay), negative_source, teacher, args.context, args.shared)
         mined_count = len(hard)
         # New hard negatives contribute one tenth of the original total example weight.
         sample_weights = torch.cat((sample_weights, torch.full((len(hard),), .1*len(y)/len(hard))))
@@ -181,7 +215,7 @@ def fit(args, backbone):
         loss.backward()
         return loss
     opt.step(closure)
-    torch.save(dict(w=w.detach(), b=b.detach(), context=args.context, images=files, positives=positives, negatives=len(y)-positives,
+    torch.save(dict(w=w.detach(), b=b.detach(), context=args.context, shared=args.shared, images=files, positives=positives, negatives=len(y)-positives,
                     negative_source=negative_source, mined_count=mined_count),
                args.head)
 
@@ -274,11 +308,12 @@ def score_replay(replay, weights, select, *, sorting=False, originals=None, tile
 
 
 def crop_selector(backbone, head):
+    encode = frame_vectors if head.get('shared', False) else crop_vectors
     def select(image, proposals):
         masks = [p for p in proposals if p.any()]
         if not masks:
             return []
-        vectors = crop_vectors(backbone, image, masks, context=head.get('context', False))
+        vectors = encode(backbone, image, masks, context=head.get('context', False))
         logits = vectors @ head['w'] + head['b']
         return [mask for mask, logit in zip(masks, logits, strict=True) if logit >= 0]
     return select
@@ -288,11 +323,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('sam', 'backbone', 'head'):
         parser.add_argument(name, type=Path)
-    parser.set_defaults(context=False)
+    parser.set_defaults(context=False, shared=False)
     sub = parser.add_subparsers(dest='command', required=True)
     sub.add_parser('fit').add_argument('photos', type=Path)
     sub.add_parser('fit-packages').add_argument('archive', type=Path)
     mixed = sub.add_parser('fit-mixed', help='Fit the same classifier on both training sets')
+    mixed.add_argument('--shared', action='store_true', help='Pool all masks from one full-frame feature encoder pass')
     mixed.add_argument('--context', action='store_true', help='Include an unmasked crop with 25% padding per side')
     mixed.add_argument('--mine', nargs=3, metavar=('TEACHER', 'CONTROL_REPLAY', 'SOURCE'),
                        help='Add false positives from one parcel-free training recording')
