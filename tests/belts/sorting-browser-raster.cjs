@@ -8,7 +8,8 @@ const {multiSizeParcelBoxes} = require('./dense-model.cjs');
 const reference = require('./sorting-demo-reference.json');
 
 async function main() {
-  const [video, panel] = process.argv.slice(2);
+  const [video, panel, option] = process.argv.slice(2);
+  assert.ok(option === undefined || option === '--planes');
   assert.equal(createHash('sha256').update(fs.readFileSync(video)).digest('hex'), reference.sha256);
   const browser = await launchBrowser();
   try {
@@ -65,7 +66,26 @@ async function main() {
           error+=Math.abs(full[k+c]-decoded[start+k+c]);
         rgbErrors.push({index:j,meanAbsoluteError:error/(640*480*3)});
       }
-      console.log(JSON.stringify({index,count,rgbErrors,rgbaSHA256:createHash('sha256').update(pixels).digest('hex')}));
+      let planes;
+      if (option === '--planes') {
+        planes = await frame.evaluate(async () => {
+          const decoded = new VideoFrame(document.querySelector('#beltVideo'));
+          try {
+            if (decoded.format !== 'NV12' || decoded.codedWidth !== 640 || decoded.codedHeight !== 480)
+              throw Error('This probe expects a 640x480 NV12 sorting frame');
+            const layout = [{offset:0,stride:640},{offset:640*480,stride:640}];
+            const packed = new Uint8Array(640*480*3/2);
+            await decoded.copyTo(packed,{layout});
+            const hash = new Uint8Array(await crypto.subtle.digest('SHA-256',packed));
+            return {sha256:Array.from(hash,b=>b.toString(16).padStart(2,'0')).join(''),
+              colorSpace:decoded.colorSpace.toJSON()};
+          } finally { decoded.close(); }
+        });
+        const raw = execFileSync('ffmpeg',['-v','error','-i',video,'-vf','select=eq(n\\,'+index+')',
+          '-frames:v','1','-pix_fmt','nv12','-f','rawvideo','-']);
+        planes.matchesFFmpeg = planes.sha256 === createHash('sha256').update(raw).digest('hex');
+      }
+      console.log(JSON.stringify({index,count,rgbErrors,planes,rgbaSHA256:createHash('sha256').update(pixels).digest('hex')}));
     }
   } finally { await browser.close(); }
 }

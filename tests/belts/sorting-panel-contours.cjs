@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 const {sortingVideo} = require('./sorting-video-fixture.cjs');
 const reference = require('./sorting-demo-reference.json');
-const {openPanel,launchBrowser} = require('./parcel-panel-playback.cjs');
+const {openPanel,launchBrowser,installSamplingControl} = require('./parcel-panel-playback.cjs');
 const {raster, evaluate} = require('./mask-metrics.cjs');
 
 async function seek(page, time) {
@@ -58,6 +58,7 @@ async function main() {
   const browser = await launchBrowser();
   try {
     const page = await openPanel(await browser.newPage(), panel);
+    await installSamplingControl(page);
     await page.locator('#beltFile').setInputFiles(input);
     await page.locator('#beltPlay:enabled').waitFor();
     if (mode === 'multi') await page.check('#beltMultiSize');

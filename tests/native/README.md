@@ -2926,3 +2926,18 @@ Playwright WebKit and 38/38/36 in Chrome. FFmpeg scale=304:304 RGB24 followed
 by the same Node multiscale model yielded 32/32/29. The comparison does not
 establish the source's intended colorimetry. Neither trial justifies retagging
 untagged source videos in the product.
+
+Set PARCEL_SAMPLE=native-canvas in the contour or playback probe to draw
+decoded video at its natural resolution before drawing the detector raster.
+The 90-frame exact inventory count moved from 38 to 43 in Chrome and stayed
+13 in WebKit. With masks, volume and labels, one such playback covered 70
+post-initial frames in Chrome and 64 in WebKit. Timing is descriptive only.
+
+Use sorting-browser-raster.cjs clip.mp4 panel.zip --planes to inspect the
+untagged sorting fixture before RGB conversion. On all five annotated frames,
+both engines supplied NV12 with exactly the same packed Y and UV bytes as
+FFmpeg, verified by SHA-256. Playwright WebKit reported fullRange=true and
+matrix=bt470bg; Chrome reported fullRange=false and matrix=smpte170m.
+Both reported the same primaries and transfer. This identifies conflicting
+range metadata despite identical decoded samples. It does not by itself
+establish which conversions the two canvas implementations applied.

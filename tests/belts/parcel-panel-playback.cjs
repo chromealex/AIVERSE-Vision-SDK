@@ -31,6 +31,29 @@ async function openPanel(page, panel) {
   return element.contentFrame();
 }
 
+// Diagnostic control for video-to-canvas sampling; keep the display canvas untouched.
+async function installSamplingControl(frame) {
+  if (process.env.PARCEL_SAMPLE !== 'native-canvas') return;
+  await frame.evaluate(() => {
+    const source = document.createElement('canvas');
+    const ctx = source.getContext('2d',{willReadFrequently:true});
+    const proto = CanvasRenderingContext2D.prototype;
+    const draw = proto.drawImage;
+    proto.drawImage = function(image, ...args) {
+      if (image instanceof HTMLVideoElement && this.canvas.width === 304 && this.canvas.height === 304 &&
+          args.length === 4 && args[2] === 304 && args[3] === 304) {
+        if (source.width !== image.videoWidth || source.height !== image.videoHeight) {
+          source.width = image.videoWidth;
+          source.height = image.videoHeight;
+        }
+        draw.call(ctx,image,0,0);
+        return draw.call(this,source,...args);
+      }
+      return draw.call(this,image,...args);
+    };
+  });
+}
+
 async function measure(host, panel, video, analysis, volume, mode, inventory) {
   const page = await openPanel(host, panel);
   await page.locator('#beltVideo').waitFor({state: 'attached'});
@@ -38,6 +61,7 @@ async function measure(host, panel, video, analysis, volume, mode, inventory) {
     if (!document.querySelector('#physical').hidden) document.querySelector('#closeTour').click();
     document.querySelector('#demo details').open = true;
   });
+  await installSamplingControl(page);
   await page.locator('#beltFile').setInputFiles(video);
   await page.waitForFunction(() => document.querySelector('#beltVideo').readyState >= 2);
   if (mode !== 'imported') {
@@ -127,5 +151,5 @@ async function main() {
     await browser.close();
   }
 }
-module.exports = {openPanel,launchBrowser};
+module.exports = {openPanel,launchBrowser,installSamplingControl};
 if (require.main === module) main().catch(error => { console.error(error); process.exitCode = 1; });
