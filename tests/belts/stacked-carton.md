@@ -179,3 +179,7 @@ Use the exported sidecar for sorting-3s.mp4 and run `node tests/belts/sorting-de
 | --- | ---: | ---: | ---: | ---: |
 | Confidence 0.25 | 11 | 18 | 1 | 0 |
 | Confidence 0.55, selected on separate validation data | 8 | 3 | 4 | 0 |
+
+For a native comparison, build parcel_rasters from the same checkout and export the same video with tests/native/export_parcel_video.py. Pass the learned sidecar first and the native sidecar second to sorting-demo-score.cjs. It validates both mask timelines and requires identical presentation timestamps. It reports reference appearances found by both or either detector, and scores the learned masks that also match one native mask at IoU ≥ 0.50 without reference labels.
+
+On the three marked frames the native segmenter returned eight correct masks and zero unmatched predictions with the verified printed-carton pass enabled. At confidence 0.25, the dense checkpoint found all eight of these and three additional correct masks among its 29 predictions. Requiring agreement retained eight correct masks, removed 18 unmatched predictions and lost three correct ones. The native default produced the same agreement counts. On frame 45 neither mode recovered all four parcels. The either-detector count uses annotations for diagnosis and cannot serve as a runtime selection rule.

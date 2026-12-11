@@ -11,10 +11,33 @@ const report = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
 const read = parcelAnalysis(report, reference.sha256);
 assert.equal(read.method, 'instance-masks');
 assert.equal(report.frames.length, 90);
+const comparison = process.argv[3] && JSON.parse(fs.readFileSync(process.argv[3], 'utf8'));
+const other = comparison && parcelAnalysis(comparison, reference.sha256);
+if (other) {
+  assert.equal(other.method, 'instance-masks');
+  assert.deepEqual(comparison.us, report.us);
+}
+const jointlyDetected = [], agreementFrames = [];
 const frames = reference.frames.map(({index, polygons}) => {
-  const objects = read(report.us[index] / 1e6);
-  const {masks} = decode(objects.map(box => box.runs));
-  const mask = evaluate(polygons.map(raster), masks);
-  return {image: String(index), expected: polygons.length, mask};
+  const time = report.us[index] / 1e6;
+  const {masks} = decode(read(time).map(box => box.runs));
+  const truth = polygons.map(raster);
+  const detected = truth.map(() => false);
+  const mask = evaluate(truth, masks, detected);
+  const frame = {image: String(index), expected: polygons.length, mask};
+  if (other) {
+    const secondary = decode(other(time).map(box => box.runs)).masks;
+    const secondaryHits = truth.map(() => false);
+    evaluate(truth, secondary, secondaryHits);
+    jointlyDetected.push({index, both: detected.filter((hit, i) => hit && secondaryHits[i]).length,
+      either: detected.filter((hit, i) => hit || secondaryHits[i]).length});
+    // One-to-one agreement between predictions is computed without reference labels.
+    const overlap = evaluate(secondary.map(pixels => [...pixels]), masks);
+    const confirmed = masks.filter((_, i) => overlap[i] >= .50);
+    agreementFrames.push({...frame, mask: evaluate(truth, confirmed)});
+  }
+  return frame;
 });
-console.log(JSON.stringify({metrics: assess(frames), frames}, null, 2));
+const result = {metrics: assess(frames), frames};
+if (other) Object.assign(result, {jointlyDetected, agreement: assess(agreementFrames)});
+console.log(JSON.stringify(result, null, 2));
