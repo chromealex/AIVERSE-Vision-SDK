@@ -73,7 +73,25 @@ def place(points, w, h, previous, *, reserved=None):
             for by in range(8, h-HEIGHT-7, 45):
                 for bx in range(8, w-WIDTH-7, 46):
                     consider(bx, by, 30)
-        _, bx, by = min(options)
+        if options:
+            _, bx, by = min(options)
+        else:
+            # Search edges between badges when the coarse grid is exhausted.
+            # If no free rectangle fits, minimize the overlapping area first.
+            xs = {8, max(8, w-WIDTH-8)}
+            ys = {8, max(8, h-HEIGHT-8)}
+            for a, b in used:
+                xs.update(max(8, min(w-WIDTH-8, a+shift)) for shift in (-WIDTH-7, WIDTH+7))
+                ys.update(max(8, min(h-HEIGHT-8, b+shift)) for shift in (-HEIGHT-7, HEIGHT+7))
+
+            def crowd_cost(position):
+                bx, by = position
+                area = sum(max(0, WIDTH+7-abs(bx-a)) * max(0, HEIGHT+7-abs(by-b))
+                           for a, b in used)
+                ax, ay = anchor(x, y, bx, by)
+                return area, hypot(ax-x, ay-y), bx, by
+
+            bx, by = min(((a, b) for a in xs for b in ys), key=crowd_cost)
         used.append((bx, by))
         output[i] = (x, y, bx, by)
     previous[:] = output

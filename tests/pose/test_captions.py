@@ -47,3 +47,15 @@ class CaptionTests(TestCase):
         c.assign(poses[::-1])
         c.place(poses[::-1],800,540,layout)
         self.assertEqual(layout,original[::-1])
+
+    def test_dense_frame_keeps_a_badge_for_every_pose(self):
+        from nearby import HEIGHT, WIDTH, place
+
+        poses = [{5: (35+x, 40+y), 6: (47+x, 40+y), 11: (38+x, 66+y)}
+                 for y in range(0, 350, 70) for x in range(0, 576, 72)]
+        layout = []
+        for frame in (poses, poses[::-1], [], poses[:2]):
+            place(frame, 640, 480, layout)
+            self.assertEqual(len(layout), len(frame))
+            for _, _, x, y in layout:
+                self.assertTrue(0 <= x <= 640-WIDTH and 0 <= y <= 480-HEIGHT)
