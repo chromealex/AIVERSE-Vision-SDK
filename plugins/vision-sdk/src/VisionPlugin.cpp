@@ -1,3 +1,4 @@
+#include "ParcelCall.h"
 #include "engine/platform/PluginJson.h"
 #include "engine/platform/Plugins.h"
 
@@ -26,6 +27,10 @@ public:
     void call(const std::string& method, const std::string& argsJson, plugins::Reply reply) override {
         if (method == "init" || method == "lifecycle") {
             reply.ok();
+            return;
+        }
+        if (method == "parcels.segment") {
+            aiverse::vision::parcelCall(argsJson, reply);
             return;
         }
         std::lock_guard<std::mutex> lock(mutex_);

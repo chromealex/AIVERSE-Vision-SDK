@@ -19,7 +19,8 @@ set(engine_sources
     engine/services/Social.cpp
     engine/ui/UiLua.cpp)
 list(TRANSFORM engine_sources PREPEND "${AIVERSE_ROOT}/")
-add_executable(camera_registry camera_registry.cpp ../../plugins/vision-sdk/src/VisionPlugin.cpp ${engine_sources})
+add_executable(camera_registry camera_registry.cpp ../../plugins/vision-sdk/src/VisionPlugin.cpp
+    ../../plugins/vision-sdk/src/ParcelCall.cpp ../../plugins/vision-sdk/src/ParcelSegmentation.cpp ${engine_sources})
 target_compile_features(camera_registry PRIVATE cxx_std_20)
 target_include_directories(camera_registry PRIVATE "${AIVERSE_ROOT}" "${AIVERSE_ROOT}/third_party/lua")
 target_link_libraries(camera_registry PRIVATE "${engine_library}" "${lua_library}")
@@ -27,3 +28,5 @@ if(APPLE)
     target_link_options(camera_registry PRIVATE -Wl,-dead_strip)
 endif()
 add_test(NAME camera_registry COMMAND camera_registry)
+add_executable(parcel_rasters parcel_rasters.cpp ../../plugins/vision-sdk/src/ParcelSegmentation.cpp)
+target_compile_features(parcel_rasters PRIVATE cxx_std_17)

@@ -22,7 +22,7 @@ def package():
             entry.create_system = 3
             entry.external_attr = 0o100644 << 16
             data = path.read_bytes()
-            if path.suffix in {'.cpp', '.h', '.json', '.md'}:
+            if path.suffix in {'.cpp', '.h', '.inc', '.json', '.md'}:
                 data = data.replace(b'\r\n', b'\n')
             archive.writestr(entry, data, compress_type=zipfile.ZIP_DEFLATED)
     print(hashlib.sha256(output.read_bytes()).hexdigest(), output.name)

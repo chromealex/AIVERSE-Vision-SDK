@@ -36,3 +36,28 @@ end)
 ```
 
 From a Vision SDK source checkout, run `python3 scripts/native_package.py` to build the runtime ZIP. Extract that ZIP into your game's `plugins/` directory.
+
+## Experimental conveyor parcel masks
+
+Resize a complete RGB or RGBA video frame to 304 × 304 and retain the transform for drawing masks on the source frame. With C++ frame buffers, include `ParcelSegmentation.h` from the plugin's `src/` directory and call `aiverse::vision::segmentParcels(pixels, byteCount, channels)`. This synchronous function returns `boxes` in raster pixels and a row-major `owners` raster with a zero background and one-based box indices.
+
+The engine bridge method `parcels.segment` takes integer `channels` (3 or 4) and `pixelsBase64` (standard padded base64 of the raw interleaved pixels). It runs inference on the calling thread. The engine delivers its callback on a later pump. The result contains `width`, `height`, `objects` and `maskRuns`. Each object has pixel coordinates `x,y,w,h`. Each run is `[start,length,owner]` with a zero-based linear pixel offset and one-based object index. Runs can cross rows. Unlisted pixels are background. IDs are local to the current frame.
+
+```lua
+plugins.call("vision-sdk", "parcels.segment", {
+    channels = 3,
+    pixelsBase64 = frameRGBBase64
+}, function(ok, frame)
+    if ok then print(#frame.objects, #frame.maskRuns) else print(frame) end
+end)
+```
+
+This native implementation uses the dense detector's single 224-pixel pass, its texture gate, foreground-core filtering and the 24-pixel mask model. It uses bilinear mask interpolation with exclusive foreground assignment. Studio's multi-scale proposal recovery and boundary refinements are separate processing steps.
+
+| Regression sample | Frames | Reference parcels | Predicted | Masks matched at IoU ≥ 0.50 |
+| --- | ---: | ---: | ---: | ---: |
+| Package-Seg test | 292 | 2,389 | 423 | 337 |
+| Two overhead sorting clips (file-004 and file-005) | 6 | 22 | 2 | 2 |
+| Empty control frames | 174 | 0 | 0 | 0 |
+
+On the Package-Seg replay, mask precision was 79.7% and recall was 14.1%. Crowded scenes remain undercounted.

@@ -1,0 +1,219 @@
+#include "ParcelSegmentation.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <stdexcept>
+#include <utility>
+
+namespace aiverse::vision {
+namespace {
+constexpr int side = parcelSide;
+constexpr int area = side * side;
+struct PackedLayer {
+    int step, kernel, outputs;
+    const float* scales;
+    const float* biases;
+    const int8_t* weights;
+};
+#include "ParcelWeights.inc"
+static_assert(sizeof(gate)/sizeof(gate[0]) == 1 + 2 + 2*5*12 + 3*64, "Unexpected texture gate dimensions");
+
+struct Layer {
+    int stride, dilation, kernel, outputs, inputs;
+    std::vector<float> weights;
+    const float* biases;
+};
+
+template<size_t N>
+std::vector<Layer> unpack(const PackedLayer (&packed)[N], int inputs, bool dilated) {
+    std::vector<Layer> result;
+    for (const auto& p : packed) {
+        Layer layer{dilated ? 1 : p.step, dilated ? p.step : 1, p.kernel, p.outputs, inputs, {}, p.biases};
+        const int width = inputs * p.kernel * p.kernel;
+        for (int i = 0; i < p.outputs * width; ++i)
+            layer.weights.push_back(p.weights[i] * p.scales[i / width]);
+        result.push_back(std::move(layer));
+        inputs = p.outputs;
+    }
+    return result;
+}
+
+std::vector<float> convolve(std::vector<float> input, int size, const std::vector<Layer>& layers) {
+    for (const auto& layer : layers) {
+        const int outSize = size / layer.stride, plane = outSize * outSize;
+        const int width = layer.inputs * layer.kernel * layer.kernel;
+        std::vector<float> output(plane * layer.outputs), patch(width);
+        for (int y = 0; y < outSize; ++y) for (int x = 0; x < outSize; ++x) {
+            int k = 0;
+            for (int z = 0; z < layer.inputs; ++z) for (int j = 0; j < layer.kernel; ++j) {
+                const int sy = y * layer.stride + (j - layer.kernel / 2) * layer.dilation;
+                for (int i = 0; i < layer.kernel; ++i) {
+                    const int sx = x * layer.stride + (i - layer.kernel / 2) * layer.dilation;
+                    patch[k++] = sx < 0 || sx >= size || sy < 0 || sy >= size ? 0 : input[(z * size + sy) * size + sx];
+                }
+            }
+            for (int n = 0; n < layer.outputs; ++n) {
+                const float* weights = layer.weights.data() + n * width;
+                double sum = layer.biases[n];
+                for (int i = 0; i < width; ++i) sum += double(patch[i]) * weights[i];
+                output[n * plane + y * outSize + x] = layer.kernel == 1 ? sum : std::max(0., sum);
+            }
+        }
+        size = outSize;
+        input = std::move(output);
+    }
+    return input;
+}
+
+bool passesTextureGate(const uint8_t* data, int channels) {
+    std::vector<double> gray(area), chroma(area);
+    double sum = 0, squares = 0;
+    for (int i = 0; i < area; ++i) {
+        const auto* p = data + channels * i;
+        gray[i] = (p[0] + 2 * p[1] + p[2]) / 4.;
+        chroma[i] = std::max({p[0],p[1],p[2]}) - std::min({p[0],p[1],p[2]});
+        sum += gray[i];
+        squares += gray[i] * gray[i];
+    }
+    const double mean = sum / area, sd = std::sqrt(std::max(0., squares / area - mean * mean));
+    if (sd < 4) return false;
+    const double scale = std::max(12., sd);
+    int index = 0;
+    double evidence = gate[index++];
+    auto add = [&](double value) { evidence += value * gate[index++]; };
+    add(mean);
+    add(sd);
+    for (const auto* field : {&gray, &chroma}) for (int step : {1,3,7,15,29}) {
+        int count = 0;
+        double total = 0, sq = 0, corners = 0, edges = 0;
+        std::array<int,8> bins{};
+        for (int y = step; y < side-step; y += 3) for (int x = step; x < side-step; x += 3) {
+            const int i = y * side + x, d = step * side;
+            const auto& f = *field;
+            const double dx = std::abs(f[i+step]-f[i-step]), dy = std::abs(f[i+d]-f[i-d]);
+            const double v = (dx+dy)/scale, change = std::abs(4*f[i]-f[i-step]-f[i+step]-f[i-d]-f[i+d])/scale;
+            ++bins[std::min(7, int(std::log2(1 + 24*change)))];
+            total += v; sq += v*v; corners += std::min(dx,dy)/scale; edges += std::max(dx,dy)/scale;
+            ++count;
+        }
+        for (double s : {total,sq,corners,edges}) add(s/count);
+        for (int bin : bins) add(double(bin)/count);
+    }
+    for (int span : {8,16,32}) {
+        std::array<int,64> hist{};
+        int count = 0;
+        for (int y = 0; y <= side-span; y += span/2) for (int x = 0; x <= side-span; x += span/2) {
+            double total = 0, sq = 0, colour = 0;
+            int light = 0, ink = 0;
+            for (int j = y; j < y+span; ++j) for (int i = x; i < x+span; ++i) {
+                const int p = j*side+i;
+                total += gray[p]; sq += gray[p]*gray[p]; colour += chroma[p];
+                light += gray[p] > mean+sd; ink += gray[p] < mean-.6*sd;
+            }
+            const int n = span*span;
+            const double avg = total/n, sdBlock = std::sqrt(std::max(0., sq/n-avg*avg))/scale;
+            const int tone = std::clamp(int(std::floor(2+(avg-mean)/scale)),0,3);
+            ++hist[16*tone + 4*std::min(3,int(sdBlock*3)) + 2*(colour/n < scale*.4) + (light > n*.08 && ink > n*.04)];
+            ++count;
+        }
+        for (int bin : hist) add(double(bin)/count);
+    }
+    return evidence >= 0;
+}
+
+double overlap(const ParcelBox& a, const ParcelBox& b) {
+    const int intersection = std::max(0,std::min(a.x+a.w,b.x+b.w)-std::max(a.x,b.x)) *
+                             std::max(0,std::min(a.y+a.h,b.y+b.h)-std::max(a.y,b.y));
+    return double(intersection)/(a.w*a.h + b.w*b.h - intersection);
+}
+
+std::vector<ParcelBox> detect(const uint8_t* data, int channels) {
+    constexpr int size = 224, grid = size/8, plane = grid*grid;
+    std::vector<float> input(3*size*size);
+    for (int y = 0; y < size; ++y) for (int x = 0; x < size; ++x) {
+        const double sx = (x+.5)*side/size-.5, sy = (y+.5)*side/size-.5;
+        const int left = int(sx), top = int(sy), pos = (top*side+left)*channels;
+        const double tx = sx-left, ty = sy-top;
+        for (int z = 0; z < 3; ++z) {
+            const auto* p = data+pos+z;
+            const double upper = (1-tx)*p[0]+tx*p[channels];
+            const double lower = (1-tx)*p[side*channels]+tx*p[(side+1)*channels];
+            input[(z*size+y)*size+x] = ((1-ty)*upper + ty*lower - 128)/96;
+        }
+    }
+    static const auto model = unpack(denseLayers, 3, false);
+    const auto logits = convolve(std::move(input), size, model);
+    std::vector<ParcelBox> candidates, selected;
+    constexpr double unit = double(side)/grid;
+    for (int i = 0; i < plane; ++i) {
+        if (logits[i] < -.25) continue;
+        const double cx = (i%grid+.5+logits[plane+i])*unit, cy = (i/grid+.5+logits[2*plane+i])*unit;
+        const double dx = 1.5*unit*std::exp(double(logits[3*plane+i])), dy = 2.5*unit*std::exp(double(logits[4*plane+i]));
+        auto edge = [](double n) { return int(std::clamp(std::floor(n+.5),0.,double(side))); };
+        ParcelBox b{edge(cx-dx),edge(cy-dy),0,0,logits[i]};
+        b.w = edge(cx+dx)-b.x; b.h = edge(cy+dy)-b.y;
+        if (b.w >= 5 && b.h >= 5) candidates.push_back(b);
+    }
+    std::stable_sort(candidates.begin(), candidates.end(), [](const auto& a, const auto& b){ return a.score > b.score; });
+    for (const auto& b : candidates)
+        if (std::none_of(selected.begin(),selected.end(),[&](const auto& a){return overlap(a,b)>.4;})) selected.push_back(b);
+    return selected;
+}
+
+struct MaskCrop {
+    double left, top, dx, dy;
+    std::vector<float> logits;
+};
+MaskCrop maskCrop(const uint8_t* data, int channels, const ParcelBox& b) {
+    constexpr int size = 24, plane = size*size;
+    MaskCrop crop{b.x-.2*b.w,b.y-.2*b.h,1.4*b.w/size,1.4*b.h/size,{}};
+    std::vector<float> input(5*plane);
+    for (int i = 0; i < plane; ++i) {
+        const double u = i%size+.5, v = i/size+.5;
+        const int x = std::clamp(int(std::floor(crop.left+u*crop.dx)),0,side-1);
+        const int y = std::clamp(int(std::floor(crop.top+v*crop.dy)),0,side-1);
+        for (int z = 0; z < 3; ++z) input[z*plane+i] = data[(y*side+x)*channels+z];
+        input[3*plane+i] = std::abs(u/12-1);
+        input[4*plane+i] = std::abs(v/12-1);
+    }
+    for (int z = 0; z < 3; ++z) {
+        float* channel = input.data()+z*plane;
+        double sum = 0, sq = 0;
+        for (int i = 0; i < plane; ++i) {sum += channel[i]; sq += channel[i]*channel[i];}
+        const double mean = sum/plane, stddev = std::sqrt(std::max(576.,sq/plane-mean*mean));
+        for (int i = 0; i < plane; ++i) channel[i] = (channel[i]-mean)/stddev;
+    }
+    static const auto model = unpack(maskLayers,5,true);
+    crop.logits = convolve(std::move(input),size,model);
+    return crop;
+}
+} // namespace
+
+ParcelFrame segmentParcels(const uint8_t* pixels, size_t byteCount, int channels) {
+    if (!pixels || (channels != 3 && channels != 4) || byteCount != size_t(channels)*area)
+        throw std::invalid_argument("Expected one 304 by 304 interleaved RGB or RGBA raster");
+    ParcelFrame result{{},std::vector<uint16_t>(area)};
+    if (!passesTextureGate(pixels,channels)) return result;
+    std::vector<float> strength(area);
+    for (const auto& b : detect(pixels,channels)) {
+        const auto crop = maskCrop(pixels,channels,b);
+        const auto core = std::count_if(crop.logits.begin(),crop.logits.end(),[](float v){return v>2;});
+        if (core + 45*b.score < 140) continue;
+        result.boxes.push_back(b);
+        const auto id = static_cast<uint16_t>(result.boxes.size());
+        for (int y = std::max(0,int(std::floor(crop.top))); y < std::min(side,int(std::ceil(crop.top+24*crop.dy))); ++y)
+            for (int x = std::max(0,int(std::floor(crop.left))); x < std::min(side,int(std::ceil(crop.left+24*crop.dx))); ++x) {
+                const double u = (x+.5-crop.left)/crop.dx-.5, v = (y+.5-crop.top)/crop.dy-.5;
+                if (u<0 || v<0 || u>=23 || v>=23) continue;
+                const int i = int(u), j = int(v), base = j*24+i;
+                const double a = u-i, t = v-j;
+                const auto& logits = crop.logits;
+                const float score = (1-t)*((1-a)*logits[base]+a*logits[base+1]) + t*((1-a)*logits[base+24]+a*logits[base+25]);
+                const int pos = y*side+x;
+                if (score > strength[pos]) { strength[pos] = score; result.owners[pos] = id; }
+            }
+    }
+    return result;
+}
+}

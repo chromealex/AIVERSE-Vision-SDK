@@ -1,0 +1,28 @@
+// Usage: node score_parcels.cjs dataset native-output.jsonl
+// Pixel-centre rasterization and greedy mask assignment match the Studio evaluation.
+const fs = require('node:fs');
+const path = require('node:path');
+const assert = require('node:assert/strict');
+const {raster, evaluate} = require('../belts/mask-metrics.cjs');
+const [dataset, results] = process.argv.slice(2);
+const polygons = JSON.parse(fs.readFileSync(path.join(dataset, 'polygons.json')));
+const frames = fs.readFileSync(results, 'utf8').trim().split('\n').map(line => JSON.parse(line));
+assert.equal(frames.length, polygons.length);
+let expected = 0, predicted = 0, matched = 0, emptyMasks = 0;
+for (const [i, frame] of frames.entries()) {
+  const reference = polygons[i].map(raster);
+  const items = frame.objects.map(() => new Set());
+  let end = 0;
+  for (const [offset, length, owner] of frame.maskRuns) {
+    assert.ok(offset >= end && length > 0 && offset + length <= 304 * 304);
+    assert.ok(Number.isInteger(owner) && owner >= 1 && owner <= items.length);
+    end = offset + length;
+    for (let p = offset; p < end; p++) items[owner - 1].add(p);
+  }
+  expected += reference.length;
+  predicted += items.length;
+  matched += evaluate(reference, items).filter(iou => iou >= .5).length;
+  emptyMasks += items.filter(item => !item.size).length;
+}
+console.log(JSON.stringify({frames: frames.length, expected, predicted, matched,
+  missed: expected - matched, unmatched: predicted - matched, emptyMasks}));

@@ -11,6 +11,9 @@ extern "C" {
 }
 #include <cassert>
 #include <cstdio>
+#include <cstdlib>
+#include <fstream>
+#include <iterator>
 
 int main() {
     namespace plugins = aiverse::plugins;
@@ -39,6 +42,8 @@ int main() {
     for (int i = 2; i < 32; ++i)
         assert(call("cameras.add", "{}")["id"].s == "camera-" + std::to_string(i));
 
+    call("parcels.segment", R"({"channels":5,"pixelsBase64":""})", false);
+    call("parcels.segment", R"({"channels":4,"pixelsBase64":"aa=="})", false);
     lua_State* state = luaL_newstate();
     luaL_openlibs(state);
     auto run = [&](const char* code) {
@@ -52,6 +57,9 @@ int main() {
         services.attach(state, std::make_shared<bool>(true), [](const char*, const aiverse::Json&){});
         run(R"(
             assert(plugins.available("vision-sdk"))
+            plugins.call("vision-sdk", "parcels.segment", {channels=3,pixelsBase64=string.rep("A",369664)}, function(ok, frame)
+                blankOK = ok and frame.width == 304 and frame.height == 304 and #frame.objects == 0 and #frame.maskRuns == 0
+            end)
             plugins.call("vision-sdk", "cameras.list", nil, function(ok, data)
                 listOK = ok and #data == 31 and data[1].source == "first.mp4"
             end)
@@ -60,7 +68,27 @@ int main() {
             end)
         )");
         plugins::pump();
-        run("assert(listOK and addOK)");
+        run("assert(listOK and addOK and blankOK)");
+        if (const char* path = std::getenv("VISION_POSITIVE_RGB_BASE64")) {
+            std::ifstream input(path, std::ios::binary);
+            std::string pixels{std::istreambuf_iterator<char>{input}, {}};
+            assert(!pixels.empty());
+            const auto cpp = call("parcels.segment", "{\"channels\":3,\"pixelsBase64\":\"" + pixels + "\"}");
+            assert(!cpp["objects"].arr.empty() && !cpp["maskRuns"].arr.empty());
+            lua_pushlstring(state,pixels.data(),pixels.size());
+            lua_setglobal(state,"positivePixels");
+            run(R"(
+                plugins.call("vision-sdk", "parcels.segment", {channels=3, pixelsBase64=positivePixels}, function(ok, frame)
+                    if ok then positiveFrame = frame end
+                end)
+            )");
+            plugins::pump();
+            lua_pushinteger(state,cpp["objects"].arr.size());
+            lua_setglobal(state,"expectedBoxes");
+            lua_pushinteger(state,cpp["maskRuns"].arr.size());
+            lua_setglobal(state,"expectedRuns");
+            run("assert(#positiveFrame.objects == expectedBoxes and #positiveFrame.maskRuns == expectedRuns)");
+        }
         assert(call("cameras.list", "{}").arr.back()["source"].s == "last.mp4");
         services.detach();
     }

@@ -1,5 +1,12 @@
 {
   "name": "vision-sdk",
-  "description": "AIVERSE Vision source registry for game code and UI Lua scripts.",
-  "cpp": { "sources": ["src/*.cpp"] }
+  "description": "AIVERSE Vision source registry and experimental conveyor parcel instance segmentation for game C++ and UI Lua.",
+  "cpp": {
+    "sources": [
+      "src/*.cpp"
+    ]
+  },
+  "notices": [
+    "MODEL-NOTICES.md"
+  ]
 }
