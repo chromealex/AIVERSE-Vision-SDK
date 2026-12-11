@@ -114,13 +114,15 @@ def cached_model(data, providers, batch):
     return graph.SerializeToString(), [(name, dict(flags, ModelCacheDirectory=str(root))), *providers[1:]]
 
 
-def load(runtime, *, include_tiles=False, verify_moderate=False, coreml=False, batch_tiles=False, small_poses=False, fast_batches=False):
+def load(runtime, *, include_tiles=False, verify_moderate=False, coreml=False, batch_tiles=False, small_poses=False, fast_batches=False, cpu_threads=4):
     if fast_batches and not batch_tiles:
         raise ValueError("Fast batches require batched tiles")
     if batch_tiles and not (coreml and include_tiles):
         raise ValueError("Batched tiles require Core ML and tile evaluation")
     opts = rt.SessionOptions()
-    opts.intra_op_num_threads = 4
+    if cpu_threads < 1:
+        raise ValueError("CPU thread count must be positive")
+    opts.intra_op_num_threads = cpu_threads
     if fast_batches:
         opts.add_session_config_entry('session.intra_op.allow_spinning', '0')
     primary = opts

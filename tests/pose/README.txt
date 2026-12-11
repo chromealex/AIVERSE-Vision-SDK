@@ -482,3 +482,16 @@ zero unpaired poses and 15/15 correct joints. The mirrored mode reproduced these
 aggregate counts. The four-view scan on group photos recovered one more person
 and one more correct joint, raised unpaired poses to nine and still completed
 11/23 photos. These fixed photographs do not measure video latency or continuity.
+
+Число потоков CPU при экспорте
+------------------------------
+process_video.py принимает --cpu-threads N. По умолчанию каждая сессия ONNX
+использует четыре потока. Для проверки на своей машине запустите
+python tests/pose/pose_cpu_threads.py CAVIAR_DIR RUNTIME
+Тест использует 18 кадров из двух записей магазина и два прогона для каждой
+настройки в обратном порядке. Сборка модели, прогрев и декодирование не входят
+в замер распознавания. Для 1, 2, 4 и 8 потоков получены 1,47, 2,82, 5,48
+и 9,03 кадра/с соответственно. Порядок поз и координаты суставов совпали во
+всех прогонах. Полный экспорт одного и того же фрагмента из 24 кадров с
+--mirror-agreement занял 4,93 с на четырёх потоках и 3,49 с на восьми.
+Оба файла .pose.json совпали побайтно. Результаты относятся к этой машине.

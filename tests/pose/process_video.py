@@ -23,7 +23,7 @@ def decode_command(source, width, height, fps):
             '-vf', filters, '-pix_fmt', 'rgb24', '-f', 'rawvideo', 'pipe:1']
 
 
-def process(source, runtime, output, *, mirror_agreement=False):
+def process(source, runtime, output, *, mirror_agreement=False, cpu_threads=4):
     if not output.name.endswith('.pose.json'):
         raise ValueError('Choose an output filename ending in .pose.json')
     source = source.resolve(strict=True)
@@ -31,7 +31,7 @@ def process(source, runtime, output, *, mirror_agreement=False):
     for name in ('rtmo.zip', 'rtm.zip'):
         if hashlib.sha256((runtime / name).read_bytes()).hexdigest() != digests['Runtime/' + name]:
             raise ValueError('Unexpected model archive: ' + name)
-    infer = load(runtime)
+    infer = load(runtime, cpu_threads=cpu_threads)
     width, height, fps = 640, 480, 12
     size = width * height * 3
     decode = decode_command(source, width, height, fps)
@@ -70,5 +70,10 @@ if __name__ == '__main__':
         parser.add_argument(argument, type=Path)
     parser.add_argument('--mirror-agreement', action='store_true',
                         help='Include experimental poses supported by corresponding mirrored joints')
+    parser.add_argument('--cpu-threads', type=int, default=4,
+                        help='Number of CPU threads per ONNX inference session (default: 4)')
     args = parser.parse_args()
-    print(process(args.source, args.runtime, args.output, mirror_agreement=args.mirror_agreement), 'frames')
+    if args.cpu_threads < 1:
+        parser.error('CPU thread count must be positive')
+    print(process(args.source, args.runtime, args.output, mirror_agreement=args.mirror_agreement,
+                  cpu_threads=args.cpu_threads), 'frames')
