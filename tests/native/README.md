@@ -2788,3 +2788,19 @@ Ordered boxes and mask runs were byte-identical across the 90-frame replay,
 292 Package-Seg test and 147 development photos (default mode), 174 empty
 controls, six sorting-group frames and 22 baggage-line frames (printed mode).
 The native camera registry, exit-with-frame and texture-bin tests also passed.
+
+#### Packaged parcel panel playback with labels
+
+Run `node tests/belts/parcel-panel-playback.cjs [--volume] clip.mp4 panel.zip`
+with Playwright and Chrome installed. Place the native export at
+`clip.mp4.parcels.json`. The test opens the packaged panel in a sandboxed
+iframe, enables masks and callouts, and checks the displayed parcel count
+against the export at each observed media timestamp.
+
+On sorting-3s (30 Hz, 90 frames, two to six exported boxes per frame),
+three alternating runs per mode covered all 89 timestamps after the
+initial frame with zero decoder drops. The 95th percentile of synchronous
+video callback time was 2.5–2.7 ms with 2D contours and 10.5–11.5 ms
+with volume enabled. These are Chrome playback measurements with a
+precomputed segmentation report. Native Studio, live inference, GPU
+presentation latency and detection accuracy are outside this measurement.

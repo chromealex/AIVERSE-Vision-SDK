@@ -1,13 +1,32 @@
 // Replay one mask-bearing MP4 at normal speed and time the panel's video callbacks.
-// Usage: node parcel-panel-playback.cjs video.mp4 before.html after.html [more panels...]
+// Usage: node parcel-panel-playback.cjs [--volume] video.mp4 panel.html|panel.zip [more panels...]
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {chromium} = require('playwright');
 
-async function measure(page, panel, video, analysis) {
-  await page.goto(pathToFileURL(panel).href);
+async function openPanel(page, panel) {
+  if (!panel.endsWith('.zip')) {
+    await page.goto(pathToFileURL(panel).href);
+    return page;
+  }
+  const html = require('node:child_process').execFileSync('unzip', ['-p', panel, 'vision-sdk/panel.html'],
+    {encoding: 'utf8', maxBuffer: 8 * 1024 * 1024});
+  await page.route('http://localhost/', route => route.fulfill({contentType: 'text/html',
+    body: '<iframe style="width:1000px;height:720px" sandbox="allow-scripts allow-downloads"></iframe>'}));
+  await page.goto('http://localhost/');
+  await page.locator('iframe').evaluate((frame, html) => { frame.srcdoc = html; }, html);
+  const shell = page.frameLocator('iframe');
+  await shell.locator('nav summary').click();
+  await shell.locator('nav #parcels').click();
+  const element = await shell.locator('iframe[title=warehouse]').elementHandle();
+  return element.contentFrame();
+}
+
+async function measure(host, panel, video, analysis, volume) {
+  const page = await openPanel(host, panel);
+  await page.locator('#beltVideo').waitFor({state: 'attached'});
   await page.evaluate(() => {
     if (!document.querySelector('#physical').hidden) document.querySelector('#closeTour').click();
     document.querySelector('#demo details').open = true;
@@ -17,17 +36,19 @@ async function measure(page, panel, video, analysis) {
   await page.locator('#beltAnalysis').setInputFiles(video + '.parcels.json');
   await page.waitForFunction(() => document.querySelector('#beltOffline').checked);
   await page.check('#beltMasks');
-  await page.uncheck('#beltVolume');
+  await page.setChecked('#beltVolume', volume);
+  await page.check('#beltOverlay');
   await page.selectOption('#beltSpeed', '1');
   const duration = await page.evaluate(() => {
     const video = document.querySelector('#beltVideo');
     const original = video.requestVideoFrameCallback.bind(video);
-    window.parcelSample = {times: [], costs: [], before: video.getVideoPlaybackQuality()};
+    window.parcelSample = {times: [], counts: [], costs: [], before: video.getVideoPlaybackQuality()};
     video.requestVideoFrameCallback = cb => original((now, meta) => {
       const start = performance.now();
       cb(now, meta);
       window.parcelSample.times.push(Math.round(meta.mediaTime * 1e6));
       window.parcelSample.costs.push(performance.now() - start);
+      window.parcelSample.counts.push(document.querySelector('#beltCount').textContent);
     });
     return video.duration;
   });
@@ -35,21 +56,27 @@ async function measure(page, panel, video, analysis) {
   await page.waitForFunction(() => document.querySelector('#beltVideo').ended, null,
                              {timeout: 10000 + Math.ceil(duration * 2000)});
   const result = await page.evaluate(() => {
-    const {before, times, costs} = window.parcelSample;
+    const {before, times, costs, counts} = window.parcelSample;
     const after = document.querySelector('#beltVideo').getVideoPlaybackQuality();
-    return {times, costs, dropped: after.droppedVideoFrames - before.droppedVideoFrames};
+    return {times, costs, counts, dropped: after.droppedVideoFrames - before.droppedVideoFrames};
   });
   const expected = new Set(analysis.us);
   assert.ok(result.times.length && result.times.every(t => expected.has(t)), 'Unexpected media timestamps');
+  const countsByTime = new Map(analysis.us.map((t, i) => [t, analysis.frames[i].length]));
+  result.times.forEach((t, i) => assert.equal(result.counts[i], 'В кадре: ' + countsByTime.get(t),
+    'Parcel count at ' + t + ' microseconds'));
   const covered = new Set(result.times);
   const costs = result.costs.sort((a,b) => a-b);
-  console.log(JSON.stringify({panel, sourceFrames: expected.size, callbackFrames: covered.size,
+  console.log(JSON.stringify({panel, volume, sourceFrames: expected.size, callbackFrames: covered.size,
     missedAfterFirst: analysis.us.slice(1).filter(t => !covered.has(t)).length,
     decoderDrops: result.dropped, callbackP95ms: costs[Math.ceil(.95 * costs.length)-1]}));
 }
 
 async function main() {
-  const [clip, ...panels] = process.argv.slice(2);
+  const args = process.argv.slice(2);
+  const volume = args[0] === '--volume';
+  if (volume) args.shift();
+  const [clip, ...panels] = args;
   assert.ok(clip && panels.length);
   const video = path.resolve(clip);
   const analysis = JSON.parse(fs.readFileSync(video + '.parcels.json'));
@@ -58,7 +85,7 @@ async function main() {
   try {
     for (const panel of panels) {
       const page = await browser.newPage();
-      await measure(page, path.resolve(panel), video, analysis);
+      await measure(page, path.resolve(panel), video, analysis, volume);
       await page.close();
     }
   } finally {
