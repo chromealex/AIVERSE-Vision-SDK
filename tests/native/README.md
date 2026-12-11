@@ -9,6 +9,21 @@ build/parcel_rasters < "$D/test.rgb" > parcel-instances.jsonl
 node tests/native/score_parcels.cjs "$D" parcel-instances.jsonl
 ```
 
+Add `--coverage` to score_parcels.cjs to distinguish annotations with no
+raster pixels, parcels untouched by predictions, partial overlaps below
+IoU 0.5, and parcels with an eligible match. The report computes the maximum
+possible number of one-to-one matches at IoU 0.5 independently of the usual
+greedy assignment. This diagnosis uses only the completed detector outputs.
+
+With printed cartons enabled, the 292 Package-Seg test images contained
+2,389 annotations. One polygon had no raster pixels, 1,892 had no predicted
+pixel, 153 had overlap below threshold and 343 had an eligible prediction.
+The maximum one-to-one assignment and the existing scorer both matched 338.
+On 147 validation images both matched 168 of 1,538. In a separate validation
+ablation, bypassing the full-frame texture gate yielded the same 168 matches
+and 35 unmatched detections, while raising false detections on the 174 empty
+control frames from zero to 147. The deployed frame gate was retained.
+
 Use the same commands for a control or sorting dataset containing 304 × 304 concatenated RGB frames and aligned polygons. Each model update should regenerate the native model constants with `python3 tests/native/generate_parcel_weights.py` before replay.
 
 To open exact native masks in Studio, export the analysis next to a local video. This uses FFmpeg, FFprobe, Python 3.11+ and the native executable above. The exporter checks the frame count and binds the output to the source file digest and presentation timestamps.
