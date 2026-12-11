@@ -784,5 +784,5 @@ Use --timings to measure the full export. Rendering and inference durations
 can overlap. On a 36-frame shop excerpt (up to three skeletons), four CPU
 runs in serial/overlap/overlap/serial order exported at 5.19/5.38/5.41/5.18
 frames/s. The four embedded MP4s and frame counts matched byte for byte.
-Playback at 12 fps in the packaged Chrome panel showed the matching counter
-on all 20 sampled frames. This is a local offline export measurement.
+The packaged panel in Chrome played the 12 fps review at half speed and
+showed the matching counter on all 20 sampled frames. This is a local offline export measurement.
