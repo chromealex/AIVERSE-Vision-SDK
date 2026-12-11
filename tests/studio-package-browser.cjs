@@ -38,6 +38,23 @@ const html=execFileSync('python3',['-c',[
   await page.evaluate(html=>{document.querySelector('iframe').srcdoc=html},html);
   const frame=page.frameLocator('iframe'),cam=frame.frameLocator('[title=cameras]'),wh=frame.frameLocator('[title=warehouse]');
   await cam.locator('#play').waitFor();
+  // Studio has not sent a locale yet: English is the default everywhere.
+  const cyrillic=/[А-Яа-яЁё]/;
+  await frame.locator('nav #cameras',{hasText:'Camera matching'}).waitFor();
+  await cam.locator('#play',{hasText:/^(Play|Pause)$/}).waitFor();
+  for(const [name,body] of [['shell',frame.locator('body')],['cameras',cam.locator('body')]]){
+   const text=await body.innerText();
+   assert.ok(!cyrillic.test(text),name+' shows Russian: '+(text.match(/[^\n]*[А-Яа-яЁё][^\n]*/g)||[]).join(' / '));
+  }
+  // Studio pushes its language; the shell forwards it to every page.
+  await page.evaluate(()=>document.querySelector('iframe').contentWindow.postMessage({type:'aiverse:locale',locale:'ru'},'*'));
+  await frame.locator('nav #cameras',{hasText:'Сведение камер'}).waitFor();
+  await cam.locator('#play',{hasText:/^(Пуск|Пауза)$/}).waitFor();
+  await page.evaluate(()=>document.querySelector('iframe').contentWindow.postMessage({type:'aiverse:locale',locale:'en'},'*'));
+  await cam.locator('#play',{hasText:/^(Play|Pause)$/}).waitFor();
+  await page.evaluate(()=>document.querySelector('iframe').contentWindow.postMessage({type:'aiverse:locale',locale:'ru'},'*'));
+  await cam.locator('#play',{hasText:/^(Пуск|Пауза)$/}).waitFor();
+  console.log('locale follows Studio: en by default, ru and back');
   await cam.locator('#play').click();
   assert.equal(await frame.locator('nav details').evaluate(el=>el.open),false);
   await frame.locator('nav #models').click();
