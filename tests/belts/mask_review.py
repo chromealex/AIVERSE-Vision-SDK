@@ -26,6 +26,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('archive','split','before','after','output'):
         parser.add_argument(name, type=Path)
+    parser.add_argument('--multi-size', action='store_true', help='Label the three-scale review')
     args = parser.parse_args()
     frames = json.loads(args.after.read_text())['frames']
     compare(json.loads(args.before.read_text())['frames'], frames)
@@ -65,6 +66,8 @@ def main():
                 '<a href="https://doi.org/10.5281/zenodo.8031971">Naumann, Hertlein, Zhou, Dörr, Furmans · Parcel2D Real</a> · '
                 '<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. '
                 'Кадры масштабированы, добавлены контуры и подписи.'+page[end:])
+    if args.multi_size:
+        page = page.replace('DINOv2 · соседние посылки', 'Три масштаба').replace('DINOv2　/　PARCEL2D', 'Три масштаба　/　PARCEL2D')
     args.output.write_text(page, encoding='utf-8')
 
 

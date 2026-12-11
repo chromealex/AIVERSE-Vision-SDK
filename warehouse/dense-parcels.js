@@ -57,7 +57,9 @@ function confirmSmallParcel(check){
   return false;
 }
 function denseParcelBoxes(data,w,h,c=4){
-  const candidates=denseParcelCandidates(data,w,h,c);
+  return selectDenseParcels(data,w,h,c,denseParcelCandidates(data,w,h,c));
+}
+function selectDenseParcels(data,w,h,c,candidates){
   return denseParcelSelect(candidates,-.8).filter(b=>{
     const rank=parcelQualityScore(parcelQualityFeatures(data,c,b,candidates));
     // Strong local evidence can survive weak segmentation of printed surfaces.
@@ -86,4 +88,42 @@ function originalParcelBoxes(data,w,h,c=4){
     for(const v of logits)if(v>2)core++;
     return core+45*b.score>=140;
   });
+}
+
+// Optional second look for cartons that cover a large part of the frame.
+// The standard detector keeps priority and the two smaller views must agree.
+function multiSizeParcelBoxes(data,w,h,c=4){
+  const first=denseParcelCandidates(data,w,h,c);
+  const boxes=selectDenseParcels(data,w,h,c,first);
+  denseParcelModel??=denseParcelLayers.map(unpackCluster);
+  const medium=clusterView(data,c,160,false,denseParcelModel,2.5);
+  const eligible=b=>b.w*2>=b.h&&b.h*2>=b.w;
+  const separate=b=>!boxes.some(a=>parcelOverlap(a,b)>.25);
+  const cutoff=first.length?-.8:0;
+  const proposals=denseParcelSelect(medium,cutoff).filter(b=>eligible(b)&&separate(b));
+  if(!proposals.length)return boxes;
+  const low=clusterView(data,c,112,false,denseParcelModel,2.5);
+  const peers=denseParcelSelect(low,cutoff).filter(separate);
+  let full;
+  function quality(b,view){
+    return parcelQualityScore(parcelQualityFeatures(data,c,b,view));
+  }
+  function support(b){
+    let n=0;
+    for(const v of parcelMaskCrop(data,w,h,b,c).logits)if(v>2)n++;
+    return n;
+  }
+  for(const b of proposals){
+    if(!separate(b))continue;
+    const peer=peers.find(a=>parcelOverlap(a,b)>=.7);
+    if(!peer)continue;
+    const q=quality(b,medium),r=quality(peer,low);
+    if(Math.min(q,r)<1||q+r<4||support(b)+support(peer)<200)continue;
+    // Two coarse views can agree on the outside of an entire stack.
+    // Require one original-scale centre consistent with both outlines.
+    full??=first.length?first:clusterView(data,c,224,false,denseParcelModel,2.5);
+    if(!full.some(a=>a.score>=cutoff&&parcelOverlap(a,b)>=.7&&parcelOverlap(a,peer)>=.7))continue;
+    boxes.push(b);
+  }
+  return boxes;
 }

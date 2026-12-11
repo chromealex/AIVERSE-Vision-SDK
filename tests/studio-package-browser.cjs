@@ -3,7 +3,7 @@ const {chromium}=require('playwright');
 const {execFileSync}=require('node:child_process');
 const path=require('node:path');
 const assert=require('node:assert/strict');
-const zip=path.resolve(process.argv[2]||'packages/Vision-SDK-0.7.18.zip');
+const zip=path.resolve(process.argv[2]||'packages/Vision-SDK-0.7.19.zip');
 const html=execFileSync('python3',['-c',[
   'import sys,zipfile',
   'z=zipfile.ZipFile(sys.argv[1])',
@@ -42,6 +42,7 @@ const html=execFileSync('python3',['-c',[
    console.log('two local videos loaded and played');
   }
   await frame.locator('nav summary').click();
+  let revisiting=false;
   for(const [name,id] of [['parcels','#parcelLab'],['datasets','#dsCategory'],['forecast','#lanes'],
       ['layout','#floor'],['warehouse','#showroom canvas'],['parcels','#parcelLab'],['cameras','#play']]){
    await frame.locator('nav #'+name).click();
@@ -61,7 +62,23 @@ const html=execFileSync('python3',['-c',[
     assert.equal(await wh.locator('#beltActual').inputValue(),'');
     await quality.check();
     assert.equal(await wh.locator('#beltActual').inputValue(),'3');
+    const multi=wh.locator('#beltMultiSize');
+    await multi.check();
+    await wh.locator('#beltEstimate').filter({hasText:'Три масштаба'}).waitFor();
+    assert.equal(await quality.isVisible(),false);
+    assert.equal(await wh.locator('#beltSingle').isChecked(),false);
+    assert.equal(await wh.locator('#beltActual').inputValue(),revisiting?'4':'');
+    revisiting=true;
+    await wh.locator('#beltActual').fill('4');
+    await wh.locator('#beltSave').click();
+    await wh.locator('#beltSingle').check();
+    assert.equal(await multi.isChecked(),false);
+    assert.equal(await wh.locator('#beltActual').inputValue(),'3');
+    await multi.check();
+    assert.equal(await wh.locator('#beltActual').inputValue(),'4');
     await wh.locator('#beltCluster').check();
+    assert.equal(await multi.isChecked(),false);
+    console.log('multi-size detector and separate reviews verified');
     assert.equal(await quality.isVisible(),false);
     assert.equal(await wh.locator('#beltSingle').isChecked(),false);
     await wh.locator('#beltCluster').uncheck();

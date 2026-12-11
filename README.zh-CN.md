@@ -5,7 +5,7 @@
 
 [en](README.md) · [ru](README.ru.md) · [de](README.de.md) · [fr](README.fr.md) · [es](README.es.md) · [pt-BR](README.pt-BR.md) · [ja](README.ja.md) · [ko](README.ko.md) · [zh-CN](README.zh-CN.md)
 
-# Vision SDK 0.7.18 · Preview
+# Vision SDK 0.7.19 · Preview
 
 **内置 · 包裹检测、实例掩码和数量估计**
 
@@ -17,7 +17,7 @@ Vision SDK 用于视频分析、多摄像头匹配和数据标注。对比录像
 
 可导入任意类别带时间戳的 JSON 检测结果，在照片中绘制轮廓、创建类别并导出标注。内置检测器用于包裹。交通示例使用外部模型。
 
-[Vision-SDK-0.7.18.zip](https://github.com/chromealex/AIVERSE-Vision-SDK/releases/download/v0.7.18/Vision-SDK-0.7.18.zip)
+[Vision-SDK-0.7.19.zip](https://github.com/chromealex/AIVERSE-Vision-SDK/releases/download/v0.7.19/Vision-SDK-0.7.19.zip)
 
 将 ZIP 解压到用户的 StudioPlugins 目录，在 Plugin Manager 中依次选择 Reload installed 和 Open Vision SDK。需要 aiverse-panel-1。模型训练单独进行，3D 演示与视频无关。
 

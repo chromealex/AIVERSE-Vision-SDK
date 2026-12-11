@@ -2,11 +2,13 @@
 const fs=require('node:fs'),assert=require('node:assert/strict');
 const {beltParcels,parcelMasks,cartonFaces}=require('./cluster-model.cjs');
 const [dir,before,out,...flags]=process.argv.slice(2);
-assert.ok(flags.every(f=>['--single','--cached','--development','--parcel2d-validation','--parcel2d-test'].includes(f)), 'Unknown mask audit option');
+assert.ok(flags.every(f=>['--multi-size','--single','--cached','--development','--parcel2d-validation','--parcel2d-test'].includes(f)), 'Unknown mask audit option');
 const cached=flags.includes('--cached');
 const single=flags.includes('--single');
 assert.ok(!(single&&cached),'Single-pass evaluation verifies boxes by running the model');
-const detect=single?require('./dense-model.cjs').beltParcels:beltParcels;
+const multi=flags.includes('--multi-size');
+assert.ok(!multi||(!single&&!cached),'Multi-size evaluation runs a separate detector');
+const detect=multi?require('./dense-model.cjs').multiSizeParcelBoxes:single?require('./dense-model.cjs').beltParcels:beltParcels;
 const read=file=>JSON.parse(fs.readFileSync(file));
 const old=read(before).frames,polygons=read(dir+'/polygons.json'),names=read(dir+'/names.json');
 const raw=fs.readFileSync(dir+'/test.rgb'),W=304,N=W*W;

@@ -6,8 +6,8 @@ async function render(input,output,rate="30",mode){
  const fps=Number(rate);
  assert.ok(Number.isInteger(fps)&&fps>0&&fps<=120,"Expected an integer frame rate from 1 to 120");
  const clip=fs.readFileSync(input);
- assert.ok(mode===undefined||mode==='--single','Use --single for in-browser detection');
- const single=mode==='--single';
+ assert.ok(mode===undefined||['--single','--multi-size'].includes(mode),'Use --single or --multi-size for in-browser detection');
+ const single=mode!==undefined,multi=mode==='--multi-size';
  let side;
  if(single){
   const metadata=JSON.parse(execFileSync('ffprobe',['-v','error','-select_streams','v:0',
@@ -47,7 +47,7 @@ async function render(input,output,rate="30",mode){
   const done=once(encoder,'close');
   const measurements=[];
   for(const [index,boxes] of side.frames.entries()){
-   const jpg=await page.evaluate(async({index,boxes,fps,single})=>{
+   const jpg=await page.evaluate(async({index,boxes,fps,single,multi})=>{
     const v=document.querySelector('video'),canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d');
     await new Promise((ok,fail)=>{
      const timer=setTimeout(()=>fail(Error('Frame seek timeout')),6000);
@@ -57,7 +57,7 @@ async function render(input,output,rate="30",mode){
     const small=document.createElement('canvas');small.width=small.height=304;
     const c=small.getContext('2d');c.drawImage(v,0,0,304,304);
     const pixels=c.getImageData(0,0,304,304).data;
-    if(single)boxes=denseParcelBoxes(pixels,304,304).map(b=>[b.x,b.y,b.w,b.h]);
+    if(single)boxes=(multi?multiSizeParcelBoxes:denseParcelBoxes)(pixels,304,304).map(b=>[b.x,b.y,b.w,b.h]);
     const ms=Math.round(index*1000/fps);
     const raw=belt.frame(boxes.map(([x,y,w,h])=>({x,y,w,h})).sort((a,b)=>a.x+a.w/2-b.x-b.w/2),ms,true,152);
     const owner=parcelMasks(pixels,304,304,raw),sx=960/304,sy=720/304;
@@ -68,11 +68,11 @@ async function render(input,output,rate="30",mode){
     const stable=overlay.frame(items,ms,960,['Слева','По центру','Справа'],['#82caff','#ffd36b','#56efd0']);
     drawParcelCallouts(ctx,stable);
     ctx.fillStyle='#061728ed';ctx.fillRect(0,676,960,44);
-    ctx.font='600 17px system-ui';ctx.fillStyle='#77e8d2';ctx.fillText(single?'VISION SDK    /    ОДИН ПРОХОД · 224':'VISION SDK    /    СОРТИРОВКА',22,704);
+    ctx.font='600 17px system-ui';ctx.fillStyle='#77e8d2';ctx.fillText(multi?'VISION SDK    /    ТРИ МАСШТАБА':single?'VISION SDK    /    ОДИН ПРОХОД · 224':'VISION SDK    /    СОРТИРОВКА',22,704);
     ctx.fillStyle='#eff6ff';ctx.fillText('В кадре  '+boxes.length+'     ·     Номера посылок',570,704);
     const layout=stable.map(({id,x,y,w,h,display})=>[id,x+w/2,y+h/2,display.slot?.x,display.slot?.y,display.slot?.width]);
     return [canvas.toDataURL('image/jpeg',.95).split(',')[1],layout];
-   },{index,boxes,fps,single});
+   },{index,boxes,fps,single,multi});
    measurements.push(jpg[1]);
    if(!encoder.stdin.write(Buffer.from(jpg[0],'base64')))await once(encoder.stdin,'drain');
   }
