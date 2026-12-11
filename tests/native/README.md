@@ -1833,6 +1833,24 @@ native build and scoring options. The training probe scores one composite per
 source photo before and after the frame gate. Its boxes measure fit on seen
 examples. The real-video and validation-photo rows use separate source images.
 
+### Packaged panel playback regression
+
+Place the native analysis beside its video as `<video>.parcels.json`, then run:
+
+```sh
+node tests/parcel-analysis-browser.cjs sorting.mp4 packages/Vision-SDK-0.7.39.zip another-local-video.mp4
+```
+
+This Chrome test opens the parcel tool from the actual ZIP in the same nested
+iframe configuration as Plugin Manager. It imports the video and its masks,
+seeks forward and backward to known counts, exercises empty frames, and
+verifies the exported review's method. A separate synthetic crossing on the
+same video tests missed and duplicate frame callbacks, resetting on seek,
+and replaying from the beginning with exactly one pass and parcel number 1.
+Loading the second video clears the previous analysis. Use a first clip with
+different visible counts and at least one group after frame zero.
+The synthetic crossing checks playback accounting independently of detector quality.
+
 ### Additional low-confidence parcel proposals
 
 Build the isolated experiment and use the same video exporter or native replay commands:
