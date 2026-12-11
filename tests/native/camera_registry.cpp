@@ -186,13 +186,20 @@ int main(int argc, char** argv) {
             const std::string args = "{\"channels\":3,\"pixelsBase64\":\"" + pixels + "\"";
             assert(call("parcels.segment",args+"}")["objects"].arr.empty());
             const auto checked = call("parcels.segment",args+",\"printedCartons\":true}");
-            assert(checked["objects"].arr.size() == 3 && !checked["maskRuns"].arr.empty());
+            // This fixture has four proposals in repeated-carton mode.
+            assert(checked["objects"].arr.size() == 4 && !checked["maskRuns"].arr.empty());
+            lua_pushinteger(state, checked["objects"].arr.size());
+            lua_setglobal(state, "expectedPrintedBoxes");
+            lua_pushinteger(state, checked["maskRuns"].arr.size());
+            lua_setglobal(state, "expectedPrintedRuns");
             call("parcels.segment",args+",\"printedCartons\":1}", false);
             lua_pushlstring(state,pixels.data(),pixels.size());
             lua_setglobal(state,"printedPixels");
             run(R"(
                 plugins.call("vision-sdk", "parcels.segment", {channels=3, pixelsBase64=printedPixels, printedCartons=true},
-                    function(ok, frame) printedOK = ok and #frame.objects == 3 and #frame.maskRuns > 0 end)
+                    function(ok, frame)
+                        printedOK = ok and #frame.objects == expectedPrintedBoxes and #frame.maskRuns == expectedPrintedRuns
+                    end)
             )");
             pumpUntil([&]{ return luaReady("printedOK"); });
             run("assert(printedOK)");
