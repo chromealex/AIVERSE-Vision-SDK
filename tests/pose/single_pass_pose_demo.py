@@ -13,10 +13,10 @@ from captions import Captions
 from display_filter import display_window, smooth
 from mall_review import SHA, references, measure
 from overlay import render
-from single_pass_pose_audit import DIGESTS, visible_poses, tile_supplement
+from single_pass_pose_audit import DIGESTS, visible_poses, tile_supplement, confirmed_poses, load_verifier
 
 
-def export(weights, folder, output, report, device='cpu', batch_size=1, tiles=False):
+def export(weights, folder, output, report, device='cpu', batch_size=1, tiles=False, verifier_weights=None):
     name = 'ThreePastShop2front'
     video, xml = folder / (name + '.mpg'), folder / 'f3ps2gt.xml'
     for path in (video, xml):
@@ -26,6 +26,7 @@ def export(weights, folder, output, report, device='cpu', batch_size=1, tiles=Fa
         raise ValueError('Unexpected pose checkpoint')
     refs = references(xml, name, 1521, stride=1, offset=0)
     model = YOLO(weights)
+    verifier = load_verifier(verifier_weights)
     start, stop = 500, 600
     decode = ['ffmpeg', '-nostdin', '-v', 'error', '-i', str(video), '-vf',
               f'trim=start_frame={start}:end_frame={stop}', '-fps_mode', 'passthrough',
@@ -45,9 +46,9 @@ def export(weights, folder, output, report, device='cpu', batch_size=1, tiles=Fa
                     indices = range(first, min(first + batch_size, stop))
                     images = [Image.frombytes('RGB', (384, 288), reader.stdout.read(384*288*3))
                               for _ in indices]
-                    results = model.predict(images, imgsz=1280, conf=.25, device=device, verbose=False)
+                    results = model.predict(images, imgsz=1280, conf=.05 if verifier else .25, device=device, verbose=False)
                     for index, image, result in zip(indices, images, results, strict=True):
-                        poses = visible_poses(result)
+                        poses = confirmed_poses(image, result, verifier, 1280, device) if verifier else visible_poses(result)
                         if tiles:
                             poses = tile_supplement(model, image, poses, device)
                         yield index, image, poses
@@ -66,7 +67,7 @@ def export(weights, folder, output, report, device='cpu', batch_size=1, tiles=Fa
         movie.replace(output)
     elapsed = perf_counter()-begin
     totals = {k: sum(row[k] for row in rows) for k in rows[0] if k != 'frame'}
-    report.write_text(json.dumps(dict(source=video.name, weights=weights.name, device=device, batchSize=batch_size, tiles=tiles, frames=rows, totals=totals,
+    report.write_text(json.dumps(dict(source=video.name, weights=weights.name, device=device, batchSize=batch_size, tiles=tiles, verified=bool(verifier), frames=rows, totals=totals,
                                       exportSeconds=elapsed, exportFps=len(rows)/elapsed), indent=2)+'\n')
     print(totals, elapsed, flush=True)
 
@@ -78,4 +79,5 @@ if __name__ == '__main__':
     parser.add_argument('--device', choices=('cpu', 'mps'), default='cpu')
     parser.add_argument('--batch-size', type=int, choices=(1, 4), default=1)
     parser.add_argument('--tiles', action='store_true')
+    parser.add_argument('--verifier-weights', type=Path)
     export(**vars(parser.parse_args()))
