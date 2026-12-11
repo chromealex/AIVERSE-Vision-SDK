@@ -1,3 +1,4 @@
+from functools import lru_cache
 from PIL import Image, ImageDraw
 from review_fonts import draw_empty_caption, joint_caption, review_font
 import numpy as np
@@ -30,6 +31,13 @@ def layer_bounds(points, layout, w, h):
          min(w,ceil(max(xs))+10),min(h,ceil(max(ys))+10))
 
 
+@lru_cache(maxsize=4)
+def empty_layer(width):
+ layer=Image.new('RGBA',(width,54))
+ draw_empty_caption(ImageDraw.Draw(layer),'#071827')
+ return layer
+
+
 def render(im,points,*,steady=False,layout=None,captions=None):
  candidates=[(None,p,[(p[i],p[j]) for i,j in links if i in p and j in p]) for p in points]
  poses=candidates if steady else sorted(candidates,key=lambda q:center(q)[0])
@@ -42,6 +50,10 @@ def render(im,points,*,steady=False,layout=None,captions=None):
   if layout is not None:captions.place(ordered,w,h,layout)
  elif layout is not None:
   nearby.place(ordered,w,h,layout)
+ if not poses:
+  layer=empty_layer(w)
+  im.paste(layer,(0,0),layer)
+  return 0
  groups=disjoint_layers(points,layout,w,h) if steady and len(poses)>1 else []
  if not groups:
   groups=[(layer_bounds(points,layout,w,h),range(len(poses)))]
@@ -143,7 +155,3 @@ def draw_layer(im,poses,steady,layout,bounds,indices):
    overlay=canvas.crop(p(rect)).resize((rect[2]-rect[0],rect[3]-rect[1]),Image.Resampling.LANCZOS)
    im.paste(overlay,rect[:2],overlay)
   return rect,paste
- else:
-  layer=Image.new('RGBA',(w,54))
-  draw_empty_caption(ImageDraw.Draw(layer),ink)
-  im.paste(layer,(0,0),layer)

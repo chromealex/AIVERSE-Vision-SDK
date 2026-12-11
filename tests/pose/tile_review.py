@@ -330,13 +330,14 @@ def run(key,out,log,fraction=.40,verify_moderate=False,coreml=False,pool=None,st
     measurement = Stability() if steady else None
     raw_frames = confirmed_frames(frames(), supplement, coordinator) if confirm else frames()
     stream = display_window(raw_frames) if steady else ((f,None,None,None) for f in raw_frames)
+    plain_background = Image.new("RGB", (w, h), "#172235") if skeleton_only else None
     def write(frame):
         (im, rows, manual, report, tiled), prev, current, following = frame
         i = report['i']
         t0=time.perf_counter()
         if skeleton_only:
             report['skeleton_only'] = True
-        background = Image.new("RGB", im.size, "#172235") if skeleton_only else im
+        background = plain_background if skeleton_only else im
         overlay=background.copy()
         if steady:
             displayed = smooth(prev, current, following)
