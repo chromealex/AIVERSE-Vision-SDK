@@ -38,17 +38,40 @@ def segment(model, frame):
                 yield visible, cv2.boundingRect(visible.astype(np.uint8))
 
 
-def proposals(model, frame, moving, classify=None):
+def coherent_displacement(flow, mask):
+    """Require a majority of mask pixels to share a measurable translation."""
+    vectors = flow[mask]
+    center = np.median(vectors, axis=0)
+    distance = np.linalg.norm(center)
+    if distance < 1.5:
+        return False
+    residual = np.linalg.norm(vectors - center, axis=1)
+    return np.count_nonzero(residual <= max(1., .35 * distance)) >= .6 * len(vectors)
+
+
+def textured_displacement(flow, mask, textured):
+    visible = mask & textured
+    if np.count_nonzero(visible) < 12:
+        return False
+    return coherent_displacement(flow, visible)
+
+
+def proposals(model, frame, moving, flow, textured, classify=None):
     _, _, stats, _ = cv2.connectedComponentsWithStats(moving.astype(np.uint8))
     motion = [row[:4].tolist() for row in stats[1:] if row[4] >= 40 and row[2] >= 5 and row[3] >= 4]
-    all_masks, supported, vectors = [], [], []
+    all_masks, supported, translated, vectors = [], [], [], []
+    moving_edges = []
     for visible, box in segment(model, frame):
         all_masks.append(box)
+        if textured_displacement(flow, visible, textured):
+            moving_edges.append(box)
+        if coherent_displacement(flow, visible):
+            translated.append(box)
         if classify:
             vectors.append(classify.features(frame[..., ::-1], visible.astype(np.uint8)))
         if np.count_nonzero(moving & visible) >= .5*visible.sum():
             supported.append(box)
-    choices = dict(motion=motion, segmentation=all_masks, combined=supported)
+    choices = dict(motion=motion, segmentation=all_masks, combined=supported, coherent=translated, textured=moving_edges)
     if classify:
         probabilities = classify(vectors) if vectors else []
         choices['trained'] = [box for box, p in zip(all_masks, probabilities, strict=True) if p >= .5]
@@ -65,7 +88,7 @@ def evaluate(source, model, classify=None):
     else:
         raise ValueError('Unknown recording')
     mog = cv2.createBackgroundSubtractorMOG2(history=250, varThreshold=16, detectShadows=True)
-    totals = {name:[0,0] for name in ('motion','segmentation','combined')}
+    totals = {name:[0,0] for name in ('motion','segmentation','combined','coherent','textured')}
     if classify:
         totals['trained'] = [0,0]
     samples = []
@@ -77,10 +100,18 @@ def evaluate(source, model, classify=None):
                 data = proc.stdout.read(360*202*3)
                 frame = np.frombuffer(data, np.uint8).reshape(202,360,3)
                 foreground = mog.apply(frame)
+                if index % 50 == 20:
+                    previous = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
                 if index % 50 != 24:
                     continue
                 moving = cv2.morphologyEx(np.uint8(foreground == 255), cv2.MORPH_CLOSE, np.ones((3,3), np.uint8))
-                masks = proposals(model, frame, moving.astype(bool), classify)
+                gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+                # Backward flow is registered to the current segmentation masks.
+                flow = cv2.calcOpticalFlowFarneback(gray, previous, None, .5, 3, 15, 3, 5, 1.2, 0)
+                flow -= np.median(flow.reshape(-1, 2), axis=0)
+                corners = cv2.cornerMinEigenVal(gray, blockSize=3)
+                textured = corners >= max(1e-6, .01 * corners.max())
+                masks = proposals(model, frame, moving.astype(bool), flow, textured, classify)
                 samples.append(dict(frame=index, boxes=masks['segmentation']))
                 for name, boxes in masks.items():
                     hits, extras = score(boxes, truth[index//50])

@@ -1378,3 +1378,21 @@ score observed on the empty conveyor and reports the resulting carton hits.
 Raw masks localize 13 of the 14 appearances before the classifier. These
 retrospective operating points diagnose score overlap with equipment;
 they use evaluation labels and must not be used as deployment thresholds.
+
+### Motion coherence on parcel masks
+
+The moving-carton audit also measures backward Farnebäck flow from each
+scored frame to the frame 80 ms earlier. Subtract the frame-wide median
+flow and check whether 60% of a mask's pixels agree with its median
+translation (at least 1.5 pixels). A second variant checks only textured
+pixels using the smaller eigenvalue of the local gradient matrix.
+
+| Motion support | Matched of 14 | Unmatched on carton video | Detections on empty conveyor |
+| --- | ---: | ---: | ---: |
+| Entire mask | 0 | 6 | 51 |
+| Textured pixels | 2 | 7 | 57 |
+
+Both fixed criteria discard most correctly localized carton proposals and
+retain moving equipment. They remain diagnostic options in the offline
+audit. The empty OGV generated a demux warning, but all 375 requested frames
+were decoded and all eight annotated sample positions were scored.
