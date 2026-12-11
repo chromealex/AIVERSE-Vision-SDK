@@ -18,8 +18,7 @@ async function render(input,output,rate="30",mode){
   side={frames:Array(metadata.frames.length).fill(null)};
  }else{
   side=JSON.parse(fs.readFileSync(input+'.parcels.json'));
-  assert.equal(side.format,'parcel-304-v1');
-  assert.equal(side.sha256,crypto.createHash('sha256').update(clip).digest('hex'));
+  require('../../warehouse/parcel-analysis.js').parcelAnalysis(side,crypto.createHash('sha256').update(clip).digest('hex'));
   assert.ok(side.frames.length>0);
   assert.equal(side.us.length,side.frames.length);
   side.us.forEach((v,i)=>assert.ok(Math.abs(v-i*1e6/fps)<2));
@@ -32,7 +31,8 @@ async function render(input,output,rate="30",mode){
   page.setDefaultTimeout(15000);
   await page.setContent('<video muted preload="auto"></video><canvas width="960" height="720"></canvas>');
   const detector=single?['dense-parcel-weights','parcel-quality-weights','carton-patch-weights','parcel-quality','dense-parcels']:[];
-  for(const name of [...detector,'dense-count','cluster-weights','cluster-boxes','mask-weights','parcel-masks','parcel-numbers','parcel-callouts']){
+  await page.addScriptTag({path:path.join(__dirname,'../../vision/line-crossing.js')});
+  for(const name of ['parcel-analysis',...detector,'dense-count','cluster-weights','cluster-boxes','mask-weights','parcel-masks','parcel-numbers','parcel-callouts']){
    await page.addScriptTag({path:path.join(__dirname,'../../warehouse',name+'.js')});
   }
   await page.evaluate(async ({src,duration})=>{
@@ -47,7 +47,7 @@ async function render(input,output,rate="30",mode){
   const done=once(encoder,'close');
   const measurements=[];
   for(const [index,boxes] of side.frames.entries()){
-   const jpg=await page.evaluate(async({index,boxes,fps,single,multi})=>{
+   const jpg=await page.evaluate(async({index,boxes,masks,fps,single,multi})=>{
     const v=document.querySelector('video'),canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d');
     await new Promise((ok,fail)=>{
      const timer=setTimeout(()=>fail(Error('Frame seek timeout')),6000);
@@ -59,8 +59,8 @@ async function render(input,output,rate="30",mode){
     const pixels=c.getImageData(0,0,304,304).data;
     if(single)boxes=(multi?multiSizeParcelBoxes:denseParcelBoxes)(pixels,304,304).map(b=>[b.x,b.y,b.w,b.h]);
     const ms=Math.round(index*1000/fps);
-    const raw=belt.frame(boxes.map(([x,y,w,h])=>({x,y,w,h})).sort((a,b)=>a.x+a.w/2-b.x-b.w/2),ms,true,152);
-    const owner=parcelMasks(pixels,304,304,raw),sx=960/304,sy=720/304;
+    const raw=belt.frame(boxes.map(([x,y,w,h],j)=>({x,y,w,h,runs:masks?.[j]})).sort((a,b)=>a.x+a.w/2-b.x-b.w/2),ms,true,152);
+    const owner=masks?analysisMaskOwners(raw):parcelMasks(pixels,304,304,raw),sx=960/304,sy=720/304;
     const screen=raw.map(b=>({x:b.x*sx,y:b.y*sy,w:b.w*sx,h:b.h*sy}));
     const contours=parcelContours(owner,304,304,screen,0,0,sx,sy);
     const items=screen.map((b,j)=>({...b,id:raw[j].id,segment:true,volume:true,contour:contours[j],
@@ -72,7 +72,7 @@ async function render(input,output,rate="30",mode){
     ctx.fillStyle='#eff6ff';ctx.fillText('В кадре  '+boxes.length+'     ·     Номера посылок',570,704);
     const layout=stable.map(({id,x,y,w,h,display})=>[id,x+w/2,y+h/2,display.slot?.x,display.slot?.y,display.slot?.width]);
     return [canvas.toDataURL('image/jpeg',.95).split(',')[1],layout];
-   },{index,boxes,fps,single,multi});
+   },{index,boxes,masks:side.masks?.[index],fps,single,multi});
    measurements.push(jpg[1]);
    if(!encoder.stdin.write(Buffer.from(jpg[0],'base64')))await once(encoder.stdin,'drain');
   }

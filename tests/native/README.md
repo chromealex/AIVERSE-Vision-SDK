@@ -10,3 +10,15 @@ node tests/native/score_parcels.cjs "$D" parcel-instances.jsonl
 ```
 
 Use the same commands for a control or sorting dataset containing 304 × 304 concatenated RGB frames and aligned polygons. Each model update should regenerate the native model constants with `python3 tests/native/generate_parcel_weights.py` before replay.
+
+To open exact native masks in Studio, export the analysis next to a local video. This uses FFmpeg, FFprobe, Python 3.11+ and the native executable above. The exporter checks the frame count and binds the output to the source file digest and presentation timestamps.
+
+```sh
+python3 tests/native/export_parcel_video.py sorting.mp4 build/parcel_rasters sorting.mp4.parcels.json
+```
+
+Open the source video and its JSON in the parcel section of Vision SDK and enable the mask overlay. To render a shareable review of a constant-rate 4:3 recording, use the existing Playwright exporter. The following example assumes a 30 FPS clip.
+
+```sh
+node tests/belts/sorting-video.cjs sorting.mp4 sorting-review.mp4 30
+```
