@@ -12,6 +12,12 @@ from PIL import Image
 import tile_review as model
 from metrics import score, summarize
 
+SHOP_EXIT = ('TwoLeaveShop2front', 'f2ls2gt', 600)
+SHOP_EXIT_SHA = {
+    'TwoLeaveShop2front.mpg': 'ba3b7f2ebf36d52e085ac3f0e9e044276862020b20381b728a10dd23f07b9f7f',
+    'f2ls2gt.xml': 'e506b952abcad2282e7d9bf9f41d0d77861b6b4b152bc06b1a47bbc6b5be8821',
+}
+
 CLIPS = [('ThreePastShop1front', 'f3ps1gt', 1650), ('ShopAssistant1cor', 'csa1gt', 1675),
          ('ThreePastShop2front', 'f3ps2gt', 1521)]
 SHA = {

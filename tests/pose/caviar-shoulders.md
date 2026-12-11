@@ -200,3 +200,57 @@ its input. The combined pass retains the original pose when detections overlap.
 | 1280 | combined | 88 | 0 | 0 | 131 | 2.07 / 2.06 |
 
 These six windows are development samples. Release validation requires independently held-out footage.
+
+### Lightweight checkpoint and separate shop exit recording
+
+With the same 1280 input, YOLO11n-pose alone matched 56/168 group
+appearances and 73/235 visible shoulder landmarks in the six development
+windows. It added 18 unmatched poses on group frames and returned 21 poses
+on 50 empty frames. Combining with the original pass matched 81/168
+appearances and 124/235 shoulders with the same unwanted predictions.
+The corresponding medium model combined result was 88/168 and 131/235
+with zero unmatched or empty-scene predictions. Nano inference alone ran
+at 1.16 and 2.82 frames/s on the two recordings in this run. Other jobs
+overlapped, so these timings cannot establish a controlled speed ratio.
+Nano checkpoint SHA-256:
+`869e83fcdffdc7371fa4e34cd8e51c838cc729571d1635e5141e3075e9319dc0`.
+
+For a transfer check, use the separate
+[TwoLeaveShop2front recording and XML](https://groups.inf.ed.ac.uk/vision/DATASETS/CAVIAR/CAVIARDATA2/TwoLeaveShop2front/)
+from the same shopping centre. The thresholds from the preceding experiments
+were retained. Score native-resolution source frames 12, 37, 62 and so on
+with internal model input size 1280. No review or fitted model from this
+recording is needed for either run:
+
+```sh
+python tests/pose/caviar_single_pass.py "$DATA" yolo11n-pose.pt --image-size 1280 --shop-exit
+python tests/pose/caviar_single_pass.py "$DATA" yolo11m-pose.pt --image-size 1280 --shop-exit
+```
+
+| Mode | Matched on 14 two-person frames / 28 | Both correct with no extras / 14 | Matched on four solo frames / 4 | Unmatched on occupied frames | Predictions on six empty frames |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Nano | 12 | 3 | 0 | 1 | 0 |
+| Medium | 15 | 4 | 0 | 1 | 1 |
+
+The shop exit check measures one-to-one person coverage, not anatomical
+landmark accuracy. This recording adds another scenario in the same camera
+view; an independent warehouse location remains outstanding.
+
+Run the existing default offline Studio export on the complete shop exit MPG,
+then score the rendered counts with the following commands:
+
+```sh
+python tests/pose/process_video.py "$DATA/TwoLeaveShop2front.mpg" "$RUNTIME" shop-exit.pose.json
+python tests/pose/shop_exit_counts.py "$DATA" shop-exit.pose.json
+node tests/pose/studio_playback.cjs "$PANEL_ZIP" shop-exit.pose.json
+```
+
+All 288 output frames had an unambiguous annotated person count after comparing
+decoded pixel hashes. The exported count was zero on all 78 empty frames
+and on all 41 single-person frames. On 169 two-person frames it equaled two
+on nine frames; the total count deficit was 277 across that group. Equal
+counts alone do not validate shoulder placement. The embedded 24-second
+MP4 contained 288 decoded frames at 12 fps and matched the review digest.
+In the packaged 0.7.40 panel under Chrome, the first two-skeleton frame
+was 128 (one-based); all 20 sampled playback frame indicators matched the
+presented video frames.

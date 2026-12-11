@@ -10,7 +10,7 @@ import numpy as np
 from ultralytics import YOLO
 
 from caviar_shoulders import ADDITIONAL_CLIP, ADDITIONAL_SHA
-from mall_review import CLIPS, ENTRANCE, ENTRANCE_SHA, SHA, assign, references, samples
+from mall_review import SHOP_EXIT, SHOP_EXIT_SHA, CLIPS, ENTRANCE, ENTRANCE_SHA, SHA, assign, references, samples
 from overlay import links
 
 
@@ -26,7 +26,7 @@ def predict_poses(model, image, image_size=640):
     return poses
 
 
-def score_clip(model, directory, clip):
+def score_clip(model, directory, clip, image_size=640):
     name, annotation, length = clip
     refs = references(directory / (annotation+'.xml'), name, length)
     counts = defaultdict(Counter)
@@ -34,7 +34,7 @@ def score_clip(model, directory, clip):
     for i, image in samples(directory / (name+'.mpg'), length, refs):
         if i not in refs:
             continue
-        poses = predict_poses(model, image)
+        poses = predict_poses(model, image, image_size)
         matched = len(assign(refs[i], poses))
         group = 'multiple' if len(refs[i]) >= 2 else 'single' if refs[i] else 'empty'
         counts[group].update(frames=1, references=len(refs[i]), matched=matched,
@@ -48,9 +48,13 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('data', type=Path)
     parser.add_argument('weights', type=Path)
+    parser.add_argument('--image-size', type=int, default=640)
+    parser.add_argument('--shop-exit', action='store_true', help='Score the separate shop exit recording')
     args = parser.parse_args()
     checksums = {**SHA, **ENTRANCE_SHA, **ADDITIONAL_SHA}
     clips = [CLIPS[1], CLIPS[2], ENTRANCE[0], ADDITIONAL_CLIP]
+    if args.shop_exit:
+        clips, checksums = [SHOP_EXIT], SHOP_EXIT_SHA
     for name, annotation, _ in clips:
         for filename in (name+'.mpg', annotation+'.xml'):
             if hashlib.sha256((args.data / filename).read_bytes()).hexdigest() != checksums[filename]:
@@ -60,4 +64,4 @@ if __name__ == '__main__':
     if model.task != 'pose':
         raise ValueError('Expected COCO pose weights')
     print(json.dumps({'weights_sha256':digest, 'sequences':{
-        clip[0]:score_clip(model, args.data, clip) for clip in clips}}, indent=2))
+        clip[0]:score_clip(model, args.data, clip, args.image_size) for clip in clips}}, indent=2))
