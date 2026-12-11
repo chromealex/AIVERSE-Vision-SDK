@@ -18,7 +18,7 @@ assert.equal(names.length, annotations.length);
 for (const replay of replays) assert.equal(replay.length, names.length);
 
 const totals = paths.map(() => ({matched:0, unmatched:0, completePairs:0,
-  extraLabels:0, lostLabels:0, extraPairs:0, lostPairs:0, complementPairs:0}));
+  extraLabels:0, lostLabels:0, extraPairs:0, recoveredFromNeither:0, lostPairs:0, complementPairs:0}));
 let pairs = 0;
 for (const [i, name] of names.entries()) {
   const refs = annotations[i].map(raster);
@@ -52,6 +52,7 @@ for (const [i, name] of names.entries()) {
       const both = found[a] && found[b], prior = baseline[a] && baseline[b];
       if (both) t.completePairs++;
       if (both && !prior) t.extraPairs++;
+      if (both && !baseline[a] && !baseline[b]) t.recoveredFromNeither++;
       if (!both && prior) t.lostPairs++;
       if (!both && !prior && (baseline[a] || found[a]) && (baseline[b] || found[b])) t.complementPairs++;
     }

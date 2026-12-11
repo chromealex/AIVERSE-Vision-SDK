@@ -1030,3 +1030,28 @@ additional development annotation crossed the 0.50 threshold; no previously
 matched reference was lost. Test matches and complete touching pairs stayed
 at 361 and 40. The improvement in mean contour overlap does not resolve the
 ten unmatched additions on the test replay.
+
+### Detecting touching pairs without a native anchor
+
+Run the following on the same registered source-resolution replays and the
+two-resolution adjacent result from above:
+
+```sh
+node tests/native/paired_carton_replay.cjs adjacent.jsonl detail304.jsonl detail640.jsonl > paired.jsonl
+node tests/native/parcel_pair_coverage.cjs "$D" baseline.jsonl adjacent.jsonl paired.jsonl
+```
+
+Each added model mask must be disjoint from all existing instances, have
+IoU ≥ 0.65 with an individual second-resolution prediction and touch at
+least one other eligible mask in the first resolution (edge or corner).
+This rule can propose both objects when neither has a native mask.
+
+| Split | With native anchor only: matches / unmatched / complete pairs | Including model pairs: matches / unmatched / complete pairs | Complete pairs with neither member matched by native |
+| --- | ---: | ---: | ---: |
+| Development (147 frames, 396 touching pairs) | 173 / 36 / 10 | 211 / 52 / 16 | 6 |
+| Test (292 frames, 1039 touching pairs) | 361 / 95 / 40 | 489 / 142 / 85 | 45 |
+
+No previously matched reference was lost. All 45 additional complete test
+pairs had both members missed by native inference. The 47 additional
+unmatched test masks relative to the anchor-only variant prevent promotion.
+These measurements use offline model replays.
