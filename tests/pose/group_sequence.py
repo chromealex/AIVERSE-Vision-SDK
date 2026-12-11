@@ -13,16 +13,17 @@ from PIL import Image
 from backend import load
 from caviar_shoulders import ADDITIONAL_CLIP, ADDITIONAL_SHA
 from mall_review import CLIPS, SHA, SHOP_EXIT, SHOP_EXIT_SHA, assign, references
-from tile_review import same
+from tile_review import matching_joints, same
 from process_video import decode_command
 
 
-def with_side_views(frame, infer, agreement, *, reject_edge=False, verify=None):
+def with_side_views(frame, infer, agreement, *, reject_edge=False, verify=None, scale_check=False):
     poses = list(infer(frame, compare_agreement=agreement)[-1])
     width, height = frame.size
     crop_width = (2 * width + 2) // 3
     for left in (0, width - crop_width):
         view = frame.crop((left, 0, left + crop_width, height))
+        witnesses = None
         for local in infer(view, compare_agreement=agreement)[-1]:
             if reject_edge:
                 # Reject joints within 2% of the artificial vertical crop boundary.
@@ -33,6 +34,18 @@ def with_side_views(frame, infer, agreement, *, reject_edge=False, verify=None):
             pose = {joint: (x + left, y) for joint, (x, y) in local.items()}
             if any(same(pose, existing) for existing in poses):
                 continue
+            if scale_check:
+                if witnesses is None:
+                    wider = (5 * width + 5) // 6
+                    origin = width - wider if left else 0
+                    region = frame.crop((origin, 0, origin + wider, height))
+                    witnesses = [{j: (x + origin, y) for j, (x, y) in other.items()}
+                                 for other in infer(region, compare_agreement=agreement)[-1]]
+                match = next((i for i, other in enumerate(witnesses)
+                              if matching_joints(pose, other) >= 4), None)
+                if match is None:
+                    continue
+                witnesses.pop(match)
             if verify is None or verify(frame, (0., pose), force=True):
                 poses.append(pose)
     return poses
@@ -138,7 +151,8 @@ def review(data, runtime, mirror_agreement=False, side_views=False, clip=ADDITIO
             infer = load(runtime, coreml=coreml)
         def predict(image):
             if side_views:
-                return with_side_views(image, infer, mirror_agreement, reject_edge=crop_check == 'edge', verify=verify)
+                return with_side_views(image, infer, mirror_agreement, reject_edge=crop_check == 'edge',
+                                       verify=verify, scale_check=crop_check == 'scale')
             return infer(image, compare_agreement=mirror_agreement)[-1]
     if empty_control:
         total = affected = 0
@@ -202,7 +216,7 @@ if __name__ == '__main__':
     parser.add_argument('--image-size', type=int, default=640, help='Single-pass network input size')
     parser.add_argument('--coreml', action='store_true', help='Use Core ML for supported archive model layers')
     parser.add_argument('--mirror-agreement', action='store_true')
-    parser.add_argument('--crop-check', choices=('edge', 'joints'), help='Check supplemental poses at the crop boundary or verify joints on the full frame')
+    parser.add_argument('--crop-check', choices=('edge', 'joints', 'scale'), help='Check supplemental poses at the crop boundary, on the full frame or at another scale')
     parser.add_argument('--side-views', action='store_true',
                         help='Benchmark full frame plus two overlapping magnified views')
     print(json.dumps(review(**vars(parser.parse_args())), indent=2))

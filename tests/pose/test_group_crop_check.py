@@ -32,3 +32,20 @@ class CropCheckTest(TestCase):
         poses = with_side_views(self.frame, self.infer, True, verify=check)
         self.assertEqual(seen, [1, 101])
         self.assertEqual(poses[0][5], (101, 20))
+
+    def test_scale_check_maps_right_crop_and_requires_matching_joints(self):
+        # Encode x origin in the first pixel of each crop.
+        for x in (0, 50, 100):
+            self.frame.putpixel((x, 0), (x, 0, 0))
+        def infer(image, **kwargs):
+            if image.width == 300:
+                return ([],)
+            origin = image.getpixel((0, 0))[0]
+            x = 15 if not origin else 160 - origin
+            pose = {5:(x, 10), 6:(x+3, 10), 11:(x, 40), 12:(x+3, 40)}
+            if image.width == 250 and not origin:
+                del pose[12]
+            return ([pose],)
+        poses = with_side_views(self.frame, infer, True, scale_check=True)
+        self.assertEqual(len(poses), 1)
+        self.assertEqual(poses[0][5], (160, 10))

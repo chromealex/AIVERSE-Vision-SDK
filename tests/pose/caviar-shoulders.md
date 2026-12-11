@@ -481,3 +481,16 @@ Running the same checks on TwoLeaveShop2front without changing the settings:
 | original | 19/72 | 4/36 | 0 | 0/6 |
 | edge | 19/72 | 4/36 | 0 | 0/6 |
 | joints | 10/72 | 1/36 | 0 | 0/6 |
+
+With --crop-check scale, each supplemental pose requires at least four
+matching joints in an overlapping view spanning five sixths of the frame
+width. This view is evaluated only if its two-thirds-width counterpart
+produces a distinct candidate. Use the same Core ML, side-view, mirror and
+sampling flags as above. Each wider-view candidate can confirm at most one
+additional pose from its corresponding crop.
+
+| Clip | Matched appearances | Complete frames | Unpaired group poses | Extra poses / empty frames | Inference FPS |
+|---|---:|---:|---:|---:|---:|
+| OneShopOneWait2front | 43/72 | 13/36 | 0 | 0/10 | 12.26 |
+| ThreePastShop2front | 44/96 | 0/36 | 0 | 0/40 | 10.68 |
+| TwoLeaveShop2front | 16/72 | 3/36 | 0 | 0/6 | 11.51 |
