@@ -2154,3 +2154,23 @@ substituted-background refit recovered 150 and lost one previously matched
 parcel. Both missed 138. All photos contain parcels, so the empty-belt
 check requires separate footage. The candidate still fails the test
 precision, recall and count criteria.
+
+#### Expanding the training set to 192 Package-Seg sources
+
+The Parcel2D Real archive has validation and test annotation JSON files.
+Keep those images for evaluation. For the larger training mix, pass
+`--positive-limit 192` to parcel_empty_clip_mix.py, then run
+parcel_background_swap.py and the same two-epoch fit starting at the pilot
+checkpoint. This retains the previous 96 sources and 40 negative frames and
+substitutes backgrounds in 95 of the 192 images. At a fixed epoch count
+the larger run has more optimizer steps and a lower fraction of negatives.
+The 192 training filename stems are disjoint from the 63 development and
+124 test stems. The 292 test images include multiple variants per stem.
+
+At the same 0.45 cutoff and 640 network size, the larger run matched
+610 of 2,389 Package-Seg parcels with 583 unmatched masks (previously
+873 and 465), and 139 of 408 Parcel2D parcels with 102 unmatched masks
+(previously 269 and 83). On SLAM-2 square inputs it returned no proposals
+over four frames, losing both earlier matches. Heathrow false detections
+fell from 148 to 118, still affecting 53 of 57 frames. The increased
+training set under this recipe failed to preserve parcel recall.

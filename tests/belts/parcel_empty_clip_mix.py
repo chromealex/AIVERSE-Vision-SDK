@@ -9,7 +9,7 @@ import numpy as np
 from PIL import Image
 
 
-def prepare(package, controls, output, train_clips):
+def prepare(package, controls, output, train_clips, positive_limit=96):
     names = json.loads((controls/'names.json').read_text())
     polygons = json.loads((controls/'polygons.json').read_text())
     if not names or len(names) != len(polygons) or any(polygons):
@@ -24,9 +24,11 @@ def prepare(package, controls, output, train_clips):
     photos = {}
     for file in sorted((package/'images/train').glob('*.jpg')):
         photos.setdefault(file.name.split('.rf.')[0], file)
-    positives = sorted(photos.values(), key=lambda p: hashlib.sha256(p.name.encode()).digest())[:96]
-    if len(positives) != 96:
-        raise ValueError('Expected at least 96 distinct Package-Seg training sources')
+    if positive_limit < 1:
+        raise ValueError('Expected a positive training photo limit')
+    positives = sorted(photos.values(), key=lambda p: hashlib.sha256(p.name.encode()).digest())[:positive_limit]
+    if len(positives) != positive_limit:
+        raise ValueError(f'Expected at least {positive_limit} distinct Package-Seg training sources')
     output.mkdir()
     images, labels = output/'images', output/'labels'
     images.mkdir()
@@ -53,4 +55,5 @@ if __name__ == '__main__':
     for key in ('package','controls','output'):
         parser.add_argument(key,type=Path)
     parser.add_argument('train_clips',nargs='+')
+    parser.add_argument('--positive-limit', type=int, default=96)
     prepare(**vars(parser.parse_args()))
