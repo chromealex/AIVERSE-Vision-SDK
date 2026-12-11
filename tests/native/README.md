@@ -1227,6 +1227,27 @@ carton on frame 52. Exact-count frames drop from 33/90 to 3/90. Matches on the
 three original reference frames fall from 11/12 to 7/12. Confidence from this
 pair of models does not establish that a candidate is a parcel.
 
+Two further checks used the same printed-carton binary. For the rotation check,
+reverse both image axes after scaling to 304 square. Map each returned box to
+`[304-x-w,304-y-h,w,h]` and reverse native runs, mapping start to
+`304*304-start-length`, before scoring. The rotated pass alone yielded 17/90
+exact counts. Requiring agreement with the original pass at mask IoU ≥ 0.5
+gave 32/90. The false arm on frame 28 survived with IoU 0.938 between views;
+both occluded cartons on frame 52 were still missing.
+
+A shape-only diagnostic fitted an OpenCV ellipse to the largest external contour
+of each predicted mask (`CHAIN_APPROX_SIMPLE`, at least five vertices). Rasterize
+the filled ellipse on the 304-square grid and discard an instance when its mask
+IoU with the ellipse reaches the specified threshold. Thresholds were explored
+on the sorting diagnostic. Package-Seg rows use the printed native replay on
+292 test rasters with 2,389 reference instances; no weights were updated.
+
+| Ellipse cutoff | Sorting exact / 90 | False arm on frame 28 | Package-Seg matched | Package-Seg unmatched |
+|---|---:|---|---:|---:|
+| Unfiltered | 33 | Present | 338 | 85 |
+| 0.92 | 26 | Present | 327 | 83 |
+| 0.91 | 23 | Removed | 312 | 78 |
+
 ### Whole-clip inventory on the sorting excerpt
 
 The source-frame review records four cartons physically present throughout
