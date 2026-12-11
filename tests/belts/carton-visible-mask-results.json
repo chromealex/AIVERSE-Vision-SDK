@@ -1,0 +1,174 @@
+[
+  {
+    "mode": "parcel",
+    "weights_sha256": "cfbf9041d05f8dbd55a3848f8fd795fc4699b3f5e35688a6d07708966cdade59",
+    "options": {
+      "imgsz": 480,
+      "conf": 0.02,
+      "iou": 0.95
+    },
+    "totals": {
+      "matched": 5,
+      "cartons": 14,
+      "proposals": 253
+    },
+    "frames": [
+      {
+        "matched": 1,
+        "cartons": 1,
+        "proposals": 40,
+        "best_iou": [
+          0.53
+        ]
+      },
+      {
+        "matched": 1,
+        "cartons": 2,
+        "proposals": 40,
+        "best_iou": [
+          0.598,
+          0.294
+        ]
+      },
+      {
+        "matched": 1,
+        "cartons": 2,
+        "proposals": 33,
+        "best_iou": [
+          0.648,
+          0.359
+        ]
+      },
+      {
+        "matched": 2,
+        "cartons": 3,
+        "proposals": 28,
+        "best_iou": [
+          0.076,
+          0.638,
+          0.531
+        ]
+      },
+      {
+        "matched": 0,
+        "cartons": 2,
+        "proposals": 17,
+        "best_iou": [
+          0.444,
+          0.329
+        ]
+      },
+      {
+        "matched": 0,
+        "cartons": 2,
+        "proposals": 28,
+        "best_iou": [
+          0.149,
+          0.275
+        ]
+      },
+      {
+        "matched": 0,
+        "cartons": 1,
+        "proposals": 37,
+        "best_iou": [
+          0.004
+        ]
+      },
+      {
+        "matched": 0,
+        "cartons": 1,
+        "proposals": 30,
+        "best_iou": [
+          0.0
+        ]
+      }
+    ]
+  },
+  {
+    "mode": "fastsam",
+    "weights_sha256": "c9f78716a81c7aff0d608ccc73e1b82ab3aaad86005049f6a92106a0be6d0844",
+    "options": {
+      "imgsz": 640,
+      "conf": 0.4,
+      "iou": 0.9
+    },
+    "totals": {
+      "matched": 13,
+      "cartons": 14,
+      "proposals": 193
+    },
+    "frames": [
+      {
+        "matched": 1,
+        "cartons": 1,
+        "proposals": 24,
+        "best_iou": [
+          0.763
+        ]
+      },
+      {
+        "matched": 2,
+        "cartons": 2,
+        "proposals": 29,
+        "best_iou": [
+          0.86,
+          0.866
+        ]
+      },
+      {
+        "matched": 2,
+        "cartons": 2,
+        "proposals": 21,
+        "best_iou": [
+          0.876,
+          0.871
+        ]
+      },
+      {
+        "matched": 3,
+        "cartons": 3,
+        "proposals": 24,
+        "best_iou": [
+          0.901,
+          0.595,
+          0.891
+        ]
+      },
+      {
+        "matched": 2,
+        "cartons": 2,
+        "proposals": 23,
+        "best_iou": [
+          0.868,
+          0.864
+        ]
+      },
+      {
+        "matched": 1,
+        "cartons": 2,
+        "proposals": 24,
+        "best_iou": [
+          0.387,
+          0.72
+        ]
+      },
+      {
+        "matched": 1,
+        "cartons": 1,
+        "proposals": 23,
+        "best_iou": [
+          0.824
+        ]
+      },
+      {
+        "matched": 1,
+        "cartons": 1,
+        "proposals": 25,
+        "best_iou": [
+          0.893
+        ]
+      }
+    ]
+  }
+]
