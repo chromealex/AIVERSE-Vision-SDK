@@ -102,3 +102,28 @@ Use `--size 480 --small-pass` on both samples with the transfer checkpoint. The 
 | Second | 275 / 412 | 151 | 3 / 12 | 294 / 514 |
 
 All 80 frames retained the exact encoded masks from the 480-only run. On the first sample, the extra pass recovered 23 matches and added 44 unmatched predictions. On the second sample it recovered one match and added 41 unmatched predictions. The small-object gain was confined to the first sample. The option remains an offline experiment.
+
+### Conveyor and background regression at the training resolution
+
+For each of the four prepared non-LSCD regression datasets, run the frozen transfer checkpoint with the same confidence and decoded 304-square RGB input. Change the model input size from 320 to 480. This test measures mask detection on sampled frames. It does not measure video crossing counts.
+
+```sh
+python3 tests/belts/parcel_instance_masks.py last.pt DATASET predictions.jsonl --image-size 480
+node tests/belts/full-frame-mask-score.cjs DATASET predictions.jsonl score.json --pairs
+```
+
+| Sample | Labelled | Matched / false at 320 | Matched / false at 480 | Both touching instances matched at 480 |
+| --- | ---: | ---: | ---: | ---: |
+| Package-Seg | 2389 | 344 / 338 | 651 / 811 | 68 / 1039 |
+| Parcel2D Real | 408 | 174 / 11 | 310 / 78 | 8 / 19 |
+| Sorting video frames | 22 | 1 / 3 | 8 / 22 | 0 / 5 |
+| Four negative clips | 0 | 0 / 142 | 0 / 350 | N/A |
+
+At 480 the model returned false parcels on 113 of 174 negative frames, compared with 86 at 320. The four clips contain no labelled parcel. Some show other items on a conveyor. Per-clip counts identify the sources of false alarms.
+
+| Negative clip | Frames | Frames with false detections | False detections |
+| --- | ---: | ---: | ---: |
+| Conveyor.webm | 8 | 0 | 0 |
+| Heathrow.ogv | 57 | 56 | 186 |
+| Krispy_Kreme.ogv | 93 | 49 | 149 |
+| Ramgoolam.webm | 16 | 8 | 15 |
