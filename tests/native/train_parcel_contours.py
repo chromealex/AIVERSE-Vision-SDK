@@ -7,8 +7,12 @@ import torch
 from ultralytics import YOLO
 import yaml
 
+from parcel_conveyor_composites import generate
 
-def train(dataset, weights, output, stacked=None):
+
+def train(dataset, weights, output, stacked=None, equipment=None, empty_only=False):
+    if empty_only and equipment is None:
+        raise ValueError('The empty-only comparison requires an equipment dataset')
     dataset = dataset.resolve()
     output = output.resolve()
     sources = {}
@@ -24,6 +28,8 @@ def train(dataset, weights, output, stacked=None):
             raise ValueError('Expected the prepared LSCD training subset of 128 photos')
         training.extend(stacks)
     output.mkdir(parents=True, exist_ok=False)
+    if equipment is not None:
+        training.extend(generate(equipment, [sources[k] for k in selected[:96]], output/'composites', empty_only=empty_only))
     for split, photos in [('train', training), ('monitor', monitor)]:
         (output / (split + '.txt')).write_text(''.join(f'{photo}\n' for photo in photos))
     config = output / 'dataset.yaml'
@@ -44,4 +50,6 @@ if __name__ == '__main__':
     for key in ('dataset', 'weights', 'output'):
         parser.add_argument(key, type=Path)
     parser.add_argument('--stacked', type=Path, help='Add the separate LSCD training subset')
+    parser.add_argument('--equipment', type=Path, help='Add empty equipment and labelled parcel composites')
+    parser.add_argument('--empty-only', action='store_true', help='Use identical background exposure without pasted parcels')
     train(**vars(parser.parse_args()))

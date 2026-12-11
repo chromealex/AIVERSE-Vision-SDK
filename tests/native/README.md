@@ -1590,3 +1590,38 @@ its extras to ten. All three produced zero detections on the separate
 eight-frame empty conveyor. The 174-frame control benchmark contradicted
 that isolated result: the mixed checkpoint produced false detections in
 149 frames. Neither checkpoint meets the release conditions.
+
+### Training on parcel cutouts and empty conveyor equipment
+
+Add `--equipment BAGGAGE_DATASET` to the mixed full-photo training command.
+The generator uses complete interior polygons from the same 96 training
+photos. On each of the 22 baggage-equipment frames, it writes one empty
+image and two composites containing one and two parcels respectively.
+The two-parcel example places instances in separate half-frames.
+The images reproduce byte-for-byte from seed 2612. Re-rasterizing every
+output polygon verified that all modified pixels were inside the labels.
+The hard-edged composites have approximate placement and lighting and do
+not represent measured parcel positions or real belt trajectories.
+
+Repeat with `--empty-only` for the equal-step control. It uses the identical
+66 background exposures with empty annotations. Both runs fit on 290 images
+for two epochs from dense169 last.pt; the 24 internal monitoring photos
+are identical. The prior 224-image mixed run has fewer optimizer steps.
+Exclude the baggage recording from evaluation of these two candidates.
+The 174 annotated empty frames come from four other recordings.
+
+| Split | Prior mixed run | With empty backgrounds | With parcel composites |
+| --- | ---: | ---: | ---: |
+| Package-Seg validation | 458 / 496 / 41 | 433 / 509 / 33 | 432 / 489 / 34 |
+| Package-Seg test | 1117 / 879 / 180 | 994 / 855 / 113 | 997 / 830 / 113 |
+| First LSCD sample | 220 / 437 / 205 | 240 / 505 / 220 | 238 / 517 / 219 |
+| Second LSCD sample | 158 / 382 / 143 | 181 / 417 / 185 | 179 / 416 / 184 |
+| 174 control frames | 0 / 741 / 0 | 0 / 920 / 0 | 0 / 889 / 0 |
+
+Each entry is matched masks / extra masks / complete touching pairs. Against
+the prior mixed run, composites recovered 41 test parcels and lost 161.
+On the eight annotated moving-conveyor samples, the prior, empty-only and
+composite variants all found two of the 14 reference appearances; extras
+were 74, 102 and 98 respectively. The gain on stacked images was also seen
+with empty backgrounds alone and cannot be attributed to pasted parcels.
+None of these candidates meets the parcel release gates.
