@@ -99,7 +99,17 @@ def supported_masks(image, masks, detector):
     return [masks[i] for i in sorted(selected)]
 
 
-def audit(source, weights, mode, verifier=None, motion=False, support=None, crop_filter=None):
+def review_panel(image, masks, caption):
+    panel = cv2.copyMakeBorder(image, 30, 0, 0, 0, cv2.BORDER_CONSTANT, value=(38, 29, 22))
+    cv2.putText(panel, caption, (10, 21), cv2.FONT_HERSHEY_SIMPLEX, .49, (242, 242, 242), 1, cv2.LINE_AA)
+    for index, mask in enumerate(masks):
+        color = [(255, 197, 98), (83, 211, 255), (170, 239, 96), (203, 140, 255)][index % 4]
+        contours, _ = cv2.findContours(mask.astype(np.uint8), cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
+        cv2.drawContours(panel[30:], contours, -1, color, 2, cv2.LINE_AA)
+    return panel
+
+
+def audit(source, weights, mode, verifier=None, motion=False, support=None, crop_filter=None, review=None):
     root = Path(__file__).parent
     annotation = json.loads((root / 'cartons-visible-outlines.json').read_text())
     expected = json.loads((root / 'parcel-passes.json').read_text())[annotation['source']]['sha256']
@@ -124,7 +134,7 @@ def audit(source, weights, mode, verifier=None, motion=False, support=None, crop
     if verifier:
         from parcel_shape_verifier import scorer
         verify = scorer(verifier)
-    report = []
+    report, panels = [], []
     for samples, frame in zip(images, labels, strict=True):
         image = samples[-1]
         result, = model.predict(image, retina_masks=True, device='cpu', verbose=False, **options)
@@ -137,7 +147,16 @@ def audit(source, weights, mode, verifier=None, motion=False, support=None, crop
             masks = moving_masks(samples[0], image, masks)
         if verify:
             masks = verified_masks(image, masks, verify)
-        report.append(compare(masks, list(visible_masks(frame, width, height))))
+        refs = list(visible_masks(frame, width, height))
+        row = compare(masks, refs)
+        if review:
+            source_frame = 24 + 50 * len(report)
+            left = review_panel(image, refs, f"Frame {source_frame}   |   Reference: {len(refs)}")
+            right = review_panel(image, masks, f"Predicted: {len(masks)}   |   Matched: {row['matched']}/{len(refs)}")
+            panels.append(cv2.hconcat((left, right)))
+        report.append(row)
+    if review and not cv2.imwrite(str(review), cv2.vconcat(panels)):
+        raise OSError(f'Could not write review image: {review}')
     if support:
         options.update(support_sha256=hashlib.sha256(support.read_bytes()).hexdigest(),
                        support_conf=.08, support_image_size=480, support_nms=.5, support_mask_iou=.5)

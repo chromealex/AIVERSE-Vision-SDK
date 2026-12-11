@@ -10,23 +10,29 @@ from ultralytics import FastSAM, YOLO
 from carton_visible_mask_audit import supported_masks
 
 
-def evaluate(replay, weights, support=None, crop_filter=None):
+def control_images(replay):
     names = json.loads((replay / 'names.json').read_text())
     polygons = json.loads((replay / 'polygons.json').read_text())
     if not names or len(polygons) != len(names) or any(row != [] for row in polygons):
         raise ValueError('Expected empty parcel annotations for every frame')
     images = np.memmap(replay / 'test.rgb', mode='r', dtype=np.uint8).reshape(len(names), 304, 304, 3)
+    for name, rgb in zip(names, images, strict=True):
+        source, sep, timestamp = name.rpartition('@')
+        if not (source and sep and timestamp):
+            raise ValueError('Expected a source and timestamp for each image')
+        yield source, np.ascontiguousarray(rgb[:, :, ::-1])
+
+
+def evaluate(replay, weights, support=None, crop_filter=None, *, exclude=None):
     model = FastSAM(weights)
     detector = YOLO(support) if support else None
     if detector is None and crop_filter is None:
         raise ValueError('Expected a mask selector')
     counts = {}
-    for name, rgb in zip(names, images, strict=True):
-        source, sep, timestamp = name.rpartition('@')
-        if not (source and sep and timestamp):
-            raise ValueError('Expected a source and timestamp for each image')
+    for source, image in control_images(replay):
+        if source == exclude:
+            continue
         totals = counts.setdefault(source, Counter(frames=0, false_masks=0, frames_with_false_masks=0))
-        image = np.ascontiguousarray(rgb[:, :, ::-1])
         result, = model.predict(image, imgsz=640, conf=.4, iou=.9, retina_masks=True,
                                 device='cpu', verbose=False)
         masks = [] if result.masks is None else result.masks.data.cpu().numpy() > .5

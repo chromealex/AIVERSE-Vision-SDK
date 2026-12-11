@@ -13,7 +13,7 @@ import numpy as np
 import torch
 from ultralytics import FastSAM, YOLO
 
-from carton_support_controls import evaluate
+from carton_support_controls import control_images, evaluate
 from carton_visible_mask_audit import audit, compare
 from parcel_baggage_check import features
 
@@ -93,6 +93,27 @@ def package_examples(archive):
                 break
 
 
+def mined_background(sam, backbone, replay, source, teacher, context):
+    head = torch.load(teacher, map_location='cpu', weights_only=True)
+    if head.get('context', False) != context:
+        raise ValueError('Mining and training must use the same crop features')
+    rows = []
+    for name, image in control_images(replay):
+        if name != source:
+            continue
+        result, = sam.predict(image, imgsz=640, conf=.4, iou=.9, retina_masks=True, device='cpu', verbose=False)
+        if result.masks is None:
+            continue
+        masks = [m for m in result.masks.data.cpu().numpy() > .5 if m.any()]
+        if masks:
+            embeddings = crop_vectors(backbone, image, masks, context=context)
+            accepted = embeddings @ head['w'] + head['b'] >= 0
+            rows.extend(embeddings[accepted])
+    if not rows:
+        raise ValueError('No false positives found in the selected negative recording')
+    return torch.stack(rows)
+
+
 def fit(args, backbone):
     sam = FastSAM(args.sam)
     vectors, classes, files = [], [], []
@@ -123,15 +144,27 @@ def fit(args, backbone):
     positives = int(y.sum())
     if not 0 < positives < len(y):
         raise ValueError('Both positive and negative training masks are required')
+    negative_source = None
+    mined_count = 0
+    sample_weights = torch.ones_like(y)
+    if getattr(args, 'mine', None):
+        teacher, replay, negative_source = args.mine
+        hard = mined_background(sam, backbone, Path(replay), negative_source, teacher, args.context)
+        mined_count = len(hard)
+        # New hard negatives contribute one tenth of the original total example weight.
+        sample_weights = torch.cat((sample_weights, torch.full((len(hard),), .1*len(y)/len(hard))))
+        x = torch.cat((x, hard))
+        y = torch.cat((y, torch.zeros(len(hard))))
     w, b = torch.zeros(x.shape[1], requires_grad=True), torch.zeros((), requires_grad=True)
     opt = torch.optim.LBFGS([w, b], max_iter=100, line_search_fn='strong_wolfe')
     def closure():
         opt.zero_grad()
-        loss = torch.nn.functional.binary_cross_entropy_with_logits(x @ w + b, y) + .0001 * w.square().sum()
+        loss = torch.nn.functional.binary_cross_entropy_with_logits(x @ w + b, y, weight=sample_weights) + .0001 * w.square().sum()
         loss.backward()
         return loss
     opt.step(closure)
-    torch.save(dict(w=w.detach(), b=b.detach(), context=args.context, images=files, positives=positives, negatives=len(y)-positives),
+    torch.save(dict(w=w.detach(), b=b.detach(), context=args.context, images=files, positives=positives, negatives=len(y)-positives,
+                    negative_source=negative_source, mined_count=mined_count),
                args.head)
 
 
@@ -187,11 +220,14 @@ def main():
     sub.add_parser('fit-packages').add_argument('archive', type=Path)
     mixed = sub.add_parser('fit-mixed', help='Fit the same classifier on both training sets')
     mixed.add_argument('--context', action='store_true', help='Include an unmasked crop with 25% padding per side')
+    mixed.add_argument('--mine', nargs=3, metavar=('TEACHER', 'CONTROL_REPLAY', 'SOURCE'),
+                       help='Add false positives from one parcel-free training recording')
     mixed.add_argument('photos', type=Path)
     mixed.add_argument('archive', type=Path)
     check = sub.add_parser('check')
     check.add_argument('video', type=Path)
     check.add_argument('controls', type=Path)
+    check.add_argument('--review', type=Path, help='Save annotated and predicted moving-carton masks side by side')
     sub.add_parser('packages').add_argument('replay', type=Path)
     sub.add_parser('sorting').add_argument('replay', type=Path)
     args = parser.parse_args()
@@ -211,9 +247,9 @@ def main():
     if args.command in ('packages', 'sorting'):
         print(json.dumps(score_replay(args.replay, args.sam, select, sorting=args.command == 'sorting'), indent=2))
         return
-    print(json.dumps(dict(cartons=audit(args.video, args.sam, 'fastsam', crop_filter=select),
-                          controls=evaluate(args.controls, args.sam, crop_filter=select),
-                          training={k: head[k] for k in ('images', 'positives', 'negatives')},
+    print(json.dumps(dict(cartons=audit(args.video, args.sam, 'fastsam', crop_filter=select, review=args.review),
+                          controls=evaluate(args.controls, args.sam, crop_filter=select, exclude=head.get('negative_source')),
+                          training={k: head[k] for k in ('images', 'positives', 'negatives', 'negative_source', 'mined_count') if k in head},
                           weights={k: hashlib.sha256(getattr(args,k).read_bytes()).hexdigest()
                                    for k in ('sam', 'backbone', 'head')}), indent=2))
 
