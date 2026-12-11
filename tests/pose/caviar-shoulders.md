@@ -106,3 +106,16 @@ Run `python -B tests/pose/group_sequence.py CAVIAR_DIR RUNTIME` and repeat with 
 | 974–998 | 50 | 25 | 25 | 0 | 0 |
 
 Neither run produced an unpaired pose. Both adjacent frames were complete in 8/72 pairs by default and 19/72 with mirror agreement. The local serial CPU measurements were 168.02 and 170.27 ms median inference time respectively, with aggregate throughput of 5.87 and 5.90 frames/s. Timing excludes decoding, rendering, encoding and model initialization. This is one camera and three selected group intervals.
+
+### Magnified side views
+
+Run the same command with `--mirror-agreement --clip OneShopOneWait2front`, then add `--side-views`. Repeat both runs with `--clip ThreePastShop2front`. The latter selects frames 397–421, 507–531 and 1495–1519. The experimental benchmark supplements the full-frame output with two 427×480 crops at opposite sides of the 640×480 frame. It maps joints back to full-frame pixels and uses the existing tile duplicate check. Each run uses the same model weights.
+
+| Video and configuration | Matched / annotated appearances | Unpaired poses | Complete frames / 75 | CPU inference frames/s |
+| --- | ---: | ---: | ---: | ---: |
+| OneShopOneWait2front, full frame | 84 / 151 | 0 | 22 | 5.69 |
+| OneShopOneWait2front, with side views | 91 / 151 | 3 | 25 | 1.94 |
+| ThreePastShop2front, full frame | 76 / 200 | 0 | 1 | 5.69 |
+| ThreePastShop2front, with side views | 94 / 200 | 0 | 1 | 1.88 |
+
+Side views recovered 16 additional appearances in the four-person interval at frames 507–531. Every frame in that interval still missed at least one group member. The extra passes remain a benchmark option given the measured throughput, incomplete coverage and three unpaired poses.

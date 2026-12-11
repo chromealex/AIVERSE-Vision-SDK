@@ -12,12 +12,32 @@ from PIL import Image
 
 from backend import load
 from caviar_shoulders import ADDITIONAL_CLIP, ADDITIONAL_SHA
-from mall_review import assign, references
+from mall_review import CLIPS, SHA, assign, references
+from tile_review import same
 
 
-def review(data, runtime, mirror_agreement=False):
-    name, annotation, length = ADDITIONAL_CLIP
-    for filename, digest in ADDITIONAL_SHA.items():
+def with_side_views(frame, infer, agreement):
+    poses = list(infer(frame, compare_agreement=agreement)[-1])
+    width, height = frame.size
+    crop_width = (2 * width + 2) // 3
+    for left in (0, width - crop_width):
+        view = frame.crop((left, 0, left + crop_width, height))
+        for local in infer(view, compare_agreement=agreement)[-1]:
+            pose = {joint: (x + left, y) for joint, (x, y) in local.items()}
+            if not any(same(pose, existing) for existing in poses):
+                poses.append(pose)
+    return poses
+
+
+GROUP_CLIPS = {clip[0]: clip for clip in [ADDITIONAL_CLIP, *CLIPS] if clip[0] in
+               ('OneShopOneWait2front', 'ThreePastShop2front')}
+
+
+def review(data, runtime, mirror_agreement=False, side_views=False, clip=ADDITIONAL_CLIP[0]):
+    name, annotation, length = GROUP_CLIPS[clip]
+    hashes = ADDITIONAL_SHA if clip == ADDITIONAL_CLIP[0] else SHA
+    for filename in (name+'.mpg', annotation+'.xml'):
+        digest = hashes[filename]
         if hashlib.sha256((data/filename).read_bytes()).hexdigest() != digest:
             raise ValueError(f'Unexpected file: {filename}')
     assets = json.loads(Path(__file__).with_name('assets.json').read_text())
@@ -43,7 +63,8 @@ def review(data, runtime, mirror_agreement=False):
                 raw = reader.stdout.read(640*480*3)
                 frame = Image.frombytes('RGB',(640,480),raw)
                 t = perf_counter()
-                poses = infer(frame, compare_agreement=mirror_agreement)[-1]
+                poses = (with_side_views(frame, infer, mirror_agreement) if side_views else
+                         infer(frame, compare_agreement=mirror_agreement)[-1])
                 timings.append(1000*(perf_counter()-t))
                 native = [{joint: tuple((c+.5)*.6-.5 for c in xy) for joint,xy in pose.items()}
                           for pose in poses]
@@ -56,7 +77,8 @@ def review(data, runtime, mirror_agreement=False):
             results.append(dict(first=window.start,last=window.stop-1,**counts))
         if reader.stdout.read(1) or reader.wait():
             raise ValueError('Unexpected decoded frame count or decoder failure')
-    return dict(windows=results, median_inference_ms=round(median(timings),2),
+    return dict(clip=clip, side_views=side_views, mirror_agreement=mirror_agreement,
+                windows=results, median_inference_ms=round(median(timings),2),
                 frames_per_inference_second=round(1000*len(timings)/sum(timings),2))
 
 
@@ -64,5 +86,8 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ('data','runtime'):
         parser.add_argument(key, type=Path)
+    parser.add_argument('--clip', choices=GROUP_CLIPS, default=ADDITIONAL_CLIP[0])
     parser.add_argument('--mirror-agreement', action='store_true')
+    parser.add_argument('--side-views', action='store_true',
+                        help='Benchmark full frame plus two overlapping magnified views')
     print(json.dumps(review(**vars(parser.parse_args())), indent=2))
