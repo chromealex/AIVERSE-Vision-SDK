@@ -2427,3 +2427,25 @@ Both settings produced detections on the same number of empty frames (105).
 Removing box suppression did not improve final mask recall. This comparison
 is at the SDK-encoded mask output; it does not isolate errors in raw mask
 shape or pixel ownership. The option is scoped to the offline benchmark.
+
+#### Pixel ownership and touching parcel recall
+
+For each of those same 292 test images, also encode each returned binary mask
+on its own with encode_instances, in stable descending confidence order.
+Decode the independent runs separately so overlapping pixels remain in each
+mask. For every prediction we verified that subtracting pixels claimed by
+earlier predictions reproduced the SDK mask pixel for pixel. Compare both sets
+with the same greedy one-to-one assignment and IoU threshold 0.5.
+
+| Box NMS IoU | Masks reduced / erased by ownership | Matched parcels before → after | Complete touching pairs before → after | Pairs lost / gained |
+|---|---:|---:|---:|---:|
+| 0.7 | 310 / 0 | 891 → 873 | 138 → 123 | 16 / 1 |
+| 1.0 | 4,511 / 1,070 | 907 → 871 | 151 → 122 | 31 / 2 |
+
+Erased masks are included in the reduced count. At standard suppression
+20 previously matched labels fell below the assignment criterion and two
+became matched. Of the 916 unresolved SDK pairs, only 16 already had both
+members matched in the independent masks. Of all 1,039 pairs, 901 were
+unresolved before pixel ownership at this cutoff. The independent-mask
+result is a diagnostic comparison, not a theoretical upper bound for
+alternative boundary refinements.
