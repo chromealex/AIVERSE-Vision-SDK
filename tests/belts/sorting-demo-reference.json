@@ -1,6 +1,11 @@
 {
   "sha256": "9862b05d4f654ef670267e2e12983df4b88ad70867f2f8ec3d3c560ec066ed44",
   "raster": [304, 304],
+  "inventory": {
+    "frames": 90,
+    "cartons": 4,
+    "method": "Count physical cartons present on the table or in the gripper, including occluded portions. Four cartons remain in the scene throughout. The left gripper moves the right-hand carton and later passes in front of the lower-left carton. Reviewed the source frames without overlays. This count does not assign instance identities or masks."
+  },
   "frames": [
     {"index": 0, "polygons": [
       [52.0, 72.5, 74.0, 53.0, 79.0, 54.5, 88.0, 75.0, 85.5, 80.0, 66.5, 95.0, 57.5, 89.5],

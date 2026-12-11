@@ -1192,3 +1192,20 @@ video decode, native processing, and writing the complete Studio review.
 The earlier single-worker pass took 2.47 seconds. The updated binary at
 81c108b took 3.98 seconds on one worker and 1.72 seconds on four workers.
 The one- and four-worker updated sidecars were byte-identical.
+
+### Whole-clip inventory on the sorting excerpt
+
+The source-frame review records four cartons physically present throughout
+the 90-frame clip, including the carton moved by the gripper and cartons
+temporarily obscured by it. The score command also reports frame counts
+against this inventory. A correct count can coincide with a missed carton
+and a spurious mask; only frames 0, 45, and 89 have outline annotations.
+
+| Native printed mode | Exact / 90 | Undercount frames | Overcount frames | Mean absolute count error | Count changes over 89 transitions | Longest consecutive wrong count |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Before repeated-group recovery | 9 | 80 | 1 | 1.422 | 40 | 45 frames |
+| Repeated-group recovery | 33 | 42 | 15 | 0.811 | 46 | 24 frames |
+
+Use the old sidecar as the optional second argument to sorting-demo-score.cjs
+to reproduce the comparison. The count review uses the same development
+recording; it does not measure generalization to another conveyor.

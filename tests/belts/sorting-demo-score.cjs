@@ -38,6 +38,26 @@ const frames = reference.frames.map(({index, polygons}) => {
   }
   return frame;
 });
-const result = {metrics: assess(frames), frames};
-if (other) Object.assign(result, {jointlyDetected, agreement: assess(agreementFrames)});
+function inventoryCounts(sidecar) {
+  const {frames: expectedFrames, cartons} = reference.inventory;
+  assert.equal(sidecar.frames.length, expectedFrames);
+  let exact = 0, under = 0, over = 0, totalError = 0, changes = 0;
+  let previous, streak = 0, longestError = 0;
+  for (const boxes of sidecar.frames) {
+    const count = boxes.length;
+    if (count < cartons) under++;
+    else if (count > cartons) over++;
+    else exact++;
+    totalError += Math.abs(count - cartons);
+    if (previous !== undefined && count !== previous) changes++;
+    previous = count;
+    streak = count === cartons ? 0 : streak + 1;
+    longestError = Math.max(longestError, streak);
+  }
+  return {frames: expectedFrames, exact, under, over, meanAbsoluteError:totalError / expectedFrames,
+    changes, longestError};
+}
+
+const result = {metrics: assess(frames), frames, inventory:inventoryCounts(report)};
+if (other) Object.assign(result, {comparisonInventory:inventoryCounts(comparison), jointlyDetected, agreement: assess(agreementFrames)});
 console.log(JSON.stringify(result, null, 2));
