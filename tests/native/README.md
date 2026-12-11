@@ -2095,3 +2095,22 @@ average interval from a frame's decode start to its encoder submission
 increased to 90.5–91.8 ms from 59.4–61.0 ms. This includes time queued
 behind the preceding frame. Parcel recall on the partial reference remained
 one of six. Studio playback and camera-to-display latency are unmeasured.
+
+#### Training with substituted belt backgrounds
+
+Run `python tests/belts/parcel_background_swap.py "$MIX" "$SWAP"` on the
+two-epoch mix prepared above. Use a fresh destination. This replaces the
+background outside parcel polygons in 47 training photos with pixels from
+the three training recordings. The remaining photos, negatives, label files
+and held-out camera are unchanged. Repeating preparation reproduced all 136
+images and labels byte for byte. Repeat the two-epoch command above with
+SWAP as the data and project directory, starting from the same pilot weights.
+
+At network size 640 and the fixed 0.35 cutoff, square 304 inputs matched
+three of six partial SLAM-2 labels, versus zero for the original refit.
+On Package-Seg test the new model matched 1,004 of 2,389 labels (42.03%
+recall) with 841 unmatched masks (54.42% precision). The comparison refit
+matched 812 with 491 unmatched. Both members were detected in 160 of 1,039
+touching pairs versus 97. On the held-out empty Heathrow recording false
+detections increased from 167 to 194; both models fired on all 57 frames.
+Keep the substituted-background weights experimental.
