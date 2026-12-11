@@ -334,3 +334,19 @@ to four annotated people per frame.
 
 These are centre-based localization results. They do not measure anatomical
 joint accuracy or prove performance in a different building.
+
+Use the same YOLO11s + strict RTMPose command with `--shop-wait` to score
+anatomical shoulders on OneShopOneWait2front. The entrance sample has zero
+scorable shoulders. The shop-wait sample has 58 frames, 120 person appearances
+and 160 visible reference shoulders (92 left and 68 right). Missing poses and
+missing joints count as misses at both coordinate tolerances.
+
+| Detector cutoff | People matched | Unmatched poses | Shoulders returned | Within 5% of height | Within 10% of height (left, right) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0.30 | 55/120 | 4 | 95/160 | 85/160 | 88/160 (47, 41) |
+| 0.10 | 69/120 | 17 | 115/160 | 96/160 | 105/160 (57, 48) |
+| 0.10 with weak-box mirror check | 64/120 | 13 | 108/160 | 93/160 | 99/160 (54, 45) |
+
+All unmatched poses occurred on occupied frames. All three settings missed
+all 14 person appearances under 32 pixels tall. The median error among returned
+shoulders was 1.41 source pixels on either side at each setting.
