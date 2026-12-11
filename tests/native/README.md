@@ -2876,3 +2876,17 @@ were identical on 90 sorting-3s frames, 292 Package-Seg test photos and 22
 baggage-line frames. Interleaved live multi-scale 3D Chrome replays (before,
 after, after, before) covered 67/69/69/66 post-initial timestamps of 89;
 callback p95 was 58.0/55.0/53.7/59.7 ms.
+
+The parcel playback controls display overlay updates per wall-clock second.
+The meter counts completed video callbacks over successive intervals of at
+least one second. Opening or seeking a video, starting playback or changing
+its rate resets the measurement. Pause preserves the last completed interval.
+This is the plugin's overlay cadence, independent of the Studio scene renderer.
+
+Use PARCEL_BROWSER=webkit with parcel-panel-playback.cjs for Playwright WebKit.
+The native macOS Studio host embeds WKWebView. On one sorting-3s live 3D
+comparison, the last displayed single/multi-scale intervals were 29.6/24.2
+FPS in Chrome and 28.8/21.2 in Playwright WebKit. Whole-clip post-initial
+callback coverage was 87/67 and 83/58 out of 89 respectively. WebKit reported
+zero decoder drops even when panel updates were missed. These runs exercise
+the packaged panel outside the native Studio process.

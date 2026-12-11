@@ -158,12 +158,27 @@ function paint(mediaTime){
   review(count,!dense&&!clusterMode()&&video.paused&&!video.seeking?parcelLightCount(pixels(),w,h,4,count):count,cal);
   seek.value=video.currentTime;el('Time').textContent=clock(video.currentTime)+' / '+clock(video.duration);
 }
+const fpsLabel=el('Fps');
+let firstUpdate,updates=0;
+function resetFps(){
+  firstUpdate=undefined;updates=0;fpsLabel.textContent='— FPS';
+}
 function tick(_,info){
   // Subscribe before inference so the browser can queue the next presented frame.
   if(!video.paused)callback=video.requestVideoFrameCallback(tick);
   paint(info?.mediaTime);
+  if(!info)return;
+  const now=performance.now();
+  if(firstUpdate===undefined){firstUpdate=now;return}
+  updates++;
+  const elapsed=now-firstUpdate;
+  if(elapsed>=1000){
+    fpsLabel.textContent=(1000*updates/elapsed).toFixed(1)+' FPS';
+    firstUpdate=now;updates=0;
+  }
 }
-video.onplay=()=>{play.textContent='Пауза';tick()};
+video.onseeking=video.onratechange=resetFps;
+video.onplay=()=>{resetFps();play.textContent='Пауза';tick()};
 video.onpause=()=>{video.cancelVideoFrameCallback(callback);play.textContent='Пуск';paint()};
 video.onseeked=paint;
 video.onloadeddata=()=>{
@@ -187,6 +202,7 @@ function modeUI(){
   summary();
 }
 function load(file){
+  resetFps();
   request++;localFile=file;analysis=null;offline.checked=false;
   el('Import').hidden=!file;el('Use').hidden=true;
   modeUI();

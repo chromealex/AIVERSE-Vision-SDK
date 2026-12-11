@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
-const {chromium} = require('playwright');
+const {chromium, webkit} = require('playwright');
 
 async function openPanel(page, panel) {
   if (!panel.endsWith('.zip')) {
@@ -67,8 +67,12 @@ async function measure(host, panel, video, analysis, volume, mode, inventory) {
   const result = await page.evaluate(() => {
     const {before, times, costs, counts} = window.parcelSample;
     const after = document.querySelector('#beltVideo').getVideoPlaybackQuality();
-    return {times, costs, counts, dropped: after.droppedVideoFrames - before.droppedVideoFrames};
+    return {times, costs, counts, panelFps:document.querySelector('#beltFps')?.textContent, dropped: after.droppedVideoFrames - before.droppedVideoFrames};
   });
+  if (result.panelFps !== undefined && duration >= 2 && result.times.length >= 2) {
+    assert.match(result.panelFps, /^[0-9]+\.[0-9] FPS$/);
+    assert.ok(parseFloat(result.panelFps) > 0);
+  }
   const expected = new Set(analysis.us);
   assert.ok(result.times.length && result.times.every(t => expected.has(t)), 'Unexpected media timestamps');
   const countsByTime = new Map(analysis.us.map((t, i) => [t, analysis.frames[i].length]));
@@ -80,7 +84,7 @@ async function measure(host, panel, video, analysis, volume, mode, inventory) {
   if (mode === 'imported') assert.equal(matchingExport, result.times.length, 'Mismatch with imported parcel count');
   const covered = new Set(result.times);
   const costs = result.costs.sort((a,b) => a-b);
-  console.log(JSON.stringify({panel, volume, mode, matchingExport,
+  console.log(JSON.stringify({panel, volume, mode, panelFps:result.panelFps, matchingExport,
     matchingInventory: inventory ? counts.filter(n => n === inventory.cartons).length : undefined,
     displayedCounts: [...new Set(counts)].sort((a,b) => a-b), sourceFrames: expected.size, callbackFrames: covered.size,
     missedAfterFirst: analysis.us.slice(1).filter(t => !covered.has(t)).length,
@@ -105,7 +109,7 @@ async function main() {
   const clipHash = digest.digest('hex');
   assert.equal(analysis.sha256, clipHash, 'Review belongs to another video');
   const inventory = reference.sha256 === clipHash ? reference.inventory : null;
-  const browser = await chromium.launch({channel: 'chrome'});
+  const browser = process.env.PARCEL_BROWSER === 'webkit' ? await webkit.launch() : await chromium.launch({channel: 'chrome'});
   try {
     for (const panel of panels) {
       const page = await browser.newPage();
