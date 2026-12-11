@@ -252,7 +252,13 @@ def audit(rows):
                   jointAccuracy=all(m['pck10'] >= .90 for m in per_clip.values() if m['joints']),
                   emptyControl=total['falseFrames'] == 0,
                   renderAtPlaybackRate=all(m['renderedFps'] >= 12 for m in per_clip.values()))
-    details = {}
+    # Box and joint references are separate samples. A per-camera PCK gate
+    # only covers cameras with manually labelled joints.
+    details = dict(jointEvidence={
+        k: dict(annotatedFrames=sum(clip == k and n > 0 for (clip, _), n in points.items()),
+                visiblePoints=m['joints'], correctPoints=m['hits'])
+        for k, m in per_clip.items() if m['figures']
+    })
     if any('matched_boxes' in r or 'prior_boxes' in r for r in rows):
         changes = box_details(rows, boxes)
         details['figureDetails'] = changes

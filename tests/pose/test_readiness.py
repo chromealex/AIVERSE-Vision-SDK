@@ -33,6 +33,14 @@ class ReadinessChecks(TestCase):
         self.assertIsNone(report['precision'])
         self.assertFalse(report['passedSampleChecks'])
 
+    def test_joint_evidence_reports_camera_without_joint_labels(self):
+        report = audit(sample().values())
+        self.assertTrue(report['checks']['jointAccuracy'])
+        self.assertEqual(report['jointEvidence']['dock-2'],
+                         dict(annotatedFrames=0, visiblePoints=0, correctPoints=0))
+        self.assertEqual(report['jointEvidence']['dock-1']['visiblePoints'], 6)
+        self.assertNotIn('empty', report['jointEvidence'])
+
     def test_per_camera_gate(self):
         rows = sample()
         self.assertTrue(audit(rows.values())['passedSampleChecks'])
