@@ -1695,3 +1695,23 @@ output. Add `--printed-cartons` to time the optional printed-carton pass.
 include both consecutive-video throughput and separate annotated image checks.
 The standard mode returned no objects in the moving-carton sequence. Its very
 short runtime on that clip cannot establish throughput for successful detections.
+
+### Isolating missed boxes from contour errors
+
+Build the standalone `reference_box_masks` CMake target, or compile
+`tests/native/reference_box_masks.cpp` directly with a C++17 compiler.
+From the repository root run
+
+```sh
+python tests/native/reference_box_masks.py "$BINARY" "$MOVING_CARTONS_MP4" "$SORTING_REPLAY" "$PACKAGE_TEST_REPLAY"
+```
+
+This diagnostic takes the tight box of each annotated visible parcel, calls the
+shipped 24-square mask network and measures IoU against that same parcel. The
+rectangle column measures how much overlap the supplied box achieves on its own.
+The protocol skips frame gating, proposal scoring, mask-core acceptance and
+competition between instances. It cannot measure end-to-end recall or false
+positives. Moving cartons use eight annotated frames with the foreground
+occluders subtracted. Sorting and Package-Seg use the same polygon rasterization
+and source grouping as the crop-classifier replay. See
+[paired contour and detector results](reference-box-results.json).

@@ -1,0 +1,174 @@
+{
+  "conditional_masks": {
+    "moving_cartons": {
+      "frames": 8,
+      "objects": 14,
+      "rectangle": {
+        "mean_iou": 0.8237,
+        "above_50": 14,
+        "above_75": 11
+      },
+      "native_contour": {
+        "mean_iou": 0.6654,
+        "above_50": 14,
+        "above_75": 3
+      }
+    },
+    "sorting": {
+      "frames": 16,
+      "objects": 70,
+      "rectangle": {
+        "mean_iou": 0.6634,
+        "above_50": 63,
+        "above_75": 21
+      },
+      "native_contour": {
+        "mean_iou": 0.7667,
+        "above_50": 67,
+        "above_75": 46
+      }
+    },
+    "package_seg": {
+      "frames": 124,
+      "objects": 1035,
+      "rectangle": {
+        "mean_iou": 0.6619,
+        "above_50": 955,
+        "above_75": 280
+      },
+      "native_contour": {
+        "mean_iou": 0.7442,
+        "above_50": 964,
+        "above_75": 617
+      }
+    }
+  },
+  "dense_box_coverage": {
+    "inventory_standard": {
+      "refs": 14,
+      "passed_frame_gate": 0,
+      "frames": 8,
+      "before_nms": 0,
+      "after_nms": 0,
+      "with_gate": 0
+    },
+    "inventory_weak": {
+      "refs": 14,
+      "passed_frame_gate": 0,
+      "frames": 8,
+      "before_nms": 0,
+      "after_nms": 0,
+      "with_gate": 0
+    },
+    "sorting_standard": {
+      "refs": 70,
+      "passed_frame_gate": 4,
+      "frames": 16,
+      "before_nms": 34,
+      "after_nms": 34,
+      "with_gate": 4
+    },
+    "sorting_weak": {
+      "refs": 70,
+      "passed_frame_gate": 4,
+      "frames": 16,
+      "before_nms": 61,
+      "after_nms": 57,
+      "with_gate": 15
+    },
+    "packages_standard": {
+      "refs": 1035,
+      "passed_frame_gate": 121,
+      "frames": 124,
+      "before_nms": 278,
+      "after_nms": 274,
+      "with_gate": 263
+    },
+    "packages_weak": {
+      "refs": 1035,
+      "passed_frame_gate": 121,
+      "frames": 124,
+      "before_nms": 620,
+      "after_nms": 548,
+      "with_gate": 527
+    }
+  },
+  "external_proposals": {
+    "description": "Same 304-square FastSAM proposals after size routing, neighbor review and surface rejection. Compare their original masks against independent native contours from the tight boxes of those predictions.",
+    "datasets": {
+      "inventory": {
+        "original": {
+          "matched": 9,
+          "cartons": 14,
+          "proposals": 14,
+          "touching_pairs": 6,
+          "both_matched": 2
+        },
+        "native": {
+          "matched": 7,
+          "cartons": 14,
+          "proposals": 14,
+          "touching_pairs": 6,
+          "both_matched": 1
+        }
+      },
+      "sorting": {
+        "original": {
+          "matched": 35,
+          "cartons": 70,
+          "proposals": 51,
+          "touching_pairs": 50,
+          "both_matched": 18
+        },
+        "native": {
+          "matched": 35,
+          "cartons": 70,
+          "proposals": 51,
+          "touching_pairs": 50,
+          "both_matched": 18
+        }
+      },
+      "packages": {
+        "original": {
+          "matched": 245,
+          "cartons": 1035,
+          "proposals": 491,
+          "touching_pairs": 538,
+          "both_matched": 30
+        },
+        "native": {
+          "matched": 240,
+          "cartons": 1035,
+          "proposals": 491,
+          "touching_pairs": 538,
+          "both_matched": 26
+        }
+      }
+    }
+  },
+  "zoom_out": {
+    "description": "Exploratory eight-frame moving-carton check. Scale the full RGB raster to a centered square, replicate borders to 304, run weak dense proposals (-1.5) before the frame gate, suppress overlaps, map the clipped boxes to the source. These candidate counts precede classification.",
+    "tested": [
+      {
+        "side": 224,
+        "box_matches": 0,
+        "proposals": 79
+      },
+      {
+        "side": 152,
+        "box_matches": 3,
+        "proposals": 46
+      },
+      {
+        "side": 112,
+        "box_matches": 7,
+        "proposals": 47
+      }
+    ],
+    "side112_independent_native_contours": {
+      "matched": 4,
+      "unmatched": 43,
+      "reference_count": 14
+    }
+  }
+}
