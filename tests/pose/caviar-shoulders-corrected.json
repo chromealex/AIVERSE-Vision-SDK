@@ -1,0 +1,156 @@
+{
+  "onnxruntime": "1.23.2",
+  "sequences": {
+    "ShopAssistant1cor": {
+      "diagnostic": {
+        "all": {
+          "points": 136,
+          "reported_PCK10_hits": 126,
+          "swapped_PCK10_hits": 3
+        },
+        "pass:reflected": {
+          "points": 74,
+          "reported_PCK10_hits": 74,
+          "swapped_PCK10_hits": 0
+        },
+        "xml_axis_degrees:90": {
+          "points": 136,
+          "reported_PCK10_hits": 126,
+          "swapped_PCK10_hits": 3
+        },
+        "pass:original": {
+          "points": 55,
+          "reported_PCK10_hits": 52,
+          "swapped_PCK10_hits": 3
+        },
+        "pass:unmatched": {
+          "points": 7,
+          "reported_PCK10_hits": 0,
+          "swapped_PCK10_hits": 0
+        }
+      },
+      "frames": 67,
+      "annotated_people": 75,
+      "predicted_people": 98,
+      "matched_people": 66,
+      "left": {
+        "annotated": 69,
+        "returned": 64,
+        "missing": 5,
+        "within_5pct_height": 61,
+        "within_10pct_height": 63,
+        "median_error_px_found": 2.24,
+        "mean_absolute_xy_error_px_found": [
+          1.71,
+          1.54
+        ]
+      },
+      "right": {
+        "annotated": 67,
+        "returned": 64,
+        "missing": 3,
+        "within_5pct_height": 59,
+        "within_10pct_height": 63,
+        "median_error_px_found": 2.82,
+        "mean_absolute_xy_error_px_found": [
+          2.17,
+          1.6
+        ]
+      }
+    },
+    "ThreePastShop2front": {
+      "diagnostic": {
+        "all": {
+          "points": 40,
+          "reported_PCK10_hits": 13,
+          "swapped_PCK10_hits": 8
+        },
+        "pass:unmatched": {
+          "points": 27,
+          "reported_PCK10_hits": 0,
+          "swapped_PCK10_hits": 0
+        },
+        "xml_axis_degrees:90": {
+          "points": 40,
+          "reported_PCK10_hits": 13,
+          "swapped_PCK10_hits": 8
+        },
+        "pass:reflected": {
+          "points": 5,
+          "reported_PCK10_hits": 5,
+          "swapped_PCK10_hits": 3
+        },
+        "pass:original": {
+          "points": 8,
+          "reported_PCK10_hits": 8,
+          "swapped_PCK10_hits": 5
+        }
+      },
+      "frames": 61,
+      "annotated_people": 46,
+      "predicted_people": 11,
+      "matched_people": 11,
+      "left": {
+        "annotated": 16,
+        "returned": 3,
+        "missing": 13,
+        "within_5pct_height": 2,
+        "within_10pct_height": 3,
+        "median_error_px_found": 2.72,
+        "mean_absolute_xy_error_px_found": [
+          2.53,
+          1.6
+        ]
+      },
+      "right": {
+        "annotated": 24,
+        "returned": 10,
+        "missing": 14,
+        "within_5pct_height": 4,
+        "within_10pct_height": 10,
+        "median_error_px_found": 3.42,
+        "mean_absolute_xy_error_px_found": [
+          2.5,
+          1.5
+        ]
+      }
+    },
+    "TwoEnterShop1front": {
+      "diagnostic": {},
+      "frames": 66,
+      "annotated_people": 128,
+      "predicted_people": 21,
+      "matched_people": 21,
+      "left": {
+        "annotated": 0,
+        "returned": 0,
+        "missing": 0,
+        "within_5pct_height": 0,
+        "within_10pct_height": 0,
+        "median_error_px_found": null,
+        "mean_absolute_xy_error_px_found": null
+      },
+      "right": {
+        "annotated": 0,
+        "returned": 0,
+        "missing": 0,
+        "within_5pct_height": 0,
+        "within_10pct_height": 0,
+        "median_error_px_found": null,
+        "mean_absolute_xy_error_px_found": null
+      }
+    }
+  },
+  "combined": {
+    "annotated": 176,
+    "returned": 141,
+    "missing": 35,
+    "within_5pct_height": 126,
+    "within_10pct_height": 139,
+    "median_error_px_found": 2.53,
+    "mean_absolute_xy_error_px_found": [
+      1.99,
+      1.57
+    ]
+  }
+}

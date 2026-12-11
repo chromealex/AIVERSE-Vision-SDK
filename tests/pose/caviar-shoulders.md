@@ -1,0 +1,76 @@
+# Anatomical shoulder accuracy on shopping-centre footage
+
+This offline regression runs the default RTMO + RTMPose CPU inference from the Studio pose review exporter. It compares its anatomical left and right shoulder coordinates to the original CAVIAR team's hand-labelled XML. Three clips cover one Lisbon shopping centre. These clips have been used in SDK development. The labels were collected externally, and the sequences are a development benchmark.
+
+## Reproduce
+
+Use the pose evaluation Python environment, FFmpeg and the two model archives listed in README.txt. The recorded run used ONNX Runtime 1.23.2, NumPy 2.2.6, Pillow 13.0.0 and FFmpeg 9.1. From the repository root, download the source clips and XML into one directory:
+
+```sh
+mkdir -p "$OUT/caviar"
+for pair in 'ShopAssistant1cor csa1gt' 'ThreePastShop2front f3ps2gt' 'TwoEnterShop1front f2es1gt'; do
+  clip=${pair% *}
+  xml=${pair#* }
+  for file in "$clip.mpg" "$xml.xml"; do
+    curl -fL "https://homepages.inf.ed.ac.uk/rbf/CAVIARDATA2/$clip/$file" -o "$OUT/caviar/$file"
+  done
+done
+python -B tests/pose/caviar_shoulders.py "$OUT/caviar" "$RUNTIME" > "$OUT/shoulders.json"
+```
+
+The evaluator verifies the SHA-256 digests of both model archives, each video and each XML file, samples presentation frames 12, 37, 62 and so on, and processes complete images at 640 × 480 with the backend's default thresholds. The XML enters scoring after inference. Predictions are assigned to annotated boxes once per frame using the existing mall benchmark matcher. Coordinates are transformed back to the original 384 × 288 raster.
+
+Shoulders enter the denominator when their XML entry has evaluation 1 and is visible. An unmatched person or missing predicted shoulder contributes a miss. A left shoulder is only compared to a left shoulder. PCK counts Euclidean errors within 5% or 10% of the annotated box height. The median Euclidean error and mean absolute x/y errors are in original pixels and cover returned shoulders only. The report includes exposure by clip and anatomical side. The source also marks hands and feet; their annotation centres refer to different landmarks from the model's wrists and ankles, so this test reports shoulders only.
+
+Source and annotations courtesy of the EC Funded CAVIAR project/IST 2001 37540, under the Creative Commons BY-SA terms stated by the publisher. [CAVIAR dataset and terms](https://homepages.inf.ed.ac.uk/rbf/CAVIARDATA1/).
+
+## Before correcting the reflected pass
+
+Across 194 sampled frames, 176 shoulders were marked visible. The backend returned 140 sided points and missed 36. Of all annotated shoulders, 55/176 (31.25%) were within 5% of the person's box height and 63/176 (35.80%) within 10%. Among returned shoulders, median Euclidean error was 13.93 original pixels. Mean absolute error was 13.90 px horizontally and 1.82 px vertically. The per-clip counts in [the recorded JSON](caviar-shoulders-baseline.json) include one entrance sequence with zero scorable shoulders on its 66 sampled frames. Only the other two clips contribute to joint accuracy. This evidence does not establish accuracy on an unseen site, other joints, or complete skeletons.
+
+## Checking left and right
+
+The CAVIAR annotation tool describes its shoulder segment as (right, left) in Body.java and writes endpoints 1 and 2 into separate XML right and left elements in AllData.java. MMPose COCO names keypoint 5 left_shoulder and 6 right_shoulder and declares them flip partners. Original image dimensions are 384 × 288, exporter dimensions are 640 × 480; each axis uses the same positive 0.6 factor plus the pixel-centre offset. Changing from a simple scale to pixel-centre scaling shifts each coordinate by only 0.2 source pixels. [CAVIAR annotation tool source](https://homepages.inf.ed.ac.uk/rbf/CAVIARDATA1/xmlcaviarguibob.zip) · [MMPose keypoint definitions](https://github.com/open-mmlab/mmpose/blob/main/configs/_base_/datasets/coco.py).
+
+The diagnostic recomputes each inference pass and attributes the exported pose to a pass only when its joint dictionary exactly matches. It compares the declared side to the opposite side without changing production predictions, matching or visibility. XML orientation describes the box axis. Both clips with visible shoulders have only the value 90° in the sample; it cannot establish shoulder handedness or performance across body headings.
+
+| Model pass | Visible reference points | PCK10 hits as returned | PCK10 hits with sides swapped |
+|---|---:|---:|---:|
+| Original | 63 | 60 | 8 |
+| Reflected | 79 | 3 | 79 |
+| No matching person | 34 | 0 | 0 |
+
+In ShopAssistant1cor, swapping labels on the reflected pass changed 0/74 to 74/74, while swapping the original pass changed 52/55 to 3/55. ThreePastShop2front showed 3/5 to 5/5 for reflected and 8/8 to 5/8 for original. The earlier decoder reflected x back to the original raster while retaining the flipped model's joint indices. This diagnostic isolated the incorrect indices in reflected observations.
+
+## After correcting the reflected pass
+
+The default exporter now also restores the COCO side labels when mapping reflected coordinates back to the original image. The original pass and scoring procedure are unchanged. The rerun on the same 194 frames yielded:
+
+| Metric | Before | After |
+|---|---:|---:|
+| Returned visible shoulders | 140/176 | 141/176 |
+| Within 5% of person height | 55/176 (31.25%) | 126/176 (71.59%) |
+| Within 10% of person height | 63/176 (35.80%) | 139/176 (78.98%) |
+| Median error, returned shoulders | 13.93 px | 2.53 px |
+| Mean absolute x/y error, returned shoulders | 13.90/1.82 px | 1.99/1.57 px |
+
+At the 10% threshold, the original pass scored 60/63 before and after the change; the reflected pass went from 3/79 to 79/79. Thirty-four annotated shoulders were attached to people without a corresponding predicted pose. Counts of predicted and matched people stayed the same on each sampled clip. [Corrected per-clip results](caviar-shoulders-corrected.json).
+
+## Prespecified additional sequence
+
+OneShopOneWait2front (fosow2gt.xml) was selected from the publisher's list of clips with body-part labels before examining model predictions. The sequence name and annotation identifier had no matches in the available SDK Git history or in the local evaluation inventory. This is a new sequence for the SDK audit, from the same shopping centre. It does not test a different site or establish independence from the training records of the external models.
+
+Use the same model archives, sampling indices, image processing, default operating point, matching and coordinate tolerances. The number of visible reference shoulders is 160. To reproduce the corrected run and the historical comparison:
+
+```sh
+for file in OneShopOneWait2front.mpg fosow2gt.xml; do
+  curl -fL "https://homepages.inf.ed.ac.uk/rbf/CAVIARDATA2/OneShopOneWait2front/$file" -o "$OUT/caviar/$file"
+done
+python -B tests/pose/caviar_shoulders.py --held-out "$OUT/caviar" "$RUNTIME" > "$OUT/heldout-corrected.json"
+before=$(mktemp -d)
+cp tests/pose/*.py tests/pose/assets.json "$before/"
+git show f2f4741:tests/pose/backend.py > "$before/backend.py"
+python -B "$before/caviar_shoulders.py" --held-out "$OUT/caviar" "$RUNTIME" > "$OUT/heldout-before.json"
+```
+
+On this additional sequence, 58 frames contained 120 annotated person appearances; 63 were matched, with zero unmatched predictions in both versions. Both returned 112 of 160 visible shoulders. PCK10 improved from 79/160 (49.38%) to 100/160 (62.50%) and PCK5 from 61/160 (38.13%) to 83/160 (51.88%). Median returned-point error improved from 3.08 to 2.13 pixels. The original pass remained at 62/64 PCK10, and the reflected pass improved from 17/48 to 38/48. The other 48 visible shoulders were on missed people. [Before and after, same sequence](caviar-shoulders-heldout.json).

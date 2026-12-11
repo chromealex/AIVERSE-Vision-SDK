@@ -4,6 +4,8 @@ from pathlib import Path
 from collections import Counter
 os.chdir(Path(__file__).resolve().parent)
 sys.path.append('libs')
+sys.path.append(str(Path(__file__).resolve().parents[1]))
+from backend import unmirror_pose
 import numpy as np
 from PIL import Image,ImageDraw,ImageFont
 import onnxruntime as rt
@@ -30,7 +32,7 @@ def estimate(im,mirror=False):
   if len(edges)>=3 and len(p)>=4:
 
    if mirror:
-    p={i:(w-1-x,y) for i,(x,y) in p.items()}
+    p=unmirror_pose(p,w)
     edges=[(p[i],p[j]) for i,j in links if i in p and j in p]
    poses.append((float(box[4]),p,edges))
  return poses

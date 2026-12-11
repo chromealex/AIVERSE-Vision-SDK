@@ -6,7 +6,7 @@
 [en](README.md) · [ru](README.ru.md) · [de](README.de.md) · [fr](README.fr.md) · [es](README.es.md) · [pt-BR](README.pt-BR.md) · [ja](README.ja.md) · [ko](README.ko.md) · [zh-CN](README.zh-CN.md)
 
 
-Use the [native C++ and Lua plugin](plugins/vision-sdk/README.md) to manage video sources in an AIVERSE game. The [Codex skills](skills) cover engine integration and offline pose reviews.
+The [engine plugin for C++ and Lua](plugins/vision-sdk/README.md) manages camera sources. This development branch also exposes experimental full-frame parcel segmentation as `parcels.segment`. Use the [native video replay](tests/native/README.md) to open and verify its exact instance masks in Studio. The [stacked carton benchmark](tests/belts/stacked-carton.md) measures separation on dense scenes. The [pose regression](tests/pose/caviar-shoulders.md) checks anatomical left and right shoulders against manual annotations. The [integration skills](skills) cover the runtime API and offline pose reviews.
 # AIVERSE Vision SDK
 
 **Included · parcel detection, instance masks and dense counts**

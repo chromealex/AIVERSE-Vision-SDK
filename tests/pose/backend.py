@@ -5,6 +5,15 @@ import numpy as np
 from PIL import Image
 import onnxruntime as rt
 
+# COCO 17-point skeleton, in model index order. The nose maps to itself.
+COCO_FLIP = (0, 2, 1, 4, 3, 6, 5, 8, 7, 10, 9, 12, 11, 14, 13, 16, 15)
+
+
+def unmirror_pose(pose, width):
+    """Return reflected model output to the source image and anatomical sides."""
+    return {COCO_FLIP[joint]: (width - 1 - x, y) for joint, (x, y) in pose.items()}
+
+
 def mirror_agreement(pose, opposite):
     """Compare corresponding anatomical joints after reflecting the other view."""
     ys = [y for _, y in pose.values()]
@@ -13,8 +22,7 @@ def mirror_agreement(pose, opposite):
         return False
     matches = set()
     for joint, point in pose.items():
-        partner = joint + (1 if joint % 2 else -1)
-        if partner in opposite and dist(point, opposite[partner]) <= tolerance:
+        if joint in opposite and dist(point, opposite[joint]) <= tolerance:
             matches.add(joint)
     return len(matches) >= 6 and min(matches) <= 8 and max(matches) >= 13
 
@@ -174,7 +182,7 @@ def load(runtime, *, include_tiles=False, verify_moderate=False, coreml=False, b
             edges = [(p[i], p[j]) for (i, j) in links if i in p and j in p]
             if len(edges) >= 3 and len(p) >= 4:
                 if mirror:
-                    p = {i: (w - 1 - x, y) for (i, (x, y)) in p.items()}
+                    p = unmirror_pose(p, w)
                     edges = [(p[i], p[j]) for (i, j) in links if i in p and j in p]
                 poses.append((float(box[4]), p, edges))
         return poses
