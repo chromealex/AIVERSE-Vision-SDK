@@ -35,8 +35,9 @@ def load_model(weights):
     return model
 
 
-def scored_batch(model, images, device, *, image_size=320, confidence_threshold=.25):
-    results = model.predict(images, imgsz=image_size, conf=confidence_threshold, retina_masks=True, device=device, verbose=False)
+def scored_batch(model, images, device, *, image_size=320, confidence_threshold=.25, nms_iou=None):
+    options = {} if nms_iou is None else dict(iou=nms_iou)
+    results = model.predict(images, imgsz=image_size, conf=confidence_threshold, retina_masks=True, device=device, verbose=False, **options)
     for result in results:
         if not len(result.boxes):
             yield [], [], []
@@ -50,13 +51,13 @@ def scored_batch(model, images, device, *, image_size=320, confidence_threshold=
         yield coords, encode_instances(masks, confidence), confidence[order]
 
 
-def predict_batch(model, images, device, *, image_size=320, confidence_threshold=.25):
+def predict_batch(model, images, device, *, image_size=320, confidence_threshold=.25, nms_iou=None):
     for coords, runs, _ in scored_batch(model, images, device, image_size=image_size,
-                                        confidence_threshold=confidence_threshold):
+                                        confidence_threshold=confidence_threshold, nms_iou=nms_iou):
         yield coords, runs
 
 
-def export(weights, dataset, output, device, *, image_size=320, confidence_threshold=.25):
+def export(weights, dataset, output, device, *, image_size=320, confidence_threshold=.25, nms_iou=None):
     model = load_model(weights)
     names = json.loads((dataset / 'names.json').read_text())
     images = np.memmap(dataset / 'test.rgb', mode='r', dtype=np.uint8).reshape(len(names), 304, 304, 3)
@@ -64,7 +65,7 @@ def export(weights, dataset, output, device, *, image_size=320, confidence_thres
         for i in range(0, len(names), 8):
             bgr = [np.ascontiguousarray(rgb[:, :, ::-1]) for rgb in images[i:i+8]]
             batch = predict_batch(model, bgr, device, image_size=image_size,
-                                  confidence_threshold=confidence_threshold)
+                                  confidence_threshold=confidence_threshold, nms_iou=nms_iou)
             for name, (_, runs) in zip(names[i:i+8], batch, strict=True):
                 stream.write(json.dumps(dict(image=name, runs=runs)) + '\n')
 
@@ -76,8 +77,11 @@ if __name__ == '__main__':
     parser.add_argument('--device', default='cpu')
     parser.add_argument('--image-size', type=int, default=320)
     parser.add_argument('--confidence', type=float, default=.25)
+    parser.add_argument('--nms-iou', type=float, help='Box overlap threshold for suppression in this replay')
     args = parser.parse_args()
+    if args.nms_iou is not None and not 0 <= args.nms_iou <= 1:
+        parser.error('Expected --nms-iou between zero and one')
     if args.image_size <= 0 or not 0 <= args.confidence <= 1:
         parser.error('Expected a positive image size and confidence between zero and one')
     export(args.weights, args.dataset, args.output, args.device, image_size=args.image_size,
-           confidence_threshold=args.confidence)
+           confidence_threshold=args.confidence, nms_iou=args.nms_iou)

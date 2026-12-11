@@ -2409,3 +2409,21 @@ direct run in encoded masks on 30 of 292 test images and matched one fewer
 parcel. At 0.05 another 106 pairs were resolved, leaving 810 unresolved.
 The lower thresholds were diagnostic; the development-selected cutoff remains
 0.45. No model or runtime setting changed.
+
+#### Suppression of overlapping parcel boxes
+
+With the same original refit, use the direct export at network size 640
+and confidence 0.45. Pass `--nms-iou 0.7` for standard suppression and
+`--nms-iou 1.0` to retain overlapping boxes. Score each output with
+full-frame-mask-score.cjs and `--pairs`. Confidence ordering and SDK
+single-owner pixel assignment are identical in both modes.
+
+| NMS IoU | Matched parcels / 2,389 | Unmatched predictions | Complete pairs / 1,039 | Predictions on 174 empty frames |
+|---|---:|---:|---:|---:|
+| 0.7 | 873 | 465 | 123 | 223 |
+| 1.0 | 871 | 4,656 | 122 | 763 |
+
+Both settings produced detections on the same number of empty frames (105).
+Removing box suppression did not improve final mask recall. This comparison
+is at the SDK-encoded mask output; it does not isolate errors in raw mask
+shape or pixel ownership. The option is scoped to the offline benchmark.
