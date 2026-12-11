@@ -418,3 +418,13 @@ python3 tests/pose/compare_full_frame.py Runtime crossings/data crossings-filter
 В отчёте compare_full_frame.py поля candidate проверяют дополнительное условие для отклонённых поз. Оно требует согласия минимум шести суставов между исходным и зеркальным кадрами, включая верх тела и колено или лодыжку. Порядок левых и правых суставов в зеркальном проходе учитывается. candidateLost и candidateGained сравнивают этот эксперимент со штатным выходом на том же кадре. По умолчанию экспорт продолжает использовать проверенные вторым оценщиком позы.
 
 Для просмотра экспериментального результата добавьте --mirror-agreement к вызову process_video.py и укажите отдельное имя .pose.json. Сверяйте восстановленные скелеты с исходным видео: согласие суставов между двумя проходами возможно и у неподвижной человекоподобной фигуры на фоне.
+
+Packaged playback check
+Run node tests/pose/studio_playback.cjs plugin.zip clip.pose.json with Playwright and Chrome.
+Use a constant-rate review with multiple skeletons and at least twenty subsequent frames.
+The test opens the packed Studio panel in a nested sandbox, seeks forward and backward,
+checks the displayed pose count, and compares the frame index during playback against
+the timestamps of twenty frames presented by the browser. At 60 fps, the fractional
+timestamp for some frame starts can round down by a fraction of a microsecond.
+The counter must use the nearest frame for presentation timestamps. Seek positions
+and arbitrary playback clock values still use the containing frame.

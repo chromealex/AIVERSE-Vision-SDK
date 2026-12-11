@@ -125,7 +125,8 @@ async function load(file){
   if(v.requestVideoFrameCallback){
    function tick(_,info){
     if(token!==version)return;
-    if(!v.paused)sync(info.mediaTime);
+    // A presented CFR frame carries its start timestamp, rounded by the browser.
+    if(!v.paused&&!v.seeking)paint(Math.round(info.mediaTime*fps));
     v.requestVideoFrameCallback(tick);
    }
    v.requestVideoFrameCallback(tick);
