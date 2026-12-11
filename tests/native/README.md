@@ -2941,3 +2941,16 @@ matrix=bt470bg; Chrome reported fullRange=false and matrix=smpte170m.
 Both reported the same primaries and transfer. This identifies conflicting
 range metadata despite identical decoded samples. It does not by itself
 establish which conversions the two canvas implementations applied.
+
+For the paused sorting-panel-contours.cjs multi probe, PARCEL_SAMPLE=nv12-limited
+or nv12-full forces the same BT.601 conversion and bilinear sampling of packed
+NV12 planes before the panel detector runs. It resets the frame's box history
+after seeking so mask rendering also consumes the converted frame. The control
+is specific to the pinned 640x480 clip and does not change the live plugin.
+
+Chrome and Playwright WebKit produced identical per-frame counts across all
+90 frames within each range setting. Limited range counted four on 43/90
+frames; full range counted four on 23/90. On diagnostic frame 28 both found
+all four manually traced cartons, but full range added one unmatched outline.
+Range choice matters on this fixture; agreement alone does not establish
+recognition accuracy or the intended color range of another source.

@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const {sortingVideo} = require('./sorting-video-fixture.cjs');
 const reference = require('./sorting-demo-reference.json');
 const {openPanel,launchBrowser,installSamplingControl} = require('./parcel-panel-playback.cjs');
+const {installNV12Control} = require('./sorting-nv12-control.cjs');
 const {raster, evaluate} = require('./mask-metrics.cjs');
 
 async function seek(page, time) {
@@ -12,6 +13,7 @@ async function seek(page, time) {
       video.addEventListener('seeked', resolve, {once:true});
       video.currentTime = time;
     });
+    if(window.prepareParcelTestRaster) await window.prepareParcelTestRaster();
   }, time);
 }
 
@@ -61,6 +63,8 @@ async function main() {
     await installSamplingControl(page);
     await page.locator('#beltFile').setInputFiles(input);
     await page.locator('#beltPlay:enabled').waitFor();
+    if (['nv12-limited','nv12-full'].includes(process.env.PARCEL_SAMPLE))
+      await installNV12Control(page, process.env.PARCEL_SAMPLE === 'nv12-full');
     if (mode === 'multi') await page.check('#beltMultiSize');
     else {
       await page.check('#beltSingle');
@@ -69,14 +73,15 @@ async function main() {
     await page.check('#beltMasks');
     await page.uncheck('#beltVolume');
     const {frames: frameCount, cartons} = reference.inventory;
-    const histogram = {};
+    const histogram = {}, counts=[];
     for (let index=0; index<frameCount; index++) {
       await seek(page, (index+.5)/30);
       const label = await page.locator('#beltCount').textContent();
       const count = Number(/^В кадре: (\d+)$/.exec(label)[1]);
+      counts.push(count);
       histogram[count] = (histogram[count] || 0) + 1;
     }
-    console.log(JSON.stringify({mode, color, frameCount, exact:histogram[cartons] || 0, histogram}));
+    console.log(JSON.stringify({mode, color, frameCount, exact:histogram[cartons] || 0, histogram, counts}));
     for (const [split, frames] of [['fixed',reference.frames], ['errorReview',reference.errorReview]]) {
       for (const {index,polygons} of frames) {
         const {masks,label} = await capture(page, (index+.5)/30);
