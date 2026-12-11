@@ -44,7 +44,7 @@ def build():
     page = page.replace('<button id="switch">','<button id="space">3D layout</button><button id="switch">')
     page = page.replace('<div id="demo">',read('warehouse/space.html')+'<div id="demo">')
     page=page.replace('<div id="demo">','<div id="demo"><details><summary>Parcel counter · Подсчёт посылок</summary>'+read('warehouse/parcel-panel.html')+'</details>'+read('warehouse/datasets.html'))
-    parcel=read('vision/object-frame.js')+'\n'+'\n'.join(read('warehouse/'+name+'.js') for name in
+    parcel=read('vision/line-crossing.js')+'\n'+read('vision/object-frame.js')+'\n'+'\n'.join(read('warehouse/'+name+'.js') for name in
                      ['parcels','cluster-weights','cluster-boxes','dense-parcel-weights','parcel-quality-weights','carton-patch-weights','parcel-quality','dense-parcels','mask-weights','parcel-masks','parcel-count','dense-count','count-calibration','parcel-numbers','parcel-callouts','parcel-analysis','parcel-panel','datasets'])
     # Lossless signed varints leave room for the second model in Studio.
     tree_line=next(line for line in parcel.splitlines() if line.startswith('const parcelTrees='))
@@ -124,11 +124,12 @@ def build():
     return page.replace('/*forecast*/', forecast).replace('/*view*/',view)
 def camera_panel():
     page = read('multi-camera.html')
-    for name in ('parcels', 'parcel-numbers', 'multi-camera', 'multi-view'):
-        tag = f'<script src="warehouse/{name}.js"></script>'
+    for path in ('vision/line-crossing.js', 'warehouse/parcels.js', 'warehouse/parcel-numbers.js',
+                 'warehouse/multi-camera.js', 'warehouse/multi-view.js'):
+        tag = f'<script src="{path}"></script>'
         if page.count(tag) != 1:
-            raise ValueError(f'Missing camera panel script: {name}')
-        code = read(f'warehouse/{name}.js').replace('</script', r'<\/script')
+            raise ValueError(f'Missing camera panel script: {path}')
+        code = read(path).replace('</script', r'<\/script')
         page = page.replace(tag, '<script>'+code+'</script>')
     return page
 

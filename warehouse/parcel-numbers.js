@@ -29,6 +29,8 @@ function sameParcelAppearance(previous,current){
   return differences[Math.floor(differences.length/2)]<=24;
 }
 function parcelNumbers(){
+  const observeCrossing = typeof observeLineCrossing === "function"
+    ? observeLineCrossing : require("../vision/line-crossing.js").observeLineCrossing;
   let next=1,active=[],total=0,last=null,recent=[];
   function reset(){
     next=1;active=[];total=0;last=null;recent=[];
@@ -103,14 +105,7 @@ function parcelNumbers(){
       p.steady=stable?(p.steady||0)+1:0;
       p.appearance=p.steady>=3?sample(box):null;
       p.ms=ms;p.box=box;p.until=undefined;
-      const length=vertical?box.w:box.h;
-      const offset=(vertical?box.x:box.y)+length/2-line;
-      // Limit the dead band for wide, thin parcels while retaining a two-pixel jitter floor.
-      const side=Math.abs(offset)>Math.max(2,Math.min(length,Math.sqrt(box.w*box.h))*.1)?Math.sign(offset):0;
-      if(side){
-        if(!p.side)p.side=side;
-        else if(p.side!==side&&!p.done){p.done=true;total++}
-      }
+      if (observeCrossing(p, box, vertical, line)) total++;
       return {...box,id:p.id,done:p.done};
     });
     return recent;

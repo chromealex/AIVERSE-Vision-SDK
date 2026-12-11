@@ -17,7 +17,25 @@
 <pre>{"cameras":[[{"ms":0,"objects":[{"localId":7,"category":"Тележка","box":[0.2,0.3,0.1,0.2],"foot":[0.25,0.5]}]}],[{"ms":0,"objects":[{"localId":41,"category":"Тележка","box":[0.7,0.3,0.1,0.2]}]}]]}</pre>
 <p>Номер действует в текущем сеансе. Перемотка, смена видео, разметки или задержки сбрасывает нумерацию. Работа локальная. При долгом исчезновении возможен новый номер. Счётчик за сеанс отражает выданные номера.</p></details>
 <video muted playsinline></video><video muted playsinline></video></main>
-<script>// Parcel material and belt context, sampled at the same physical raster scale
+<script>// Each track owns its side and done fields for the lifetime of one counting line.
+function observeLineCrossing(track, box, vertical, line) {
+  const length = vertical ? box.w : box.h;
+  const offset = (vertical ? box.x : box.y) + length / 2 - line;
+  const margin = Math.max(2, Math.min(length, Math.sqrt(box.w * box.h)) * 0.1);
+  if (!(Math.abs(offset) > margin) || track.done) return false;
+
+  const side = Math.sign(offset);
+  if (!track.side) {
+    track.side = side;
+    return false;
+  }
+  if (track.side === side) return false;
+  track.done = true;
+  return true;
+}
+
+if (typeof module !== 'undefined') module.exports = {observeLineCrossing};
+</script><script>// Parcel material and belt context, sampled at the same physical raster scale
 // in the browser and in the offline clip checks. Never use a camera or filename.
 function beltRaster(w,h){
   const scale=Math.min(360/w,304/h);
@@ -411,6 +429,8 @@ function sameParcelAppearance(previous,current){
   return differences[Math.floor(differences.length/2)]<=24;
 }
 function parcelNumbers(){
+  const observeCrossing = typeof observeLineCrossing === "function"
+    ? observeLineCrossing : require("../vision/line-crossing.js").observeLineCrossing;
   let next=1,active=[],total=0,last=null,recent=[];
   function reset(){
     next=1;active=[];total=0;last=null;recent=[];
@@ -418,6 +438,7 @@ function parcelNumbers(){
   function frame(boxes,ms,vertical,line,sample){
     if(ms===last)return recent;
     if(last!==null&&ms<last)reset();
+    const previousFrame=last;
     last=ms;
     active=active.filter(p=>ms-p.ms<=450||ms<=p.until||(sample&&p.steady>=3&&ms-p.ms<=750));
     // Retire a stale merged proposal as soon as separate flat faces
@@ -433,6 +454,7 @@ function parcelNumbers(){
       return right-left<a.w*.25;
     });
     const pairs=[];
+    const staleCandidates=new Set();
     for(const p of active)for(const b of boxes){
       const a=p.box;
       const dx=Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x);
@@ -442,8 +464,15 @@ function parcelNumbers(){
       if(ms-p.ms>450 && !(ms<=p.until)){
         if(overlap<.65||!sameParcelAppearance(p.appearance,sample(a)))continue;
       }
-      if(overlap>=.18)pairs.push({p,b,score:overlap/(1+(ms-p.ms)/450)});
+      if(overlap<.18)continue;
+      const areaRatio=Math.min(a.w*a.h,b.w*b.h)/Math.max(a.w*a.h,b.w*b.h);
+      // A joined silhouette can be several times larger than one carton.
+      // Prefer a consecutive observation only when its size is comparable.
+      const continuity=p.ms===previousFrame && areaRatio>=.5 ? 1+.5*areaRatio : 1;
+      if(ms-p.ms>=200)staleCandidates.add(b);
+      pairs.push({p,b,continuity,score:overlap/(1+(ms-p.ms)/450)});
     }
+    for(const pair of pairs)if(staleCandidates.has(pair.b))pair.score*=pair.continuity;
     const used=new Set(),matched=new Map();
     for(const {p,b} of pairs.sort((a,b)=>b.score-a.score)){
       if(used.has(p)||matched.has(b))continue;
@@ -476,14 +505,7 @@ function parcelNumbers(){
       p.steady=stable?(p.steady||0)+1:0;
       p.appearance=p.steady>=3?sample(box):null;
       p.ms=ms;p.box=box;p.until=undefined;
-      const length=vertical?box.w:box.h;
-      const offset=(vertical?box.x:box.y)+length/2-line;
-      // Limit the dead band for wide, thin parcels while retaining a two-pixel jitter floor.
-      const side=Math.abs(offset)>Math.max(2,Math.min(length,Math.sqrt(box.w*box.h))*.1)?Math.sign(offset):0;
-      if(side){
-        if(!p.side)p.side=side;
-        else if(p.side!==side&&!p.done){p.done=true;total++}
-      }
+      if (observeCrossing(p, box, vertical, line)) total++;
       return {...box,id:p.id,done:p.done};
     });
     return recent;
