@@ -1,0 +1,245 @@
+{
+  "metric": "Visible annotated joints within 10% of annotated person height. COCO and CAVIAR use anatomical sides. Fixed local joint labels use unordered sides within joint type.",
+  "caviar": {
+    "frames": 58,
+    "annotated_people": 120,
+    "matched_people": 63,
+    "predicted_people": 63,
+    "shoulders_on_matched_people": {
+      "annotated": 112,
+      "returned": 112,
+      "missing": 0,
+      "within_5pct_height": 83,
+      "within_10pct_height": 100,
+      "median_error_px_found": 2.13,
+      "mean_absolute_xy_error_px_found": [
+        2.86,
+        0.98
+      ]
+    },
+    "visible_shoulders_on_missed_people": 48
+  },
+  "coco": {
+    "default": {
+      "people": {
+        "photos": 25,
+        "references": 108,
+        "predictions": 96,
+        "matched": 89,
+        "unpaired": 7
+      },
+      "joints": {
+        "shoulder": {
+          "visible": 179,
+          "on_matched_people": 158,
+          "returned": 156,
+          "hit": 152
+        },
+        "elbow": {
+          "visible": 118,
+          "on_matched_people": 113,
+          "returned": 109,
+          "hit": 104
+        },
+        "wrist": {
+          "visible": 105,
+          "on_matched_people": 96,
+          "returned": 88,
+          "hit": 86
+        },
+        "hip": {
+          "visible": 121,
+          "on_matched_people": 117,
+          "returned": 117,
+          "hit": 110
+        },
+        "knee": {
+          "visible": 66,
+          "on_matched_people": 65,
+          "returned": 61,
+          "hit": 58
+        },
+        "ankle": {
+          "visible": 39,
+          "on_matched_people": 38,
+          "returned": 35,
+          "hit": 33
+        }
+      },
+      "printedDisplay": {
+        "image": 411817,
+        "poses": 2
+      },
+      "unpairedLocations": {
+        "eligible": 3,
+        "crowd": 1,
+        "outside_person_boxes": 3
+      }
+    },
+    "agreement": {
+      "people": {
+        "photos": 25,
+        "references": 108,
+        "predictions": 96,
+        "matched": 89,
+        "unpaired": 7
+      },
+      "joints": {
+        "shoulder": {
+          "visible": 179,
+          "on_matched_people": 158,
+          "returned": 156,
+          "hit": 152
+        },
+        "elbow": {
+          "visible": 118,
+          "on_matched_people": 113,
+          "returned": 109,
+          "hit": 104
+        },
+        "wrist": {
+          "visible": 105,
+          "on_matched_people": 96,
+          "returned": 88,
+          "hit": 86
+        },
+        "hip": {
+          "visible": 121,
+          "on_matched_people": 117,
+          "returned": 117,
+          "hit": 110
+        },
+        "knee": {
+          "visible": 66,
+          "on_matched_people": 65,
+          "returned": 61,
+          "hit": 58
+        },
+        "ankle": {
+          "visible": 39,
+          "on_matched_people": 38,
+          "returned": 35,
+          "hit": 33
+        }
+      },
+      "printedDisplay": {
+        "image": 411817,
+        "poses": 2
+      },
+      "unpairedLocations": {
+        "eligible": 3,
+        "crowd": 1,
+        "outside_person_boxes": 3
+      }
+    },
+    "detail": {
+      "people": {
+        "photos": 25,
+        "references": 108,
+        "predictions": 99,
+        "matched": 90,
+        "unpaired": 9
+      },
+      "joints": {
+        "shoulder": {
+          "visible": 179,
+          "on_matched_people": 158,
+          "returned": 156,
+          "hit": 152
+        },
+        "elbow": {
+          "visible": 118,
+          "on_matched_people": 113,
+          "returned": 109,
+          "hit": 104
+        },
+        "wrist": {
+          "visible": 105,
+          "on_matched_people": 97,
+          "returned": 89,
+          "hit": 87
+        },
+        "hip": {
+          "visible": 121,
+          "on_matched_people": 117,
+          "returned": 117,
+          "hit": 110
+        },
+        "knee": {
+          "visible": 66,
+          "on_matched_people": 65,
+          "returned": 61,
+          "hit": 58
+        },
+        "ankle": {
+          "visible": 39,
+          "on_matched_people": 38,
+          "returned": 35,
+          "hit": 33
+        }
+      },
+      "printedDisplay": {
+        "image": 411817,
+        "poses": 2
+      },
+      "unpairedLocations": {
+        "eligible": 3,
+        "no_visible_body_joint": 1,
+        "crowd": 2,
+        "outside_person_boxes": 3
+      }
+    }
+  },
+  "fixed_manual_sample": {
+    "shop": {
+      "correct_at_5pct": 36,
+      "pck05": 0.878,
+      "reference": 41,
+      "correct": 40,
+      "outside": 1,
+      "missing": 0,
+      "pck10": 0.9756,
+      "median_pixel_error": 5.83
+    },
+    "new": {
+      "correct_at_5pct": 10,
+      "pck05": 1.0,
+      "reference": 10,
+      "correct": 10,
+      "outside": 0,
+      "missing": 0,
+      "pck10": 1.0,
+      "median_pixel_error": 2.62
+    },
+    "dock-1": {
+      "correct_at_5pct": 0,
+      "pck05": 0.0,
+      "reference": 6,
+      "correct": 0,
+      "outside": 0,
+      "missing": 6,
+      "pck10": 0.0,
+      "median_pixel_error": null
+    },
+    "dock-2": {
+      "correct_at_5pct": 0,
+      "pck05": null,
+      "reference": 0,
+      "correct": 0,
+      "outside": 0,
+      "missing": 0,
+      "pck10": null,
+      "median_pixel_error": null
+    },
+    "all": {
+      "correct_at_5pct": 46,
+      "pck05": 0.807,
+      "reference": 57,
+      "correct": 50,
+      "outside": 1,
+      "missing": 6,
+      "pck10": 0.8772,
+      "median_pixel_error": 5.1
+    }
+  }
+}

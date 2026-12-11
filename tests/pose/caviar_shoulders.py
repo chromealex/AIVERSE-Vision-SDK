@@ -75,6 +75,8 @@ def evaluate(folder, metadata, infer, estimate, review_dir=None, extra_model=Non
                '-vf', r'select=eq(mod(n\,25)\,12),scale=640:480', '-fps_mode', 'passthrough',
                '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-']
     observed = {'left': [], 'right': []}
+    matched_shoulders = []
+    unmatched_person_shoulders = 0
     groups = defaultdict(list)
     visibility = defaultdict(list)
     coverage = defaultdict(lambda: defaultdict(Counter))
@@ -149,6 +151,10 @@ def evaluate(folder, metadata, infer, estimate, review_dir=None, extra_model=Non
                         actual = poses[pairs[i]].get(joint) if i in pairs else None
                         observation = (actual, expected, row['height'])
                         observed[side].append(observation)
+                        if i in pairs:
+                            matched_shoulders.append(observation)
+                        else:
+                            unmatched_person_shoulders += 1
                         other_side = 'right' if side == 'left' else 'left'
                         other = row['person'].find('body/shoulders/'+other_side)
                         other_state = 'unscored'
@@ -172,7 +178,9 @@ def evaluate(folder, metadata, infer, estimate, review_dir=None, extra_model=Non
             'reported_PCK10_hits': sum(a is not None and dist(a, e) <= .10*h for a,b,e,h in items),
             'swapped_PCK10_hits': sum(b is not None and dist(b, e) <= .10*h for a,b,e,h in items),
         }
-    return {'opposite_shoulder': {k: summarize(v) for k, v in visibility.items()},
+    return {'shoulders_on_matched_people': summarize(matched_shoulders),
+            'visible_shoulders_on_missed_people': unmatched_person_shoulders,
+            'opposite_shoulder': {k: summarize(v) for k, v in visibility.items()},
             'diagnostic': diagnostics, 'coverage': coverage, 'frames': len(samples), 'annotated_people': people, 'predicted_people': predictions,
             'matched_people': matched}, observed
 

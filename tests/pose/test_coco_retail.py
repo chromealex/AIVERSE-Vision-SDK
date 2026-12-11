@@ -11,8 +11,8 @@ class RetailAccuracyTests(TestCase):
         ]
         people, joints, heights = assess(refs, [{5:(40,20), 6:(10,20), 7:(10,40)}], 1)
         self.assertEqual((people['references'], people['matched'], people['unpaired']), (2,1,0))
-        self.assertEqual(joints['shoulder'], dict(visible=3, returned=2, hit=0))
-        self.assertEqual(joints['elbow'], dict(visible=1, returned=1, hit=1))
+        self.assertEqual(joints['shoulder'], dict(visible=3, on_matched_people=2, returned=2, hit=0))
+        self.assertEqual(joints['elbow'], dict(visible=1, on_matched_people=1, returned=1, hit=1))
         self.assertEqual(heights['under_64'], dict(references=1, matched=0))
         self.assertEqual(heights['64_to_127'], dict(references=1, matched=1))
 

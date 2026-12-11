@@ -54,7 +54,7 @@ def assess(refs, poses, y_scale, *, ignored=(), crowds=(), locations=None):
         heights[group].update(references=1, matched=int(i in pairs))
         for j, xy in ref['visible'].items():
             stats = joints[GROUPS[(j-5)//2]]
-            stats.update(visible=1, returned=int(j in pose),
+            stats.update(visible=1, on_matched_people=int(i in pairs), returned=int(j in pose),
                          hit=int(j in pose and dist(xy, pose[j]) <= .10 * height))
     return counts, joints, heights
 
