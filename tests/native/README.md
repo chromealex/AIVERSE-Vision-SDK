@@ -1552,3 +1552,41 @@ recovered. Complete touching pairs increased from 124 to 126 of 1,039.
 The conveyor recording retained 10 matches and 11 extras across 14
 reference appearances. Empty-conveyor detections fell from 38 to 36.
 Local equalization alone fails the precision and empty-conveyor checks.
+
+### Refinement on complete source photos
+
+Run `python tests/native/train_parcel_contours.py PKG_YOLO DENSE169_LAST OUTPUT`
+in the parcel segmentation environment. Repeat into a fresh output directory
+with `--stacked PREPARED_LSCD_TRAIN` for the mixed training set. Start both
+runs from the same dense169 last.pt checkpoint cited above. Within the
+Package-Seg training split, keep one file per original source name and sample
+96 to fit, with 24 others for internal monitoring. All 96 sources had been
+seen in dense169 mosaic training; this refinement shows them as full photos.
+The monitor is not an independent benchmark. No selected training source
+name occurs in either scored Package-Seg split.
+
+Train for two epochs at 384 pixels with the first ten model layers frozen,
+mask ratio two, separate instance targets and mosaic augmentation disabled.
+The mixed run also includes 128 LSCD training images and therefore takes more
+optimizer steps. Evaluate final-epoch weights in both runs. For disjoint
+mask metrics, use parcel_instance_masks.py on each prepared RGB dataset
+with the same 640 model input and 0.4 confidence. Score with
+full-frame-mask-score.cjs or stacked-carton-score.cjs as appropriate.
+
+| Split | Dense169 | Full source photos | Full photos plus stacks |
+| --- | ---: | ---: | ---: |
+| Package-Seg validation | 502 / 392 / 37 | 498 / 378 / 40 | 458 / 496 / 41 |
+| Package-Seg test | 1027 / 851 / 190 | 1033 / 812 / 184 | 1117 / 879 / 180 |
+| First LSCD sample | 60 / 146 / 30 | 84 / 166 / 57 | 220 / 437 / 205 |
+| Second LSCD sample | 58 / 128 / 37 | 51 / 148 / 28 | 158 / 382 / 143 |
+| 174 control frames | 0 / 520 / 0 | 0 / 533 / 0 | 0 / 741 / 0 |
+| 22 baggage frames | 0 / 127 / 0 | 0 / 113 / 0 | 0 / 193 / 0 |
+
+Each entry is matched masks / extra masks / touching pairs with both parcels
+matched. On the moving-carton recording the original, full-photo and mixed
+models matched 0, 0 and 2 of 14 appearances, with 10, 15 and 74 extras.
+FastSAM contour agreement preserved the two mixed-model matches and reduced
+its extras to ten. All three produced zero detections on the separate
+eight-frame empty conveyor. The 174-frame control benchmark contradicted
+that isolated result: the mixed checkpoint produced false detections in
+149 frames. Neither checkpoint meets the release conditions.
