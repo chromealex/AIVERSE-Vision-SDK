@@ -2954,3 +2954,15 @@ frames; full range counted four on 23/90. On diagnostic frame 28 both found
 all four manually traced cartons, but full range added one unmatched outline.
 Range choice matters on this fixture; agreement alone does not establish
 recognition accuracy or the intended color range of another source.
+
+For a separate conveyor recording with explicit color metadata, run
+slam2-browser-contours.cjs SLAM-2.webm panel.zip with PARCEL_BROWSER set
+to chrome or webkit. The test verifies the SHA-256, checks limited BT.709
+tags and uses adjacent decoded presentation timestamps for each seek.
+On frames 5, 35, 65 and 95 neither engine matched any of the six labelled
+near-belt parcel polygons at IoU 0.50, with either browser canvas sampling
+or explicit limited-range BT.709 conversion. Chrome drew zero outlines
+in both modes; WebKit drew one with canvas sampling and zero with explicit
+conversion. The partial references support recall only. This clip shows
+that matching color handling across engines is insufficient for detection
+on a wider conveyor view.
