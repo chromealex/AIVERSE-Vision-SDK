@@ -172,3 +172,26 @@ Run `python3 tests/native/reflected_parcels.py /path/to/parcel_rasters "$D/test.
 | Parcel-free controls | 0 / 0 | 0 / 1 | 0 / 0 | 0 / 0 |
 
 Both members of a contacting test pair matched in 27, 42, 30 and 27 cases respectively, out of 1,039. The two-pass gain in group coverage came with additional errors on every evaluation set. The strictest variant recovered seven test masks at the original unmatched count but added one development error and did not improve pair coverage. These are offline experiments.
+
+### Independent box and RGB contour check for supplementary parcel masks
+
+Replay the high-confidence dense169 masks described above and the pinned Remia carton boxes on the same ordered RGB frames. Keep native instances first. For disjoint supplementary masks that own no native pixels, require a D-FINE box score of at least 0.80 and bounding-box IoU of at least 0.65. For the contour check, run GrabCut from that box and require mask IoU of at least 0.75. The optional native frame check admits supplementary masks only when the native texture test accepts the frame. All recordings use the same thresholds.
+
+```sh
+python tests/belts/carton_contour_agreement.py "$SPLIT" "$BASELINE_MASKS" "$DENSE_MASKS" "$REMIA_BOXES" "$OUT" --trace "$NATIVE_TRACE"
+node tests/belts/full-frame-mask-score.cjs "$SPLIT" "$OUT/texture.jsonl" "$OUT/texture-score.json" --pairs
+```
+
+Generate the native trace with parcel_proposal_trace on the same test.rgb in the same frame order. The baseline uses the native instance masks in Studio row-run format. The experiment also writes supported.jsonl (box check) and verified.jsonl (box and contour checks). These outputs can be scored with the same command. OpenCV and NumPy are required for offline contour extraction.
+
+Counts show **matched / false instances**, with one-to-one mask IoU ≥ 0.50.
+
+| Split | Frames | Labelled instances | Native | Box check | Box + contour | Box + contour + native frame check |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Package-Seg validation | 147 | 1,538 | 168 / 35 | 191 / 38 | 181 / 38 | 181 / 38 |
+| Package-Seg test | 292 | 2,389 | 338 / 85 | 369 / 92 | 350 / 87 | 346 / 87 |
+| Parcel2D Real test | 294 | 408 | 21 / 17 | 168 / 17 | 148 / 17 | 43 / 17 |
+| Sorting groups | 6 | 22 | 2 / 0 | 2 / 0 | 2 / 0 | 2 / 0 |
+| Negative controls | 174 | 0 | 0 / 0 | 0 / 30 | 0 / 26 | 0 / 0 |
+
+The frame check eliminated all 26 false instances from contour verification on negative controls. It retained two additional fully detected touching pairs on Package-Seg test (29 versus 27), along with two additional false instances. Applying the existing crop stability check to this output restored baseline counts on both test splits and retained only four additional validation matches. These results rule out shipping either combination. The largest measured loss from frame-wide rejection was on Parcel2D, where 105 contour-verified matches disappeared. The surviving false instances on positive Package-Seg frames require instance-level verification.
