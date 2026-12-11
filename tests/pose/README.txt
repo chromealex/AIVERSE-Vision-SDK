@@ -566,3 +566,9 @@ The filter reduced 167 skeletons to 123. Both modes matched the same 89 people
 with 562 correct joints across the qualifying pairs. The separate centre-based
 figure count differs on these photos; this joint audit does not establish that
 every removed prediction is a duplicate or validate each retained skeleton.
+
+Проверка времени при экспорте
+Для упаковки .pose.json нужны ffmpeg и ffprobe. Экспорт сверяет число кадров,
+размер изображения, длительность и время показа каждого кадра со строками
+отчёта. Это позволяет обнаружить смещение промежуточного кадра даже при
+совпадающей общей длительности. При ошибке существующий файл сохраняется.

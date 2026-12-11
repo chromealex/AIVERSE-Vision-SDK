@@ -12,6 +12,10 @@ class StudioReviewTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
+        from unittest.mock import patch
+        probe = patch('studio_review.verify_video_timing')
+        self.probe = probe.start()
+        self.addCleanup(probe.stop)
         self.video = Path(tmp.name) / 'shop.mp4'
         self.video.write_bytes(b'local clip')
         self.row = dict(key='shop', i=0, after=0, path='/private/input', coords=[1, 2])

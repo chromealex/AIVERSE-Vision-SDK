@@ -3,11 +3,34 @@ import base64
 import hashlib
 import json
 import math
+import subprocess
+from fractions import Fraction
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 MAX_FRAMES = 10_000
 MAX_REVIEW_BYTES = 32 * 1024**2
+
+
+def verify_video_timing(video, count, width, height, fps):
+    """Studio maps the displayed frame time to a zero-based constant-rate index."""
+    command = ['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries',
+               'stream=width,height,time_base,duration_ts:frame=best_effort_timestamp',
+               '-of', 'json', str(video.resolve())]
+    try:
+        info = json.loads(subprocess.check_output(command))
+        stream, = info['streams']
+        frames = info['frames']
+        step = float(Fraction(stream['time_base'])) * fps
+        timestamps = [int(frame['best_effort_timestamp']) for frame in frames]
+        duration = int(stream['duration_ts']) * step
+    except (subprocess.CalledProcessError, KeyError, TypeError, ValueError, ZeroDivisionError) as error:
+        raise ValueError('Could not verify the rendered pose video timeline') from error
+    if (len(frames) != count or (stream['width'], stream['height']) != (width, height)
+            or step <= 0 or abs(duration-count) > .1
+            or any(abs(stamp*step-index) > min(.1, step + 1e-8)
+                   for index, stamp in enumerate(timestamps))):
+        raise ValueError('Video timestamps, dimensions or frame count differ from pose review rows')
 
 
 def package_review(video, rows, width, height, *, fps=12):
@@ -42,6 +65,7 @@ def package_review(video, rows, width, height, *, fps=12):
         size = source.seek(0, 2)
         if not size or overhead + 4*((size+2)//3) > MAX_REVIEW_BYTES:
             raise ValueError('Expected a nonempty video fitting the Studio 32 MiB file limit')
+        verify_video_timing(video, len(frames), width, height, fps)
         source.seek(0)
         digest = hashlib.sha256()
         with TemporaryDirectory(dir=dest.parent) as temp:
