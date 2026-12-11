@@ -10,11 +10,12 @@ from tempfile import TemporaryDirectory
 from PIL import Image
 from backend import load
 from mall_review import SHA, assign, references, samples
+from metrics import score, summarize
 from overlay import render
 from studio_review import package_review
 
 
-def export(source_dir, runtime, output):
+def export(source_dir, runtime, output, *, continuation=False):
     name = 'ShopAssistant1cor'
     source = source_dir / (name + '.mpg')
     annotations = source_dir / 'csa1gt.xml'
@@ -26,11 +27,14 @@ def export(source_dir, runtime, output):
     output.mkdir(parents=True, exist_ok=False)
     infer = load(runtime)
     refs = references(annotations, name, 1675, all_frames=True)
-    indices = range(200, 300, 2)
+    start = 300 if continuation else 200
+    indices = range(start, start + 100, 2)
     rows, layout = [], []
     totals = Counter()
+    shoulder_points = []
+    misses = []
     with TemporaryDirectory(dir=output) as temp:
-        video = Path(temp) / 'shop-group.mp4'
+        video = Path(temp) / ('shop-group-entry.mp4' if continuation else 'shop-group.mp4')
         cmd = ['ffmpeg', '-v', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24',
                '-s', '640x480', '-r', '25/2', '-i', '-', '-c:v', 'libx264', '-pix_fmt', 'yuv420p',
                '-metadata', 'comment=EC Funded CAVIAR project/IST 2001 37540, https://homepages.inf.ed.ac.uk/rbf/CAVIAR/ | CC BY-SA | skeleton-only rendering',
@@ -42,7 +46,14 @@ def export(source_dir, runtime, output):
                 poses = infer(frame.resize((640, 480), Image.Resampling.BILINEAR))[-1]
                 native = [{j: (x * frame.width / 640, y * frame.height / 480)
                            for j, (x, y) in pose.items()} for pose in poses]
-                matched = len(assign(refs[index], native))
+                pairs = assign(refs[index], native)
+                matched = len(pairs)
+                for j, row in enumerate(refs[index]):
+                    prediction = native[pairs[j]] if j in pairs else {}
+                    shoulder_points.extend(score(row, prediction, half_pixel=True))
+                    if j not in pairs:
+                        misses.append(dict(sourceFrame=index, box=row['box'],
+                                           visibleShoulders=len(row['points']['shoulder'])))
                 expected = len(refs[index])
                 canvas = Image.new('RGB', (640, 480), '#172235')
                 count = render(canvas, poses, steady=True, layout=layout)
@@ -56,11 +67,15 @@ def export(source_dir, runtime, output):
         package_review(video, rows, 640, 480, fps=12.5)
         for path in (video, video.with_suffix('.pose.json')):
             path.replace(output / path.name)
-    return dict(frames=len(rows), **totals)
+    report = dict(frames=len(rows), **totals, shoulders=summarize(shoulder_points),
+                  missedAnnotations=misses)
+    (output / (video.stem + '-metrics.json')).write_text(json.dumps(report, indent=2) + '\n')
+    return report
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ('source_dir', 'runtime', 'output'):
         parser.add_argument(key, type=Path)
+    parser.add_argument('--continuation', action='store_true', help='Score the next four seconds as the third person enters')
     print(json.dumps(export(**vars(parser.parse_args()))))

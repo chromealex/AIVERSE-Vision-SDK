@@ -644,3 +644,22 @@ predicted, matched and annotated counts on every frame. This excerpt has
 missed one person; 36 of the other 37 frames had exactly two correct poses.
 These counts measure figure coverage, not joint accuracy. The four-second
 excerpt is from one camera, and the playback rate is not inference speed.
+
+The exporter now also writes a metrics JSON with the source frame, box and
+number of labeled visible shoulders for each missed annotation. Shoulder PCK
+uses the existing unordered point matcher and a tolerance relative to box
+height, including labeled shoulders on missed figures in its denominator.
+In the original excerpt the thirteen missed boxes lie near the bottom of
+the picture and range from 4 to 40 source pixels tall. Twelve of these boxes
+have no evaluable visible shoulders; the last has two. The run located 200
+of 202 labeled visible shoulders within 5% of box height. The annotated
+review and rendered MP4 reproduced byte for byte.
+
+Add --continuation and choose a new output directory to export source frames
+300 through 398 at the same cadence. On this adjacent excerpt 87 of 127
+appearances matched, with 45 unmatched poses. In ten frames all three
+annotated figures were matched alongside one extra pose. In 21 frames the
+number of poses equaled two references but only one matched. No frame had
+both complete coverage and zero extras. Shoulder hits were 152/212 within
+5% and 174/212 within 10%. Extra poses are unmatched against the XML;
+distant people can be present without an annotation.
