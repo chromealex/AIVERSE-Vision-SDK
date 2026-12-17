@@ -48,7 +48,7 @@ Keep `panel.html` beside the manifest. Verify the SHA-256 from the release befor
 | Example · Warehouse layout | Trace shelves and aisles on a paused overhead frame. Heights are illustrative. |
 | Example · 3D warehouse | Inspect a sample warehouse with selectable cameras, lighting and roof. The 3D scene is independent of the video. |
 
-Build from this checkout with `python3 -B scripts/studio_package.py`. The media desk, camera and example pages, and the logo are the inputs. No Studio checkout is required. Run `node tests/studio-package-browser.cjs packages/Vision-SDK-0.7.40.zip path/to/conveyor.mp4` with Playwright and Chrome for a smoke test.
+Build from this checkout with `python3 -B scripts/studio_package.py`. The media desk, camera and example pages, and the logo are the inputs. For an optional compatibility check, set `AIVERSE_ROOT` to the Studio 5.0 checkout. Its plugin manager will verify the packaged panel and its digest. Without this variable the build stays standalone. Run `node tests/studio-package-browser.cjs packages/Vision-SDK-0.7.41.zip path/to/conveyor.mp4` with Playwright and Chrome for a smoke test.
 
 ### Offline review in 0.7.38
 

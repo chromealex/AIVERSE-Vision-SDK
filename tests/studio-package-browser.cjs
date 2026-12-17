@@ -3,7 +3,7 @@ const {chromium}=require('playwright');
 const {execFileSync}=require('node:child_process');
 const path=require('node:path');
 const assert=require('node:assert/strict');
-const zip=path.resolve(process.argv[2]||'packages/Vision-SDK-0.7.40.zip');
+const zip=path.resolve(process.argv[2]||'packages/Vision-SDK-0.7.41.zip');
 const html=execFileSync('python3',['-c',[
   'import sys,zipfile',
   'z=zipfile.ZipFile(sys.argv[1])',
@@ -12,7 +12,7 @@ const html=execFileSync('python3',['-c',[
   'sys.stdout.buffer.write(z.read(member))'
 ].join('\n'),zip],{encoding:'utf8'});
 (async()=>{
- const browser=await chromium.launch({channel:'chrome'});
+ const browser=await chromium.launch(process.env.CHROMIUM_EXECUTABLE_PATH ? {executablePath:process.env.CHROMIUM_EXECUTABLE_PATH} : {channel:'chrome'});
  try{
   const page=await browser.newPage({viewport:{width:1250,height:820}});
   const errors=[];

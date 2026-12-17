@@ -1,13 +1,16 @@
 """Build the external Studio plugin without access to the Studio source tree."""
 import hashlib
 import json
+import os
+import sys
+import tempfile
 from pathlib import Path
 import zipfile
 
 from studio_panel import build
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = '0.7.40'
+VERSION = '0.7.41'
 description = (
     'В пакете — детектор, сегментация и оценка количества посылок. '
     'Внешние модели в примерах — YOLO11s, RTMO, DINOv2 Small. '
@@ -33,6 +36,18 @@ def package():
             entry = zipfile.ZipInfo('vision-sdk/' + name)
             entry.external_attr = 0o100644 << 16
             archive.writestr(entry, data, compress_type=zipfile.ZIP_DEFLATED)
+    # Validate the actual ZIP against the selected Studio loader before reporting a usable build.
+    if engine := os.environ.get('AIVERSE_ROOT'):
+        tools = Path(engine) / 'tools' / 'studio-plugins'
+        if not (tools / 'manager.py').is_file():
+            raise ValueError('AIVERSE_ROOT must point to a Studio checkout')
+        sys.path.insert(0, str(tools))
+        import manager
+        with tempfile.TemporaryDirectory() as tmp, zipfile.ZipFile(output) as package_zip:
+            package_zip.extractall(tmp)
+            kind, info, verified = manager.verify(Path(tmp) / 'vision-sdk')
+            if kind != 'panel' or info['version'] != VERSION or set(verified) != {'panel.html'}:
+                raise ValueError('Studio did not recognize the Vision panel')
     print(hashlib.sha256(output.read_bytes()).hexdigest(), output.name)
 
 
